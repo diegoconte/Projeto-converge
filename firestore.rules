@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Projeto Converge — regras sugeridas (ainda NÃO publicadas automaticamente).
+// Leitura pública somente das coleções de consulta do painel.
+// Escrita: somente usuário autenticado com custom claim admin == true.
+// Todo o resto é negado. Sem Auth configurado, ninguém escreve pelo cliente.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ehAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    match /compromissos/{id} {
+      allow read: if true;
+      allow write: if ehAdmin();
+    }
+    match /indicadores/{id} {
+      allow read: if true;
+      allow write: if ehAdmin();
+    }
+    match /ppa/{id} {
+      allow read: if true;
+      allow write: if ehAdmin();
+    }
+    match /secretarias/{id} {
+      allow read: if true;
+      allow write: if ehAdmin();
+    }
+    match /config/projeto {
+      allow read: if true;
+      allow write: if ehAdmin();
+    }
+
+    // Negação explícita para qualquer outra coleção/documento.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

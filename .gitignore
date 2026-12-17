@@ -1,0 +1,7 @@
+node_modules/
+# Chave de serviço do Firebase: NUNCA commitar
+*service-account*.json
+*chave*.json
+.env
+.env.*
+!.env.example

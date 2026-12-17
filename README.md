@@ -28,6 +28,7 @@ No VS Code, a extensão Live Server faz o mesmo. As 8 abas têm âncora própria
 | `data/ppa.json` | 23 cartões do PPA 2026–2029 por função (programa/ação: a vincular) |
 | `data/secretarias.json` | 12 unidades (11 secretarias + Gabinete) |
 | `scripts/validar.py` | Confere contagens 129/99/12/23, códigos duplicados e campos mínimos |
+| `firebase-config.js`, `firestore.rules`, `firebase.json`, `.firebaserc`, `FIREBASE.md` | Firebase `projeto-converge`: leitura do Firestore com fallback para os JSON, regras sugeridas e plano de migração |
 
 ## Estado da importação (importante)
 
@@ -113,5 +114,7 @@ resolve bem se cada um ficar com arquivos/secretarias diferentes por vez.
    zero divergência nos dois sentidos (81 direto / 48 IGMA+; 48/99 indicadores citados).
 2. Vincular programa/ação/valores do PPA aos 23 cartões por função.
 3. Completar governança/metodologia/implantação em `projeto.json` (textos longos).
-4. Se virar sistema vivo (edição pelas secretarias, metas trimestrais,
-   histórico, permissões), aí sim entra backend/banco — hoje é consulta.
+4. Firebase conectado em 2026-12-17 (app Web `projeto-converge`): o site já
+   tenta ler o Firestore e cai para os JSON se o banco estiver vazio,
+   incompleto ou inacessível. Nenhum dado escrito ainda; escrita só depois
+   do Auth com admin. Ver `FIREBASE.md` para regras e ordem da migração.

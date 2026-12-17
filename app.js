@@ -11,14 +11,64 @@ const norm = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u030
 const badge = v => v ? `<span class="badge ${esc(norm(v).replace(/[^a-z]+/g," ").trim().split(" ")[0])}">${esc(v)}</span>` : "—";
 const opcoes = (itens, campo) => [...new Set(itens.map(x => x[campo]).filter(Boolean))].sort();
 
-async function carregar() {
-  const arquivos = ["projeto", "compromissos", "indicadores", "ppa", "secretarias"];
-  const dados = await Promise.all(arquivos.map(async nome => {
+const ARQUIVOS = ["projeto", "compromissos", "indicadores", "ppa", "secretarias"];
+
+async function carregarJson() {
+  const dados = await Promise.all(ARQUIVOS.map(async nome => {
     const r = await fetch(`data/${nome}.json`);
     if (!r.ok) throw new Error(`data/${nome}.json: HTTP ${r.status}`);
     return r.json();
   }));
-  D = Object.fromEntries(arquivos.map((nome, i) => [nome, dados[i]]));
+  return Object.fromEntries(ARQUIVOS.map((nome, i) => [nome, dados[i]]));
+}
+
+// Leitura do Firestore (somente leitura; escrita exige Auth + admin, ver
+// firestore.rules). Só aceita o banco se vier completo e coerente com as
+// métricas; qualquer erro/vazio/divergência volta para os JSON locais.
+async function carregarFirestore() {
+  const config = window.CONVERGE_FIREBASE_CONFIG;
+  if (!config?.projectId) throw new Error("sem configuração do Firebase");
+  const [{ initializeApp }, { getFirestore, collection, getDocs, doc, getDoc }] =
+    await Promise.all([
+      import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"),
+    ]);
+  const db = getFirestore(initializeApp(config));
+  const lerColecao = async nome => {
+    const snap = await getDocs(collection(db, nome));
+    return snap.docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) ||
+        String(a.codigo ?? a.id).localeCompare(String(b.codigo ?? b.id), "pt-BR", { numeric: true }));
+  };
+  const [projetoSnap, compromissos, indicadores, ppa, secretarias] = await Promise.all([
+    getDoc(doc(db, "config", "projeto")),
+    lerColecao("compromissos"), lerColecao("indicadores"),
+    lerColecao("ppa"), lerColecao("secretarias"),
+  ]);
+  if (!projetoSnap.exists()) throw new Error("config/projeto ausente no Firestore");
+  const projeto = projetoSnap.data();
+  const m = projeto.metricas ?? {};
+  const coerente = compromissos.length === m.compromissos_plano_governo &&
+    indicadores.length === m.indicadores_igma &&
+    secretarias.length === m.unidades && ppa.length > 0;
+  if (!coerente) throw new Error("Firestore incompleto ou divergente das métricas");
+  return { projeto, compromissos, indicadores, ppa, secretarias };
+}
+
+async function carregar() {
+  let fonte = "JSON locais (data/)";
+  try {
+    D = await Promise.race([
+      carregarFirestore(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout Firestore")), 4000)),
+    ]);
+    fonte = "Firestore (projeto-converge)";
+  } catch (e) {
+    console.info("Firestore indisponível, usando JSON locais:", e.message);
+    D = await carregarJson();
+  }
+  $("#fonte-dados").textContent = `Fonte dos dados: ${fonte}.`;
   $("#titulo").textContent = D.projeto.titulo;
   $("#subtitulo").textContent = `${D.projeto.orgao} · ${D.projeto.periodo}`;
   $("#abas").innerHTML = ABAS.map(([id, nome]) => `<a href="#${id}" data-aba="${id}">${nome}</a>`).join("");
