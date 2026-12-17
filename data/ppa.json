@@ -1,0 +1,250 @@
+[
+  {
+    "funcao_codigo": "01",
+    "funcao": "LEGISLATIVA",
+    "unidades": [
+      "Fazenda"
+    ],
+    "compromissos": 0,
+    "indicadores_do_igma": 1,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "04",
+    "funcao": "ADMINISTRAÇÃO",
+    "unidades": [
+      "Gabinete · Controle Interno",
+      "Gabinete do Prefeito",
+      "Fazenda",
+      "Gabinete · Escola de Gestão Pública",
+      "Secretaria-Geral",
+      "Planejamento",
+      "Administração",
+      "Gabinete · CGGI"
+    ],
+    "compromissos": 10,
+    "indicadores_do_igma": 15,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "06",
+    "funcao": "SEGURANÇA PÚBLICA",
+    "unidades": [
+      "Gabinete · Depto. de Defesa Civil",
+      "Secretaria-Geral",
+      "Fazenda",
+      "Planejamento"
+    ],
+    "compromissos": 11,
+    "indicadores_do_igma": 10,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "08",
+    "funcao": "ASSISTÊNCIA SOCIAL",
+    "unidades": [
+      "Desenvolvimento Social e Habitação"
+    ],
+    "compromissos": 2,
+    "indicadores_do_igma": 4,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "09",
+    "funcao": "PREVIDÊNCIA SOCIAL",
+    "unidades": [
+      "Administração"
+    ],
+    "compromissos": 0,
+    "indicadores_do_igma": 1,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "10",
+    "funcao": "SAÚDE",
+    "unidades": [
+      "Saúde"
+    ],
+    "compromissos": 11,
+    "indicadores_do_igma": 19,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "11",
+    "funcao": "TRABALHO",
+    "unidades": [
+      "Desenvolvimento Econômico"
+    ],
+    "compromissos": 3,
+    "indicadores_do_igma": 3,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "12",
+    "funcao": "EDUCAÇÃO",
+    "unidades": [
+      "Educação",
+      "Desenvolvimento Econômico"
+    ],
+    "compromissos": 21,
+    "indicadores_do_igma": 22,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "13",
+    "funcao": "CULTURA",
+    "unidades": [
+      "Esporte, Cultura, Juventude e Lazer"
+    ],
+    "compromissos": 8,
+    "indicadores_do_igma": 0,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "14",
+    "funcao": "DIREITOS DA CIDADANIA",
+    "unidades": [
+      "Gabinete · Depto. da Mulher"
+    ],
+    "compromissos": 6,
+    "indicadores_do_igma": 2,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "15",
+    "funcao": "URBANISMO",
+    "unidades": [
+      "Infraestrutura, Logística e Trânsito",
+      "Planejamento",
+      "Secretaria-Geral"
+    ],
+    "compromissos": 11,
+    "indicadores_do_igma": 2,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "16",
+    "funcao": "HABITAÇÃO",
+    "unidades": [
+      "Desenvolvimento Social e Habitação"
+    ],
+    "compromissos": 2,
+    "indicadores_do_igma": 1,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "17",
+    "funcao": "SANEAMENTO",
+    "unidades": [
+      "Infraestrutura, Logística e Trânsito"
+    ],
+    "compromissos": 0,
+    "indicadores_do_igma": 3,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "18",
+    "funcao": "GESTÃO AMBIENTAL",
+    "unidades": [
+      "Desenvolvimento Rural",
+      "Planejamento",
+      "Gabinete · CGGI"
+    ],
+    "compromissos": 7,
+    "indicadores_do_igma": 5,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "19",
+    "funcao": "CIÊNCIA E TECNOLOGIA",
+    "unidades": [
+      "Gabinete · CGGI",
+      "Desenvolvimento Econômico"
+    ],
+    "compromissos": 1,
+    "indicadores_do_igma": 1,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "20",
+    "funcao": "AGRICULTURA",
+    "unidades": [
+      "Desenvolvimento Rural"
+    ],
+    "compromissos": 10,
+    "indicadores_do_igma": 0,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "22",
+    "funcao": "INDÚSTRIA",
+    "unidades": [
+      "Desenvolvimento Econômico",
+      "Infraestrutura, Logística e Trânsito"
+    ],
+    "compromissos": 5,
+    "indicadores_do_igma": 1,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "23",
+    "funcao": "COMÉRCIO E SERVIÇOS",
+    "unidades": [
+      "Desenvolvimento Rural",
+      "Desenvolvimento Econômico"
+    ],
+    "compromissos": 3,
+    "indicadores_do_igma": 0,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "24",
+    "funcao": "COMUNICAÇÕES",
+    "unidades": [
+      "Desenvolvimento Econômico"
+    ],
+    "compromissos": 0,
+    "indicadores_do_igma": 1,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "25",
+    "funcao": "ENERGIA",
+    "unidades": [
+      "Gabinete · CGGI"
+    ],
+    "compromissos": 0,
+    "indicadores_do_igma": 1,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "26",
+    "funcao": "TRANSPORTE",
+    "unidades": [
+      "Infraestrutura, Logística e Trânsito"
+    ],
+    "compromissos": 12,
+    "indicadores_do_igma": 5,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "27",
+    "funcao": "DESPORTO E LAZER",
+    "unidades": [
+      "Esporte, Cultura, Juventude e Lazer"
+    ],
+    "compromissos": 6,
+    "indicadores_do_igma": 0,
+    "programa_e_acao_do_ppa": "a vincular"
+  },
+  {
+    "funcao_codigo": "28",
+    "funcao": "ENCARGOS ESPECIAIS",
+    "unidades": [
+      "Fazenda"
+    ],
+    "compromissos": 0,
+    "indicadores_do_igma": 2,
+    "programa_e_acao_do_ppa": "a vincular"
+  }
+]

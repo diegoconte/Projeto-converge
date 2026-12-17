@@ -1,0 +1,1330 @@
+[
+  {
+    "codigo": "GOV-1",
+    "nome": "Adesão à Rede GOV.BR",
+    "pilar": "Governança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Administração",
+    "compromissos": [],
+    "leitura": "Ministério da Gestão (Rede Gov.br) · Contínua",
+    "corresponsaveis": "–",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-2",
+    "nome": "Pagamento de precatórios",
+    "pilar": "Governança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Fazenda",
+    "compromissos": [],
+    "leitura": "CNJ / Tribunais de Justiça · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "28 Encargos Especiais",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-3",
+    "nome": "Autonomia fiscal",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Fazenda",
+    "compromissos": [
+      "1.6"
+    ],
+    "leitura": "STN – Siconfi · Anual",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-4",
+    "nome": "Capacidade de investir",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Fazenda",
+    "compromissos": [
+      "1.7"
+    ],
+    "leitura": "STN – Siconfi · Anual",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-5",
+    "nome": "CAPAG",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Fazenda",
+    "compromissos": [],
+    "leitura": "STN – Capacidade de Pagamento · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-6",
+    "nome": "Despesa com Legislativo",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Fazenda",
+    "compromissos": [],
+    "leitura": "STN – Siconfi · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "01 Legislativa",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-7",
+    "nome": "Despesas com pessoal / receita",
+    "pilar": "Governança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Fazenda",
+    "compromissos": [],
+    "leitura": "STN – Siconfi (RGF/LRF) · Quadrimestral",
+    "corresponsaveis": "Administração",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-8",
+    "nome": "Dívida ativa / receita",
+    "pilar": "Governança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Fazenda",
+    "compromissos": [],
+    "leitura": "STN – Siconfi · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-9",
+    "nome": "Endividamento líquido",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Fazenda",
+    "compromissos": [],
+    "leitura": "STN – Siconfi (RGF) · Quadrimestral",
+    "corresponsaveis": "–",
+    "funcao_ppa": "28 Encargos Especiais",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-10",
+    "nome": "Governança do Estado",
+    "pilar": "Governança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Gabinete · CGGI",
+    "compromissos": [],
+    "leitura": "Não identificada (ranking estadual) · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "–"
+  },
+  {
+    "codigo": "GOV-11",
+    "nome": "Índice de Transparência",
+    "pilar": "Governança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Gabinete · Controle Interno",
+    "compromissos": [
+      "1.1"
+    ],
+    "leitura": "Provável PNTP / Atricon e TCs · Anual",
+    "corresponsaveis": "Administração",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-12",
+    "nome": "Investimento per capita",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Planejamento",
+    "compromissos": [
+      "1.3"
+    ],
+    "leitura": "STN – Siconfi + IBGE · Anual",
+    "corresponsaveis": "Fazenda",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública 8 · Obras e Infraestrutura"
+  },
+  {
+    "codigo": "GOV-13",
+    "nome": "Mulheres eleitas",
+    "pilar": "Governança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Gabinete · Depto. da Mulher",
+    "compromissos": [
+      "12.6",
+      "12.9"
+    ],
+    "leitura": "TSE · A cada 4 anos",
+    "corresponsaveis": "–",
+    "funcao_ppa": "14 Direitos da Cidadania",
+    "plano_governo": "12 · Políticas Públicas para Mulheres"
+  },
+  {
+    "codigo": "GOV-14",
+    "nome": "Pagamento RPPS",
+    "pilar": "Governança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Administração",
+    "compromissos": [],
+    "leitura": "MPS – CADPREV / CRP · Contínua",
+    "corresponsaveis": "Fazenda",
+    "funcao_ppa": "09 Previdência Social",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-15",
+    "nome": "Proporção de comissionados",
+    "pilar": "Governança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Administração",
+    "compromissos": [
+      "1.4"
+    ],
+    "leitura": "IBGE – MUNIC ou RAIS · Irregular",
+    "corresponsaveis": "–",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-16",
+    "nome": "Recursos do Governo Federal",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Planejamento",
+    "compromissos": [
+      "1.7"
+    ],
+    "leitura": "Portal da Transparência / Transferegov · Anual",
+    "corresponsaveis": "Secretaria-Geral",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-17",
+    "nome": "Relação de servidores",
+    "pilar": "Governança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Administração",
+    "compromissos": [
+      "1.4"
+    ],
+    "leitura": "IBGE – MUNIC ou RAIS · Irregular",
+    "corresponsaveis": "–",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-18",
+    "nome": "Resultado fiscal",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Fazenda",
+    "compromissos": [
+      "1.3"
+    ],
+    "leitura": "STN – Siconfi · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-19",
+    "nome": "Score IEG-M",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Gabinete · Controle Interno",
+    "compromissos": [
+      "1.10"
+    ],
+    "leitura": "IRB / Tribunais de Contas · Anual",
+    "corresponsaveis": "Gabinete · CGGI Secretaria-Geral",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "GOV-20",
+    "nome": "Variação da faixa",
+    "pilar": "Governança",
+    "governabilidade": "Articular",
+    "secretaria": "Gabinete · CGGI",
+    "compromissos": [],
+    "leitura": "Não especificada (IEG-M ou CAPAG) · Anual",
+    "corresponsaveis": "Gabinete · Controle Interno",
+    "funcao_ppa": "04 Administração",
+    "plano_governo": "1 · Gestão Pública"
+  },
+  {
+    "codigo": "EDU-1",
+    "nome": "Acesso à educação infantil",
+    "pilar": "Educação",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Educação",
+    "compromissos": [
+      "4.4",
+      "4.5",
+      "4.10"
+    ],
+    "leitura": "INEP – Censo Escolar + IBGE · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação 12 · Políticas Públicas para Mulheres"
+  },
+  {
+    "codigo": "EDU-2",
+    "nome": "Adequação da formação docente (fundamental)",
+    "pilar": "Educação",
+    "governabilidade": "Articular",
+    "secretaria": "Educação",
+    "compromissos": [
+      "4.3",
+      "4.8",
+      "4.15"
+    ],
+    "leitura": "INEP – Indicadores Educacionais · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-3",
+    "nome": "Adequação da formação docente (médio)",
+    "pilar": "Educação",
+    "governabilidade": "Monitorar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "INEP – Indicadores Educacionais · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-4",
+    "nome": "Aplicação em educação (mínimo constitucional)",
+    "pilar": "Educação",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "FNDE – SIOPE · Anual",
+    "corresponsaveis": "Fazenda",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-5",
+    "nome": "Aplicação FUNDEB",
+    "pilar": "Educação",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "FNDE – SIOPE · Anual",
+    "corresponsaveis": "Fazenda",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-6",
+    "nome": "Aplicação FUNDEB magistério",
+    "pilar": "Educação",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "FNDE – SIOPE · Anual",
+    "corresponsaveis": "Fazenda",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-7",
+    "nome": "Criança alfabetizada",
+    "pilar": "Educação",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Educação",
+    "compromissos": [
+      "4.12"
+    ],
+    "leitura": "INEP/MEC – Criança Alfabetizada · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-8",
+    "nome": "Custo da ineficiência escolar",
+    "pilar": "Educação",
+    "governabilidade": "Articular",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "Cálculo derivado (SIOPE + INEP) · Anual",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-9",
+    "nome": "Distorção idade-série (fundamental)",
+    "pilar": "Educação",
+    "governabilidade": "Articular",
+    "secretaria": "Educação",
+    "compromissos": [
+      "4.19"
+    ],
+    "leitura": "INEP – Indicadores Educacionais · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-10",
+    "nome": "Distorção idade-série (médio)",
+    "pilar": "Educação",
+    "governabilidade": "Monitorar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "INEP – Indicadores Educacionais · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-11",
+    "nome": "ENEM",
+    "pilar": "Educação",
+    "governabilidade": "Monitorar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "INEP – microdados do ENEM · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-12",
+    "nome": "Expectativa de anos de estudo",
+    "pilar": "Educação",
+    "governabilidade": "Monitorar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "Atlas do Desenvolvimento Humano · A cada 10 anos",
+    "corresponsaveis": "Desenvolvimento Social e Habitação",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-13",
+    "nome": "Gasto com educação por aluno por ponto do IDEB",
+    "pilar": "Educação",
+    "governabilidade": "Articular",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "SIOPE + INEP · A cada 2 anos",
+    "corresponsaveis": "Fazenda",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-14",
+    "nome": "IDEB anos finais",
+    "pilar": "Educação",
+    "governabilidade": "Articular",
+    "secretaria": "Educação",
+    "compromissos": [
+      "4.7",
+      "4.16"
+    ],
+    "leitura": "INEP – SAEB/IDEB · A cada 2 anos",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-15",
+    "nome": "IDEB anos iniciais",
+    "pilar": "Educação",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Educação",
+    "compromissos": [
+      "4.6",
+      "4.7",
+      "4.9",
+      "4.13"
+    ],
+    "leitura": "INEP – SAEB/IDEB · A cada 2 anos",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-16",
+    "nome": "IDEB ensino médio",
+    "pilar": "Educação",
+    "governabilidade": "Monitorar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "INEP – SAEB/IDEB · A cada 2 anos",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-17",
+    "nome": "Jovens na educação profissional",
+    "pilar": "Educação",
+    "governabilidade": "Monitorar",
+    "secretaria": "Educação",
+    "compromissos": [
+      "4.14",
+      "4.17"
+    ],
+    "leitura": "INEP – Censo Escolar · Anual",
+    "corresponsaveis": "Desenvolvimento Econômico",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação 9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "EDU-18",
+    "nome": "Taxa de abandono (fundamental)",
+    "pilar": "Educação",
+    "governabilidade": "Articular",
+    "secretaria": "Educação",
+    "compromissos": [
+      "4.2",
+      "4.11",
+      "5.1",
+      "9.3"
+    ],
+    "leitura": "INEP – Indicadores Educacionais · Anual",
+    "corresponsaveis": "Desenvolvimento Social e Habitação",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação 9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "EDU-19",
+    "nome": "Taxa de abandono (médio)",
+    "pilar": "Educação",
+    "governabilidade": "Monitorar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "INEP – Indicadores Educacionais · Anual",
+    "corresponsaveis": "Desenvolvimento Social e Habitação",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "EDU-20",
+    "nome": "Transferências federais para educação",
+    "pilar": "Educação",
+    "governabilidade": "Articular",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "FNDE / Portal da Transparência · Anual",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "SAU-1",
+    "nome": "Aplicação em saúde (mínimo constitucional)",
+    "pilar": "Saúde",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "MS – SIOPS · Anual",
+    "corresponsaveis": "Fazenda",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-2",
+    "nome": "Cobertura de saúde bucal",
+    "pilar": "Saúde",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "MS – e-Gestor AB · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-3",
+    "nome": "Cobertura potencial da atenção primária",
+    "pilar": "Saúde",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Saúde",
+    "compromissos": [
+      "6.1",
+      "6.2",
+      "6.3",
+      "8.10"
+    ],
+    "leitura": "MS – e-Gestor AB · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-4",
+    "nome": "Cobertura vacinal",
+    "pilar": "Saúde",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "MS – SI-PNI / DATASUS · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-5",
+    "nome": "Desnutrição infantil",
+    "pilar": "Saúde",
+    "governabilidade": "Articular",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "MS – SISVAN · Anual",
+    "corresponsaveis": "Desenvolvimento Social e Habitação",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde 9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "SAU-6",
+    "nome": "Expectativa de vida ao nascer",
+    "pilar": "Saúde",
+    "governabilidade": "Monitorar",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "Atlas DH / IBGE · A cada 10 anos",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-7",
+    "nome": "Farmácia Popular",
+    "pilar": "Saúde",
+    "governabilidade": "Monitorar",
+    "secretaria": "Saúde",
+    "compromissos": [
+      "6.9"
+    ],
+    "leitura": "MS – Programa Farmácia Popular · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-8",
+    "nome": "Gasto em saúde por expectativa de vida",
+    "pilar": "Saúde",
+    "governabilidade": "Articular",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "SIOPS + Atlas DH · Irregular",
+    "corresponsaveis": "Fazenda",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-9",
+    "nome": "Leitos hospitalares SUS",
+    "pilar": "Saúde",
+    "governabilidade": "Articular",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "MS – CNES · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-10",
+    "nome": "Morbidade hospitalar SUS",
+    "pilar": "Saúde",
+    "governabilidade": "Articular",
+    "secretaria": "Saúde",
+    "compromissos": [
+      "6.6"
+    ],
+    "leitura": "MS – SIH/SUS · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-11",
+    "nome": "Mortalidade",
+    "pilar": "Saúde",
+    "governabilidade": "Articular",
+    "secretaria": "Saúde",
+    "compromissos": [
+      "6.8"
+    ],
+    "leitura": "MS – SIM · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-12",
+    "nome": "Óbitos por causas evitáveis",
+    "pilar": "Saúde",
+    "governabilidade": "Articular",
+    "secretaria": "Saúde",
+    "compromissos": [
+      "6.4"
+    ],
+    "leitura": "MS – SIM · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-13",
+    "nome": "Profissionais da saúde SUS",
+    "pilar": "Saúde",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Saúde",
+    "compromissos": [
+      "6.5",
+      "6.7"
+    ],
+    "leitura": "MS – CNES · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-14",
+    "nome": "SAMU",
+    "pilar": "Saúde",
+    "governabilidade": "Articular",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "MS – SAMU 192 / CNES · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-15",
+    "nome": "Taxa de mortalidade infantil",
+    "pilar": "Saúde",
+    "governabilidade": "Articular",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "MS – SIM + SINASC · Anual",
+    "corresponsaveis": "Desenvolvimento Social e Habitação",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-16",
+    "nome": "Transferências federais para saúde",
+    "pilar": "Saúde",
+    "governabilidade": "Articular",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "Fundo Nacional de Saúde · Mensal",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "SAU-17",
+    "nome": "Tratamento oncológico no prazo",
+    "pilar": "Saúde",
+    "governabilidade": "Monitorar",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "DATASUS – Painel-Oncologia · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde"
+  },
+  {
+    "codigo": "INF-1",
+    "nome": "Abastecimento de água",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Articular",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [
+      "3.10"
+    ],
+    "leitura": "MCidades – SNIS/SINISA · Anual",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "17 Saneamento",
+    "plano_governo": "3 · Desenvolvimento Econômico 8 · Obras e Infraestrutura"
+  },
+  {
+    "codigo": "INF-2",
+    "nome": "Acesso à rede de esgoto",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Articular",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [],
+    "leitura": "MCidades – SNIS/SINISA · Anual",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "17 Saneamento",
+    "plano_governo": "8 · Obras e Infraestrutura"
+  },
+  {
+    "codigo": "INF-3",
+    "nome": "Acessos à banda larga fixa",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Econômico",
+    "compromissos": [],
+    "leitura": "Anatel · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "24 Comunicações",
+    "plano_governo": "3 · Desenvolvimento Econômico"
+  },
+  {
+    "codigo": "INF-4",
+    "nome": "Acidentes de trânsito",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Articular",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [
+      "11.5",
+      "11.7"
+    ],
+    "leitura": "Senatran – RENAEST / DATASUS · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "26 Transporte",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "INF-5",
+    "nome": "Arborização urbana",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Articular",
+    "secretaria": "Planejamento",
+    "compromissos": [
+      "8.12",
+      "11.1"
+    ],
+    "leitura": "IBGE – Censo · A cada 10 anos",
+    "corresponsaveis": "Infraestrutura, Logística e Trânsito",
+    "funcao_ppa": "18 Gestão Ambiental",
+    "plano_governo": "7 · Meio Ambiente 8 · Obras e Infraestrutura"
+  },
+  {
+    "codigo": "INF-6",
+    "nome": "Coleta seletiva urbana",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Planejamento",
+    "compromissos": [
+      "7.2"
+    ],
+    "leitura": "MCidades – SNIS/SINISA · Anual",
+    "corresponsaveis": "Infraestrutura, Logística e Trânsito Educação",
+    "funcao_ppa": "18 Gestão Ambiental",
+    "plano_governo": "7 · Meio Ambiente"
+  },
+  {
+    "codigo": "INF-7",
+    "nome": "Coleta de lixo domiciliar",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [
+      "7.3",
+      "7.7"
+    ],
+    "leitura": "MCidades – SNIS/SINISA · Anual",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "15 Urbanismo",
+    "plano_governo": "7 · Meio Ambiente"
+  },
+  {
+    "codigo": "INF-8",
+    "nome": "Focos de calor",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Monitorar",
+    "secretaria": "Gabinete · Depto. de Defesa Civil",
+    "compromissos": [
+      "9.13",
+      "11.11",
+      "11.13"
+    ],
+    "leitura": "INPE – BDQueimadas · Diária",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "7 · Meio Ambiente 11 · Segurança"
+  },
+  {
+    "codigo": "INF-9",
+    "nome": "Deslocamento casa-trabalho em até 1 hora",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Monitorar",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [],
+    "leitura": "IBGE – Censo · A cada 10 anos",
+    "corresponsaveis": "–",
+    "funcao_ppa": "26 Transporte",
+    "plano_governo": "8 · Obras e Infraestrutura"
+  },
+  {
+    "codigo": "INF-10",
+    "nome": "Emissão de gases de efeito estufa",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Monitorar",
+    "secretaria": "Planejamento",
+    "compromissos": [],
+    "leitura": "SEEG (Observatório do Clima) · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "18 Gestão Ambiental",
+    "plano_governo": "7 · Meio Ambiente"
+  },
+  {
+    "codigo": "INF-11",
+    "nome": "Fontes renováveis na matriz elétrica do Estado",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Monitorar",
+    "secretaria": "Gabinete · CGGI",
+    "compromissos": [],
+    "leitura": "EPE / ANEEL · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "25 Energia",
+    "plano_governo": "–"
+  },
+  {
+    "codigo": "INF-12",
+    "nome": "Gestão de obras",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [
+      "8.1",
+      "8.2",
+      "8.7",
+      "9.8"
+    ],
+    "leitura": "Não identificada (Transferegov / TCs) · Irregular",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "15 Urbanismo",
+    "plano_governo": "8 · Obras e Infraestrutura"
+  },
+  {
+    "codigo": "INF-13",
+    "nome": "Índice ESG",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Articular",
+    "secretaria": "Gabinete · CGGI",
+    "compromissos": [
+      "7.1",
+      "7.4"
+    ],
+    "leitura": "Não identificada · Irregular",
+    "corresponsaveis": "Planejamento",
+    "funcao_ppa": "18 Gestão Ambiental",
+    "plano_governo": "1 · Gestão Pública 7 · Meio Ambiente"
+  },
+  {
+    "codigo": "INF-14",
+    "nome": "Programa de desenvolvimento habitacional",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Articular",
+    "secretaria": "Desenvolvimento Social e Habitação",
+    "compromissos": [
+      "9.5",
+      "9.6"
+    ],
+    "leitura": "MCidades – Minha Casa, Minha Vida · Anual",
+    "corresponsaveis": "Infraestrutura, Logística e Trânsito",
+    "funcao_ppa": "16 Habitação",
+    "plano_governo": "9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "INF-15",
+    "nome": "Qualidade das rodovias no Estado",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Monitorar",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [],
+    "leitura": "Pesquisa CNT de Rodovias · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "26 Transporte",
+    "plano_governo": "8 · Obras e Infraestrutura"
+  },
+  {
+    "codigo": "INF-16",
+    "nome": "Recuperação de materiais recicláveis",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Planejamento",
+    "compromissos": [
+      "7.2"
+    ],
+    "leitura": "MCidades – SNIS/SINISA · Anual",
+    "corresponsaveis": "Desenvolvimento Social e Habitação",
+    "funcao_ppa": "18 Gestão Ambiental",
+    "plano_governo": "7 · Meio Ambiente 9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "INF-17",
+    "nome": "Tratamento do esgoto",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Articular",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [],
+    "leitura": "MCidades – SNIS/SINISA · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "17 Saneamento",
+    "plano_governo": "8 · Obras e Infraestrutura"
+  },
+  {
+    "codigo": "INF-18",
+    "nome": "Veículos com baixa emissão de poluentes",
+    "pilar": "Infraestrutura",
+    "governabilidade": "Monitorar",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [],
+    "leitura": "Senatran – frota · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "26 Transporte",
+    "plano_governo": "8 · Obras e Infraestrutura"
+  },
+  {
+    "codigo": "SEG-1",
+    "nome": "Corpo de bombeiros",
+    "pilar": "Segurança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Gabinete · Depto. de Defesa Civil",
+    "compromissos": [
+      "11.6",
+      "12.11"
+    ],
+    "leitura": "IBGE – MUNIC/ESTADIC · Irregular",
+    "corresponsaveis": "Secretaria-Geral",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-2",
+    "nome": "Delegacias e IML",
+    "pilar": "Segurança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Secretaria-Geral",
+    "compromissos": [
+      "11.6"
+    ],
+    "leitura": "IBGE – MUNIC/ESTADIC · Irregular",
+    "corresponsaveis": "–",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-3",
+    "nome": "Despesa com segurança pública",
+    "pilar": "Segurança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Fazenda",
+    "compromissos": [
+      "11.4",
+      "12.10"
+    ],
+    "leitura": "STN – Siconfi (função 06) · Anual",
+    "corresponsaveis": "Secretaria-Geral",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-4",
+    "nome": "Guarda municipal",
+    "pilar": "Segurança",
+    "governabilidade": "Gerenciar",
+    "secretaria": "Secretaria-Geral",
+    "compromissos": [
+      "11.2"
+    ],
+    "leitura": "IBGE – MUNIC · Irregular",
+    "corresponsaveis": "–",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-5",
+    "nome": "Atendimento à demanda da Justiça",
+    "pilar": "Segurança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Secretaria-Geral",
+    "compromissos": [],
+    "leitura": "CNJ – Justiça em Números · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-6",
+    "nome": "Internações SUS por causas violentas",
+    "pilar": "Segurança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Saúde",
+    "compromissos": [],
+    "leitura": "MS – SIH/SUS · Mensal",
+    "corresponsaveis": "Gabinete · Depto. da Mulher",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "6 · Saúde 11 · Segurança"
+  },
+  {
+    "codigo": "SEG-7",
+    "nome": "Registros de violência interpessoal",
+    "pilar": "Segurança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Saúde",
+    "compromissos": [
+      "11.9",
+      "12.2"
+    ],
+    "leitura": "MS – SINAN · Anual",
+    "corresponsaveis": "Desenvolvimento Social e Habitação Gabinete · Depto. da Mulher",
+    "funcao_ppa": "10 Saúde",
+    "plano_governo": "11 · Segurança 12 · Políticas Públicas para Mulheres"
+  },
+  {
+    "codigo": "SEG-8",
+    "nome": "Roubos e furtos de veículos no Estado",
+    "pilar": "Segurança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Secretaria-Geral",
+    "compromissos": [],
+    "leitura": "SINESP / Anuário FBSP · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-9",
+    "nome": "Taxa de homicídios",
+    "pilar": "Segurança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Secretaria-Geral",
+    "compromissos": [],
+    "leitura": "MS – SIM / Atlas da Violência · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-10",
+    "nome": "Taxa de mortes no trânsito",
+    "pilar": "Segurança",
+    "governabilidade": "Articular",
+    "secretaria": "Infraestrutura, Logística e Trânsito",
+    "compromissos": [
+      "8.6",
+      "9.9",
+      "11.5",
+      "11.8"
+    ],
+    "leitura": "MS – SIM · Anual",
+    "corresponsaveis": "Saúde",
+    "funcao_ppa": "26 Transporte",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-11",
+    "nome": "Taxa de mortes por arma de fogo",
+    "pilar": "Segurança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Secretaria-Geral",
+    "compromissos": [],
+    "leitura": "MS – SIM · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-12",
+    "nome": "Transferências federais para segurança",
+    "pilar": "Segurança",
+    "governabilidade": "Articular",
+    "secretaria": "Planejamento",
+    "compromissos": [
+      "11.10"
+    ],
+    "leitura": "FNSP / Portal da Transparência · Anual",
+    "corresponsaveis": "Secretaria-Geral",
+    "funcao_ppa": "06 Segurança Pública",
+    "plano_governo": "11 · Segurança"
+  },
+  {
+    "codigo": "SEG-13",
+    "nome": "Violência contra mulheres",
+    "pilar": "Segurança",
+    "governabilidade": "Monitorar",
+    "secretaria": "Gabinete · Depto. da Mulher",
+    "compromissos": [
+      "9.4",
+      "12.1",
+      "12.2"
+    ],
+    "leitura": "MS – SINAN · Anual",
+    "corresponsaveis": "Desenvolvimento Social e Habitação Saúde",
+    "funcao_ppa": "14 Direitos da Cidadania",
+    "plano_governo": "12 · Políticas Públicas para Mulheres 9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "SOC-1",
+    "nome": "Índice de Gini",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Social e Habitação",
+    "compromissos": [],
+    "leitura": "IBGE – Censo / Atlas DH · A cada 10 anos",
+    "corresponsaveis": "–",
+    "funcao_ppa": "08 Assistência Social",
+    "plano_governo": "9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "SOC-2",
+    "nome": "Jovens que completaram o ensino médio",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Educação",
+    "compromissos": [],
+    "leitura": "IBGE – Censo · A cada 10 anos",
+    "corresponsaveis": "–",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "4 · Educação"
+  },
+  {
+    "codigo": "SOC-3",
+    "nome": "Pessoas que completaram o ensino superior",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Econômico",
+    "compromissos": [],
+    "leitura": "IBGE – Censo · A cada 10 anos",
+    "corresponsaveis": "Educação",
+    "funcao_ppa": "12 Educação",
+    "plano_governo": "3 · Desenvolvimento Econômico 5 · Cultura"
+  },
+  {
+    "codigo": "SOC-4",
+    "nome": "PIB per capita",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Econômico",
+    "compromissos": [
+      "2.1",
+      "2.5",
+      "3.7"
+    ],
+    "leitura": "IBGE – PIB dos Municípios · Anual",
+    "corresponsaveis": "Desenvolvimento Rural",
+    "funcao_ppa": "22 Indústria",
+    "plano_governo": "2 · Desenvolvimento Rural 3 · Desenvolvimento Econômico"
+  },
+  {
+    "codigo": "SOC-5",
+    "nome": "População no CadÚnico",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Articular",
+    "secretaria": "Desenvolvimento Social e Habitação",
+    "compromissos": [
+      "9.1"
+    ],
+    "leitura": "MDS – CECAD · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "08 Assistência Social",
+    "plano_governo": "9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "SOC-6",
+    "nome": "População de baixa renda",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Social e Habitação",
+    "compromissos": [],
+    "leitura": "MDS – CadÚnico / IBGE · Mensal",
+    "corresponsaveis": "–",
+    "funcao_ppa": "08 Assistência Social",
+    "plano_governo": "9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "SOC-7",
+    "nome": "População ocupada",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Econômico",
+    "compromissos": [
+      "3.2",
+      "3.3",
+      "9.2",
+      "12.3"
+    ],
+    "leitura": "IBGE – Cempre · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "11 Trabalho",
+    "plano_governo": "3 · Desenvolvimento Econômico 9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "SOC-8",
+    "nome": "Quantidade de patentes",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Econômico",
+    "compromissos": [
+      "5.7"
+    ],
+    "leitura": "INPI · Anual",
+    "corresponsaveis": "Gabinete · CGGI",
+    "funcao_ppa": "19 Ciência e Tecnologia",
+    "plano_governo": "3 · Desenvolvimento Econômico 1 · Gestão Pública"
+  },
+  {
+    "codigo": "SOC-9",
+    "nome": "Salário médio mensal",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Econômico",
+    "compromissos": [
+      "12.7"
+    ],
+    "leitura": "IBGE – Cempre · Anual",
+    "corresponsaveis": "–",
+    "funcao_ppa": "11 Trabalho",
+    "plano_governo": "3 · Desenvolvimento Econômico"
+  },
+  {
+    "codigo": "SOC-10",
+    "nome": "Variação da vulnerabilidade socioeconômica",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Social e Habitação",
+    "compromissos": [],
+    "leitura": "Não especificada (CadÚnico ou IVS/IPEA) · Irregular",
+    "corresponsaveis": "–",
+    "funcao_ppa": "08 Assistência Social",
+    "plano_governo": "9 · Desenvolvimento Social"
+  },
+  {
+    "codigo": "SOC-11",
+    "nome": "Variação de empregos (CAGED)",
+    "pilar": "Socioeconômico",
+    "governabilidade": "Monitorar",
+    "secretaria": "Desenvolvimento Econômico",
+    "compromissos": [
+      "3.3",
+      "3.4",
+      "3.5",
+      "3.7",
+      "9.2"
+    ],
+    "leitura": "MTE – Novo Caged · Mensal",
+    "corresponsaveis": "Desenvolvimento Social e Habitação",
+    "funcao_ppa": "11 Trabalho",
+    "plano_governo": "3 · Desenvolvimento Econômico 9 · Desenvolvimento Social"
+  }
+]
