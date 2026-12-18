@@ -1,8 +1,33 @@
 # Firebase — Projeto Converge
 
-Estado em 2026-12-17: app Web conectado no código, leitura do Firestore
-preparada com fallback para `data/*.json`. **Nenhum dado foi escrito no
-Firestore ainda** e nenhuma regra foi publicada automaticamente.
+Estado em 2026-12-17 (noite): banco Firestore criado e regras de leitura
+publicadas — a leitura pública responde, mas as coleções estão **vazias**
+(0 compromissos, 0 indicadores, 0 PPA, 0 secretarias, sem `config/projeto`).
+**Nenhum dado foi escrito ainda**: a escrita exige chave de serviço local ou
+usuário Auth com claim `admin`, e nenhum dos dois existe ainda. Por isso os
+JSON em `data/` **continuam no código** como fallback; só saem depois que o
+Firestore estiver completo e conferido (129/99/12/23).
+
+## Lançamento de metas (`lancamento.html`)
+
+Tela separada para Diego e Raquel lançarem metas: compromisso, meta,
+secretaria, responsável, prazo, situação, evidência e observações. Grava na
+coleção `metas` do Firestore, com autor e data.
+
+- Login por Google ou e-mail/senha (Firebase Auth).
+- Formulário só libera para conta com custom claim `admin == true`; as
+  regras do Firestore repetem a exigência no servidor (coleção `metas`:
+  leitura e escrita só de admin). Sem claim, nada grava.
+- Para marcar administradores (depois que a pessoa entrar uma vez no site):
+
+  ```bash
+  GOOGLE_APPLICATION_CREDENTIALS=/caminho/fora-do-repo/chave.json \
+    node scripts/definir-admin.mjs email@horizontina.rs.gov.br
+  ```
+
+- **Atenção**: a regra da coleção `metas` entrou em `firestore.rules`
+  depois da publicação inicial — republicar as regras no console para a
+  tela conseguir gravar.
 
 ## Como a leitura funciona
 

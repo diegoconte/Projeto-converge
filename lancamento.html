@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lançamento de metas — Projeto Converge</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Lançamento de metas</h1>
+    <p>Projeto Converge · acesso restrito a administradores</p>
+  </div>
+  <nav aria-label="Navegação">
+    <a href="index.html#tproj">Voltar ao painel</a>
+    <a href="lancamento.html" class="ativa">Lançar meta</a>
+  </nav>
+</header>
+
+<main>
+  <section class="bloco" aria-labelledby="titulo-acesso">
+    <h2 id="titulo-acesso">Acesso</h2>
+    <p id="estado-acesso" class="aviso">Verificando login…</p>
+    <div class="filtros">
+      <button id="entrar-google" type="button">Entrar com Google</button>
+      <button id="sair" type="button" hidden>Sair</button>
+    </div>
+    <form id="form-login" class="formulario">
+      <label>E-mail
+        <input id="login-email" type="email" autocomplete="username">
+      </label>
+      <label>Senha
+        <input id="login-senha" type="password" autocomplete="current-password">
+      </label>
+      <button type="submit">Entrar com e-mail e senha</button>
+    </form>
+    <p class="ajuda">Entrar não basta: a conta precisa da permissão de administrador
+      (<code>admin</code>) no Firebase. Sem ela, o formulário fica bloqueado e as
+      regras do Firestore recusam a gravação.</p>
+  </section>
+
+  <section class="bloco" aria-labelledby="titulo-meta">
+    <h2 id="titulo-meta">Nova meta</h2>
+    <form id="form-meta" class="formulario">
+      <label>Compromisso do Plano de Governo *
+        <select id="meta-compromisso" required>
+          <option value="">Carregando compromissos…</option>
+        </select>
+      </label>
+      <label>Meta *
+        <textarea id="meta-descricao" rows="3" required
+          placeholder="Ex.: publicar o painel de transparência atualizado até o fim do trimestre"></textarea>
+      </label>
+      <div class="formulario-grade">
+        <label>Secretaria responsável *
+          <select id="meta-secretaria" required>
+            <option value="">Carregando secretarias…</option>
+          </select>
+        </label>
+        <label>Responsável (nome) *
+          <input id="meta-responsavel" type="text" required autocomplete="name"
+            placeholder="Nome de quem responde pela meta">
+        </label>
+        <label>Prazo *
+          <input id="meta-prazo" type="date" required>
+        </label>
+        <label>Situação
+          <select id="meta-status">
+            <option value="nao_iniciada">Não iniciada</option>
+            <option value="em_andamento">Em andamento</option>
+            <option value="concluida">Concluída</option>
+            <option value="atrasada">Atrasada</option>
+          </select>
+        </label>
+      </div>
+      <label>Evidência esperada / link da evidência *
+        <input id="meta-evidencia" type="text" required
+          placeholder="Documento, link ou descrição do que comprova a entrega">
+      </label>
+      <label>Observações
+        <textarea id="meta-observacoes" rows="2"></textarea>
+      </label>
+      <button id="salvar-meta" type="submit" disabled>Salvar meta no Firestore</button>
+      <p id="estado-salvar" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+</main>
+
+<footer>
+  <p>As metas são gravadas na coleção <code>metas</code> do Firestore
+    (<code>projeto-converge</code>), com autor e data do lançamento.
+    Leitura e escrita dessa coleção: somente administradores.</p>
+</footer>
+
+<script src="firebase-config.js"></script>
+<script type="module" src="lancamento.js"></script>
+</body>
+</html>

@@ -22,3 +22,11 @@ th{position:sticky;top:0;background:#f8fafc}
 .badge.alta,.badge.direto{background:#dcfce7;color:var(--ok)}.badge.media,.badge.indireto{background:#fef3c7;color:var(--warn)}.badge.baixa,.badge.sem{background:#fee2e2;color:var(--bad)}
 .barra{height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden}.barra i{display:block;height:100%;background:var(--accent)}
 code{background:#e2e8f0;padding:1px 5px;border-radius:5px}
+.formulario{display:grid;gap:14px;margin:14px 0}
+.formulario label{display:grid;gap:6px;font-weight:600}
+.formulario textarea{font:inherit;padding:9px 11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;resize:vertical}
+.formulario-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.formulario button{justify-self:start;background:var(--accent);color:#fff;border-color:var(--accent);font-weight:650}
+.formulario button:disabled{background:#94a3b8;border-color:#94a3b8;cursor:not-allowed}
+input:disabled,select:disabled,textarea:disabled{background:#f1f5f9;color:var(--muted)}
+.ajuda{color:var(--muted);font-size:14px}

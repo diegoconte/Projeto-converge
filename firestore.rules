@@ -31,6 +31,12 @@ service cloud.firestore {
       allow write: if ehAdmin();
     }
 
+    // Metas lançadas pela tela lancamento.html: controle interno de
+    // cobrança, leitura e escrita somente de administradores.
+    match /metas/{id} {
+      allow read, write: if ehAdmin();
+    }
+
     // Negação explícita para qualquer outra coleção/documento.
     match /{document=**} {
       allow read, write: if false;

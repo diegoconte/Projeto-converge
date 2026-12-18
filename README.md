@@ -28,7 +28,9 @@ No VS Code, a extensão Live Server faz o mesmo. As 8 abas têm âncora própria
 | `data/ppa.json` | 23 cartões do PPA 2026–2029 por função (programa/ação: a vincular) |
 | `data/secretarias.json` | 12 unidades (11 secretarias + Gabinete) |
 | `scripts/validar.py` | Confere contagens 129/99/12/23, códigos duplicados e campos mínimos |
-| `firebase-config.js`, `firestore.rules`, `firebase.json`, `.firebaserc`, `FIREBASE.md` | Firebase `projeto-converge`: leitura do Firestore com fallback para os JSON, regras sugeridas e plano de migração |
+| `firebase-config.js`, `firestore.rules`, `firebase.json`, `.firebaserc`, `FIREBASE.md` | Firebase `projeto-converge`: leitura do Firestore com fallback para os JSON, regras e plano de migração |
+| `lancamento.html`, `lancamento.js` | Tela de lançamento de novas metas (login + admin): compromisso, meta, responsável, prazo e evidência → coleção `metas` no Firestore |
+| `scripts/importar-firestore.mjs`, `scripts/definir-admin.mjs` | Carga inicial dos JSON no Firestore e marcação de administradores (chave de serviço local, fora do repo) |
 
 ## Estado da importação (importante)
 
