@@ -1,107 +1,19 @@
-// Importação da base para o Firebase — Projeto Converge (lote 016).
-// Regra de ouro: só CRIA documentos que não existem e só PREENCHE campos ausentes.
-// Nunca apaga, nunca sobrescreve campo existente. Pode rodar mais de uma vez.
+// Administração do Projeto Converge: metas/ações/subações, mensagens,
+// solicitações, usuários e cadastros — tudo editável aqui, base no Firebase.
 import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { avisar } from "./alerta.js";
 import { irParaEntrada, ADMIN_EMAILS } from "./acesso.js";
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app), db = getFirestore(app);
 const log = t => { const l = $("#log"); l.textContent = (l.textContent === "Aguardando." ? "" : l.textContent + "\n") + t; l.scrollTop = 1e9; };
 
-let semente = null, fontes = null, usuario = null;
-
-async function lerJSON(p) { const r = await fetch(p, { cache: "no-cache" }); if (!r.ok) throw new Error(`${p}: HTTP ${r.status}`); return r.json(); }
-
-// Monta os documentos de destino a partir dos arquivos atuais.
-async function montarFontes() {
-  semente = await import("../importacao/semente.js");
-  const [compromissos, indicadores, ppa, projeto, classificados] = await Promise.all([
-    lerJSON("data/compromissos.json"), lerJSON("data/indicadores.json"), lerJSON("data/ppa.json"),
-    lerJSON("data/projeto.json"), lerJSON("data/compromissos-classificados.json")]);
-  const cls = Object.fromEntries(classificados.map(c => [c.codigo, c]));
-  const S = semente;
-  const comp = compromissos.map((c, i) => {
-    const k = cls[c.codigo] || {};
-    return [c.codigo, { ...c, ordem: i + 1, tipo_item: k.tipo_item ?? null, cobravel: k.cobravel ?? null,
-      destino: k.destino ?? null, texto_plano: k.texto_plano ?? null, area_codigo: k.area_codigo ?? null,
-      secretaria_codigo: k.secretaria ?? null, corresponsaveis_codigo: k.corresponsaveis ?? [],
-      ods: S.ODS_COMPROMISSOS[c.codigo] ?? [], ods_origem: S.ODS_COMPROMISSOS_ORIGEM[c.codigo] ?? "sem", ods_status: "proposta" }];
-  });
-  const ind = indicadores.map((x, i) => [x.codigo, { ...x, ordem: i + 1, ods: S.ODS_INDICADORES[x.codigo] ?? [], ods_status: "proposta" }]);
-  const pp = ppa.map((x, i) => [x.funcao_codigo, { ...x, ordem: i + 1 }]);
-  const sec = S.SECRETARIAS.map(x => [x.codigo, x]);
-  return {
-    compromissos: { esperado: 129, docs: comp },
-    indicadores: { esperado: 99, docs: ind },
-    ppa: { esperado: 23, docs: pp },
-    secretarias: { esperado: 17, docs: sec },
-    config: { esperado: 2, docs: [
-      // Firestore não aceita array dentro de array (conteudo.responsabilidades/criterios):
-      // o conteudo vai como texto JSON e o app.js reconstrói ao ler.
-      ["projeto", (() => { const { conteudo, ...resto } = projeto; return { ...resto, conteudo_json: JSON.stringify(conteudo ?? {}) }; })()],
-      ["acompanhamento", { eixos: S.EIXOS, ods: S.ODS, ods_status: "proposta, em validação pelo CGGI", versao: "2026-12-18" }]] },
-    itens: { esperado: 150, docs: Object.entries(S.ODS_ITENS).map(([id, ods]) => [id, { ods, ods_status: "proposta" }]), soCampos: true },
-  };
-}
-
-async function situacao() {
-  if (!fontes) { $("#tab").innerHTML = '<tr><td colspan="4">Fontes de importação já removidas do repositório — base no Firebase. Os botões abaixo seguem funcionando.</td></tr>'; $("#bImportar").disabled = true; $("#bImportar").textContent = "Nada a importar"; return []; }
-  const tab = [];
-  for (const [col, f] of Object.entries(fontes)) {
-    const snap = await getDocs(collection(db, col));
-    const existentes = new Map(snap.docs.map(d => [d.id, d.data()]));
-    let faltaDoc = 0, faltaCampo = 0;
-    for (const [id, dados] of f.docs) {
-      const atual = existentes.get(id);
-      if (!atual) { faltaDoc++; continue; }
-      if (Object.keys(dados).some(k => !(k in atual))) faltaCampo++;
-    }
-    f.existentes = existentes;
-    tab.push({ col, esperado: f.esperado, noBanco: snap.size, faltaDoc: f.soCampos ? 0 : faltaDoc, faltaCampo,
-      semItem: f.soCampos ? faltaDoc : 0 });
-  }
-  $("#tab").innerHTML = tab.map(t => `<tr><td><b>${t.col}</b></td><td>${t.esperado}</td><td>${t.noBanco}</td><td>${
-    t.semItem ? `<span class="falta">${t.semItem} metas/ações não existem no banco (não serão criadas aqui)</span><br>` : ""}${
-    !t.faltaDoc && !t.faltaCampo ? '<span class="ok">completo</span>' :
-    `<span class="falta">${t.faltaDoc ? t.faltaDoc + " documento(s) a criar" : ""}${t.faltaDoc && t.faltaCampo ? " · " : ""}${t.faltaCampo ? t.faltaCampo + " com campo a preencher" : ""}</span>`}</td></tr>`).join("");
-  const pendente = tab.some(t => t.faltaDoc || t.faltaCampo);
-  $("#bImportar").disabled = !pendente;
-  $("#bImportar").textContent = pendente ? "Importar o que falta" : "Nada a importar";
-  return tab;
-}
-
-async function importar() {
-  if (!fontes) { log("Nada a importar: fontes removidas, base já está no Firebase."); return; }
-  $("#bImportar").disabled = true;
-  try {
-    for (const [col, f] of Object.entries(fontes)) {
-      const ops = [];
-      for (const [id, dados] of f.docs) {
-        const atual = f.existentes.get(id);
-        if (!atual) { if (!f.soCampos) ops.push([id, dados, "criar"]); continue; }
-        const faltam = Object.fromEntries(Object.entries(dados).filter(([k]) => !(k in atual)));
-        if (Object.keys(faltam).length) ops.push([id, faltam, "completar"]);
-      }
-      for (let k = 0; k < ops.length; k += 300) {
-        const lote = writeBatch(db);
-        ops.slice(k, k + 300).forEach(([id, dados]) => lote.set(doc(db, col, id), dados, { merge: true }));
-        await lote.commit();
-      }
-      if (ops.length) log(`${col}: ${ops.filter(o => o[2] === "criar").length} criado(s), ${ops.filter(o => o[2] === "completar").length} completado(s).`);
-    }
-    const reg = writeBatch(db);
-    reg.set(doc(db, "config", "importacao"), { ultima_em: serverTimestamp(), por: usuario.email, lote: "016" }, { merge: true });
-    await reg.commit();
-    log("Importação concluída. Conferindo…");
-  } catch (e) { log("ERRO: " + e.message + (e.code === "permission-denied" ? " — confira o perfil admin e as regras publicadas." : "")); }
-  await situacao();
-}
+let usuario = null;
 
 onAuthStateChanged(auth, async u => {
   usuario = u; $("#btnSair").hidden = !u; $("#painel").hidden = true;
@@ -120,88 +32,9 @@ onAuthStateChanged(auth, async u => {
     else av.hidden = true; }
   $("#quem").textContent = u.email + " · admin";
   cadCarregar().catch(e => log("Cadastros: " + (e.code || e.message)));
-  try { fontes = await montarFontes(); await situacao(); log("Fontes lidas: data/*.json e importacao/semente.js."); }
-  catch (e) { log("Fontes de importação removidas do repositório — base já está no Firebase."); $("#bImportar").disabled = true; await situacao(); }
+  metasAdminCarregar().catch(e => log("Metas: " + (e.code || e.message)));
 });
 $("#btnSair").onclick = async () => { await signOut(auth); location.replace("entrada.html"); };
-$("#bImportar").onclick = importar;
-$("#bConferir").onclick = () => situacao();
-$("#bVisibilidade").onclick = async () => {
-  const b = $("#bVisibilidade"); b.disabled = true;
-  try {
-    const snap = await getDocs(collection(db, "itens"));
-    const sem = snap.docs.filter(d => !d.data().visibilidade);
-    for (let i = 0; i < sem.length; i += 400) {
-      const lote = writeBatch(db);
-      sem.slice(i, i + 400).forEach(d => lote.update(doc(db, "itens", d.id), { visibilidade: "publico" }));
-      await lote.commit();
-    }
-    log(`Visibilidade: ${sem.length} meta(s)/ação(ões) marcada(s) como pública(s); ${snap.size - sem.length} já tinham marcação.`);
-  } catch (e) { log("Erro ao marcar visibilidade: " + (e.code || e.message)); }
-  b.disabled = false;
-};
-$("#bListas").onclick = async () => {
-  const b = $("#bListas"); b.disabled = true;
-  try {
-    const listas = structuredClone(LISTAS_PADRAO);
-    listas.status = listas.status.map(([valor, nome]) => ({ valor, nome })); // Firestore não aceita array dentro de array
-    const slug = v => String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
-    const lote = writeBatch(db);
-    lote.set(doc(db, "config", "listas"), { ...listas, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
-    listas.unidades_medida.forEach((n, i) => lote.set(doc(db, "ref_unidades_medida", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
-    listas.indicadores_kpi.forEach((n, i) => lote.set(doc(db, "ref_indicadores_kpi", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
-    listas.grupos.forEach((n, i) => lote.set(doc(db, "ref_grupos", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
-    listas.fontes.forEach((n, i) => lote.set(doc(db, "ref_fontes", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
-    await lote.commit();
-    log("Listas de referência semeadas: config/listas + ref_unidades_medida, ref_indicadores_kpi, ref_grupos, ref_fontes.");
-  } catch (e) { log("Erro ao semear listas: " + (e.code || e.message)); }
-  b.disabled = false;
-};
-
-$("#bRetrato").onclick = async () => {
-  const b = $("#bRetrato"); b.disabled = true;
-  try {
-    const ler = async nome => (await getDocs(collection(db, nome))).docs
-      .map(d => ({ id: d.id, ...d.data() }))
-      .sort((a, c) => (a.ordem ?? 0) - (c.ordem ?? 0) || String(a.codigo ?? a.id).localeCompare(String(c.codigo ?? c.id), "pt-BR", { numeric: true }));
-    const [p, compromissos, indicadores, ppa, todas] = await Promise.all([getDoc(doc(db, "config", "projeto")), ler("compromissos"), ler("indicadores"), ler("ppa"), ler("secretarias")]);
-    if (!p.exists()) throw new Error("config/projeto ausente no Firestore");
-    const projeto = p.data(), m = projeto.metricas || {};
-    const secretarias = todas.filter(u => u.tipo === "unidade" && u.slug).map(u => ({ ...u, id: u.slug }));
-    const ok = compromissos.length === m.compromissos_plano_governo && indicadores.length === m.indicadores_igma && secretarias.length === m.unidades && ppa.length > 0;
-    if (!ok) throw new Error(`contagens não batem com as métricas (compromissos ${compromissos.length}, indicadores ${indicadores.length}, unidades ${secretarias.length}, ppa ${ppa.length})`);
-    const json = JSON.stringify({ projeto, compromissos, indicadores, ppa, secretarias });
-    const kb = Math.round(new Blob([json]).size / 1024);
-    if (kb > 900) throw new Error(`retrato com ${kb} KB passa do limite seguro de 900 KB por documento`);
-    const lote = writeBatch(db);
-    lote.set(doc(db, "config", "publico"), { json, gerado_em: new Date().toISOString(), por: usuario.email,
-      contagens: { compromissos: compromissos.length, indicadores: indicadores.length, ppa: ppa.length, secretarias: secretarias.length } });
-    await lote.commit();
-    log(`Retrato publicado em config/publico (${kb} KB). Regere sempre que a matriz mudar no banco.`);
-  } catch (e) { log("Erro ao publicar retrato: " + (e.code || e.message)); }
-  b.disabled = false;
-};
-
-// Objetivos de interesse público (decisão Diego 18/12/2026): grava objetivo_publico
-// só onde estiver vazio ou contiver prêmio/Band/IGMA como finalidade. Não apaga o
-// vínculo com IGMA/prêmio como origem/metodologia — só troca a finalidade.
-$("#bObjetivos").onclick = async () => {
-  const b = $("#bObjetivos"); b.disabled = true;
-  try {
-    const snap = await getDocs(collection(db, "itens"));
-    const alvo = snap.docs.filter(d => { const x = d.data();
-      return !x.objetivo_publico || finalidadePremio(x.objetivo_publico); });
-    for (let i = 0; i < alvo.length; i += 400) {
-      const lote = writeBatch(db);
-      alvo.slice(i, i + 400).forEach(d => lote.update(doc(db, "itens", d.id),
-        { objetivo_publico: gerarObjetivoPublico(d.data()) }));
-      await lote.commit();
-    }
-    mensagensAdmin(); log(`Objetivos de interesse público: ${alvo.length} meta(s)/ação(ões) atualizada(s); ${snap.size - alvo.length} já tinham objetivo válido.`);
-  } catch (e) { log("Erro ao aplicar objetivos: " + (e.code || e.message)); }
-  b.disabled = false;
-};
-
 // Subações de exemplo — transparência (pedido do Diego, 18/12/2026): cria no
 // Firebase, como se fosse manual, as subações da ação de revisar o portal
 // da transparência item a item pela matriz do PNTP. Herdam eixo, secretaria,
@@ -258,7 +91,7 @@ $("#bSubTransparencia").onclick = async () => {
     if (criadas) avisar("Subações de exemplo criadas", `${criadas} subação(ões) de transparência em ${pai.id} — ${pai.titulo}`, { email: usuario.email });
     log(`Subações de exemplo (transparência) em ${pai.id} — "${pai.titulo}": ${criadas} criada(s), ${jaTinham} já existia(m) (não duplicadas). ` +
       `A ação passa a mostrar o percentual pelas subações: 1 de ${existentes.length + criadas} feita = ${existentes.length + criadas ? Math.round(100 / (existentes.length + criadas)) : 0}% (se forem só as 5 de exemplo, 20%).`);
-    mensagensAdmin();
+    mensagensAdmin(); metasAdminCarregar();
   } catch (e) { log("Erro ao criar subações de exemplo: " + (e.code || e.message)); }
   b.disabled = false;
 };
@@ -712,10 +545,237 @@ async function mensagensAdmin() {
         <p><a href="#solicitacoes-acesso">Resolver solicitação</a></p></div>`).join("") +
       grupos.map(([nome, lista]) => `<div class="msg"><p><b>Importante rever — ${escC(nome)}:</b>
         ${lista.length} meta(s)/ação(ões)</p><small>${exemplos(lista)}</small>
-        <p><a href="acompanhamento.html?gestao=1#vRes">Abrir na gestão</a></p></div>`).join("") +
+        <p><a href="#metas-admin">Resolver aqui no admin</a></p></div>`).join("") +
       (!total ? '<p class="small">Nada pendente.</p>' : "");
   } catch (e) {
     titulo.textContent = "Mensagens para resolver (?)";
     corpo.innerHTML = `<p class="small">Não foi possível carregar as mensagens: ${escC(e.code || e.message)}</p>`;
   }
 }
+
+// ---------- Metas, ações e subações editáveis no admin (Diego 18/12/2026) ----------
+// Árvore eixo → meta → ação → subação dentro do próprio admin, sem sair
+// para o index. Mesmo padrão da gestão: folha binária (feito exige
+// evidência, andamentoValido nas regras), pai mostra percentual calculado
+// das filhas, prioridade/responsável/evidência em itens_privado e
+// histórico só-acréscimo em itens_privado/{id}/historico.
+let metasAdmin = { itens: [], priv: {}, eixos: [], editando: null };
+const metasFilhas = i => metasAdmin.itens.filter(x =>
+  i.nivel === "meta" ? (x.meta_pai === i.id && x.nivel !== "subacao") : x.acao_pai === i.id);
+function metasPct(i, prof = 0) {
+  const f = prof < 4 ? metasFilhas(i) : [];
+  return f.length ? Math.round(f.reduce((a, x) => a + metasPct(x, prof + 1), 0) / f.length)
+    : (i.status === "concluido" ? 100 : 0);
+}
+const metasHoje = () => new Date().toLocaleDateString("sv-SE");
+function metasStatusEfetivo(i) {
+  const p = metasPct(i), f = metasFilhas(i);
+  if (p === 100) return "concluido";
+  if (f.length && p > 0) return "parcial";
+  if (i.status === "suspenso") return "suspenso";
+  if (i.prazo && i.prazo < metasHoje()) return "atrasado";
+  return "nao_iniciado";
+}
+const METAS_ROTULO = { nao_iniciado: "Não feito", parcial: "Parcial", concluido: "Feito",
+  suspenso: "Suspenso", atrasado: "Prazo vencido" };
+const metasResp = i => { const pv = metasAdmin.priv[i.id] || {};
+  return pv.responsavel_nome || (pv.responsaveis || []).join(", ") || "a definir"; };
+const metasData = d => d ? String(d).slice(0, 10).split("-").reverse().join("/") : "sem prazo";
+
+async function metasAdminCarregar() {
+  const lista = $("#metasAdminLista"), msg = $("#metasAdminMsg");
+  if (!lista) return;
+  try {
+    const [itensSnap, privSnap, cfg] = await Promise.all([
+      getDocs(collection(db, "itens")),
+      getDocs(collection(db, "itens_privado")).catch(() => ({ docs: [] })),
+      getDoc(doc(db, "config", "acompanhamento")).catch(() => null),
+    ]);
+    metasAdmin.itens = itensSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    metasAdmin.priv = Object.fromEntries(privSnap.docs.map(d => [d.id, d.data()]));
+    metasAdmin.eixos = (cfg && cfg.exists() && Array.isArray(cfg.data().eixos)) ? cfg.data().eixos : [];
+    const sel = $("#metasSec"), atual = sel.value;
+    sel.innerHTML = '<option value="">todas</option>' +
+      [...new Set(metasAdmin.itens.map(i => i.secretaria).filter(Boolean))].sort()
+        .map(c => `<option${c === atual ? " selected" : ""}>${escC(c)}</option>`).join("");
+    metasAdminRender();
+  } catch (e) {
+    if (msg) msg.textContent = "Não foi possível ler as metas: " + (e.code || e.message);
+    lista.innerHTML = "";
+  }
+}
+
+function metasVisiveis() {
+  const q = normTitulo($("#metasBusca")?.value || ""), nivel = $("#metasNivel")?.value || "",
+    sec = $("#metasSec")?.value || "", st = $("#metasStatus")?.value || "";
+  const bate = i => (!nivel || i.nivel === nivel) && (!sec || i.secretaria === sec)
+    && (!st || metasStatusEfetivo(i) === st)
+    && (!q || normTitulo([i.id, i.titulo, i.secretaria, metasResp(i)].join(" ")).includes(q));
+  if (!q && !nivel && !sec && !st) return null; // sem filtro: árvore inteira
+  const porId = Object.fromEntries(metasAdmin.itens.map(i => [i.id, i])), vis = new Set();
+  const comDescendentes = i => { vis.add(i.id); metasFilhas(i).forEach(comDescendentes); };
+  metasAdmin.itens.filter(bate).forEach(i => {
+    comDescendentes(i);
+    let pai = porId[i.acao_pai] || porId[i.meta_pai];
+    while (pai) { vis.add(pai.id); pai = porId[pai.acao_pai] || porId[pai.meta_pai]; }
+  });
+  return vis;
+}
+
+function metasLinhaHTML(i) {
+  const f = metasFilhas(i), p = metasAdmin.pcts?.[i.id] ?? metasPct(i), st = metasStatusEfetivo(i), pv = metasAdmin.priv[i.id] || {};
+  const temFilhasReal = metasAdmin.temFilhas?.[i.id] ?? f.length > 0;
+  const nivelNome = { meta: "Meta", acao: "Ação", subacao: "Subação" }[i.nivel] || "Ação";
+  const editando = metasAdmin.editando === i.id;
+  const kpi = (i.kpis || [])[0] || {};
+  const form = !editando ? "" : `<form class="meta-editar" data-meta-form="${escC(i.id)}">
+    <label class="larga">Título <input data-m-titulo required value="${escC(i.titulo || "")}"></label>
+    <label>Prazo <input type="date" data-m-prazo value="${escC(String(i.prazo || "").slice(0, 10))}"></label>
+    <label>Status ${temFilhasReal ? `<input value="${p}% calculado das filhas" disabled title="Com filhas, o andamento é o percentual calculado">`
+      : `<select data-m-status>${[["nao_iniciado", "Não feito"], ["concluido", "Feito"], ["suspenso", "Suspenso"]]
+          .map(([v, n]) => `<option value="${v}"${(i.status || "nao_iniciado") === v ? " selected" : ""}>${n}</option>`).join("")}</select>`}</label>
+    <label>Prioridade <input type="number" min="1" data-m-prioridade value="${escC(pv.prioridade ?? "")}" placeholder="1 = primeiro"></label>
+    <label>Responsável <input data-m-responsavel value="${escC(pv.responsavel_nome || "")}" placeholder="nome"></label>
+    <label class="larga">Evidência (obrigatória para Feito) <textarea data-m-evidencia rows="2" placeholder="link ou descrição do documento">${escC(pv.evidencia || "")}</textarea></label>
+    <label>KPI — nome <input data-m-kpi-nome value="${escC(kpi.nome || "")}" placeholder="KPI a definir"></label>
+    <label>KPI — unidade <input data-m-kpi-unidade value="${escC(kpi.unidade || "")}"></label>
+    <label>KPI — meta <input type="number" step="any" data-m-kpi-meta value="${escC(kpi.meta ?? "")}"></label>
+    <label>KPI — valor atual <input type="number" step="any" data-m-kpi-atual value="${escC(kpi.valor_atual ?? "")}"></label>
+    <span class="usuario-acoes"><button class="btn" type="submit">Salvar</button>
+    <button class="btn ghost" type="button" data-meta-cancelar>Cancelar</button>
+    <span class="small" data-meta-msg></span></span>
+    ${i.nivel !== "subacao" ? `<label class="larga">Nova ${i.nivel === "meta" ? "ação" : "subação"} filha — título
+      <input data-m-filha-titulo placeholder="título da ${i.nivel === "meta" ? "ação" : "subação"}"></label>
+    <label>Prazo da filha <input type="date" data-m-filha-prazo></label>
+    <span><button class="btn ghost" type="button" data-meta-filha>+ Criar ${i.nivel === "meta" ? "ação" : "subação"} filha</button></span>` : ""}
+  </form>`;
+  return `<li><div class="meta-linha">
+    <div class="meta-topo"><span class="meta-nivel meta-nivel-${escC(i.nivel || "acao")}">${nivelNome}</span>
+    <span class="small">${escC(i.id)}</span><span class="titulo">${escC(i.titulo || "")}</span>
+    <span class="meta-pct">${p}% · ${METAS_ROTULO[st]}</span></div>
+    <div class="meta-barra"><i style="width:${p}%"></i></div>
+    <div class="meta-topo"><small>${escC(i.secretaria || "sem secretaria")} · prazo: ${metasData(i.prazo)} ·
+      responsável: ${escC(metasResp(i))}${pv.prioridade ? ` · prioridade ${escC(pv.prioridade)}` : ""}${i.teste ? " · demonstração" : ""}</small>
+    <span style="margin-left:auto"><button class="btn ghost" type="button" data-meta-editar="${escC(i.id)}">${editando ? "Fechar" : "Editar"}</button></span></div>
+    ${form}</div>
+    ${f.length ? `<ul>${f.map(metasLinhaHTML).join("")}</ul>` : ""}</li>`;
+}
+
+function metasAdminRender() {
+  const lista = $("#metasAdminLista"), msg = $("#metasAdminMsg");
+  if (!lista) return;
+  const vis = metasVisiveis();
+  const mostrar = i => !vis || vis.has(i.id);
+  const ids = new Set(metasAdmin.itens.map(i => i.id));
+  const raizes = metasAdmin.itens.filter(i =>
+    (i.nivel === "meta" || (!ids.has(i.meta_pai) && !ids.has(i.acao_pai))) && mostrar(i));
+  // Filhas de raiz filtrada continuam na árvore; render recursivo usa a lista
+  // completa, então poda as que o filtro escondeu trocando a fonte por instante.
+  const todas = metasAdmin.itens;
+  // Percentual/status sempre da árvore completa, mesmo com filtro podando filhas.
+  metasAdmin.pcts = Object.fromEntries(todas.map(i => [i.id, metasPct(i)]));
+  metasAdmin.temFilhas = Object.fromEntries(todas.map(i => [i.id, metasFilhas(i).length > 0]));
+  if (vis) metasAdmin.itens = todas.filter(i => vis.has(i.id));
+  const porEixo = new Map();
+  raizes.forEach(i => { const e = i.eixo || "Sem eixo";
+    if (!porEixo.has(e)) porEixo.set(e, []); porEixo.get(e).push(i); });
+  const ordemEixo = e => { const x = metasAdmin.eixos.findIndex(y => y.id === e);
+    return x < 0 ? 999 : x; };
+  const nomeEixo = e => { const x = metasAdmin.eixos.find(y => y.id === e);
+    return x ? `Eixo ${x.id} · ${x.nome}` : e; };
+  lista.innerHTML = [...porEixo.entries()].sort((a, b) => ordemEixo(a[0]) - ordemEixo(b[0]))
+    .map(([eixo, itens]) => `<h3 class="eixo-titulo">${escC(nomeEixo(eixo))}</h3>
+      <ul class="metas-arvore">${itens.map(metasLinhaHTML).join("")}</ul>`).join("")
+    || '<p class="small">Nenhuma meta/ação/subação com esses filtros.</p>';
+  metasAdmin.itens = todas;
+  if (msg) msg.textContent = `${metasAdmin.itens.length} meta(s)/ação(ões)/subação(ões) no Firebase` +
+    (vis ? ` · ${vis.size} no filtro (com mães e filhas)` : "") + ". Editar aqui grava direto, com histórico.";
+  lista.querySelectorAll("[data-meta-editar]").forEach(b => b.onclick = () => {
+    metasAdmin.editando = metasAdmin.editando === b.dataset.metaEditar ? null : b.dataset.metaEditar;
+    metasAdminRender();
+  });
+  lista.querySelectorAll("[data-meta-form]").forEach(form => {
+    form.addEventListener("submit", ev => { ev.preventDefault(); metasSalvar(form); });
+    form.querySelector("[data-meta-cancelar]").onclick = () => { metasAdmin.editando = null; metasAdminRender(); };
+    const bf = form.querySelector("[data-meta-filha]");
+    if (bf) bf.onclick = () => metasCriarFilha(form);
+  });
+}
+
+async function metasSalvar(form) {
+  const i = metasAdmin.itens.find(x => x.id === form.dataset.metaForm); if (!i) return;
+  const v = sel => form.querySelector(sel)?.value.trim() || "";
+  const msg = form.querySelector("[data-meta-msg]"), f = metasFilhas(i);
+  const titulo = v("[data-m-titulo]"), evidencia = v("[data-m-evidencia]");
+  if (!titulo) { msg.textContent = "Informe o título."; return; }
+  const statusFolha = f.length ? null : (form.querySelector("[data-m-status]")?.value || "nao_iniciado");
+  if (statusFolha === "concluido" && !evidencia) {
+    msg.textContent = "Para marcar como Feito, registre a evidência."; return; }
+  // Pai com filhas: status/percentual gravados seguem binários e válidos
+  // (andamentoValido); o percentual exibido é calculado das filhas.
+  const status = f.length
+    ? (i.status === "concluido" && i.tem_evidencia ? "concluido" : i.status === "suspenso" ? "suspenso" : "nao_iniciado")
+    : statusFolha;
+  const kpis = [...(i.kpis || [])], nomeKpi = v("[data-m-kpi-nome]");
+  if (nomeKpi) {
+    const num = sel => { const x = v(sel); return x === "" ? null : +x; };
+    kpis[0] = { ...(kpis[0] || {}), nome: nomeKpi, unidade: v("[data-m-kpi-unidade]") || null,
+      meta: num("[data-m-kpi-meta]"), valor_atual: num("[data-m-kpi-atual]") };
+  }
+  const agora = new Date().toISOString();
+  const pub = { titulo, prazo: v("[data-m-prazo]") || null, status,
+    percentual: status === "concluido" ? 100 : 0,
+    tem_evidencia: f.length ? !!(i.tem_evidencia || evidencia) : !!evidencia,
+    kpis, atualizado_em: agora };
+  const priv = { prioridade: v("[data-m-prioridade]") ? +v("[data-m-prioridade]") : null,
+    responsavel_nome: v("[data-m-responsavel]") || null, evidencia: evidencia || null };
+  try {
+    await setDoc(doc(db, "itens", i.id), pub, { merge: true });
+    await setDoc(doc(db, "itens_privado", i.id), priv, { merge: true });
+    await addDoc(collection(db, "itens_privado", i.id, "historico"),
+      { data: serverTimestamp(), quem: usuario.email,
+        mudanca: { ...pub, prioridade: priv.prioridade }, nota: "editado no admin (Metas, ações e subações)" });
+    avisar("Meta/ação atualizada", `${i.id} — ${titulo} (${status})`, { email: usuario.email });
+    log(`Metas: ${i.id} "${titulo}" salva no admin (${status}, ${metasPct({ ...i, ...pub })}% exibido).`);
+    metasAdmin.editando = null;
+    await metasAdminCarregar(); mensagensAdmin();
+  } catch (e) { msg.textContent = "Não foi possível salvar: " + (e.code || e.message); }
+}
+
+async function metasCriarFilha(form) {
+  const pai = metasAdmin.itens.find(x => x.id === form.dataset.metaForm); if (!pai) return;
+  const v = sel => form.querySelector(sel)?.value.trim() || "";
+  const msg = form.querySelector("[data-meta-msg]"), titulo = v("[data-m-filha-titulo]");
+  if (!titulo) { msg.textContent = "Informe o título da filha."; return; }
+  const nivel = pai.nivel === "meta" ? "acao" : "subacao";
+  const id = (nivel === "acao" ? "AC-" : "SUB-") + Date.now().toString(36).toUpperCase();
+  const agora = new Date().toISOString();
+  const novo = { origem: pai.origem || "lancamento", compromisso: pai.compromisso || null, titulo,
+    secretaria: pai.secretaria, corresponsaveis: pai.corresponsaveis || [], nivel,
+    meta_pai: nivel === "acao" ? pai.id : (pai.meta_pai || null),
+    acao_pai: nivel === "subacao" ? pai.id : null,
+    eixo: pai.eixo || null, indicadores: pai.indicadores || [], ods: pai.ods || [],
+    ods_status: pai.ods_status || "proposta", prazo: v("[data-m-filha-prazo]") || null,
+    status: "nao_iniciado", percentual: 0, tem_evidencia: false, teste: false, kpis: [],
+    valor_disponibilizado: null, secretario_responsavel: pai.secretario_responsavel || null,
+    visibilidade: pai.visibilidade || "publico", grupos: pai.grupos || [],
+    objetivo_publico: gerarObjetivoPublico({ titulo }), criado_em: agora, atualizado_em: agora };
+  try {
+    const lote = writeBatch(db);
+    lote.set(doc(db, "itens", id), novo);
+    lote.set(doc(db, "itens_privado", id),
+      { responsavel_nome: null, responsavel_email: null, prioridade: null, evidencia: null, responsaveis: [] });
+    await lote.commit();
+    await addDoc(collection(db, "itens_privado", id, "historico"),
+      { data: serverTimestamp(), quem: usuario.email,
+        mudanca: { criado: true, nivel, pai: pai.id },
+        nota: (nivel === "acao" ? "ação" : "subação") + " criada no admin a partir da mãe" });
+    avisar(nivel === "acao" ? "Ação criada" : "Subação criada",
+      `${id} — ${titulo} (mãe ${pai.id})`, { email: usuario.email });
+    log(`Metas: ${nivel} ${id} "${titulo}" criada no admin, filha de ${pai.id}.`);
+    await metasAdminCarregar(); mensagensAdmin();
+  } catch (e) { msg.textContent = "Não foi possível criar: " + (e.code || e.message); }
+}
+["#metasBusca", "#metasNivel", "#metasSec", "#metasStatus"].forEach(sel =>
+  $(sel)?.addEventListener("input", metasAdminRender));
+$("#bMetasAtualizar")?.addEventListener("click", () => metasAdminCarregar());

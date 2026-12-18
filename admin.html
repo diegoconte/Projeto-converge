@@ -47,6 +47,22 @@
   .msg p{margin:3px 0}.msg small{color:#555;display:block}
   .msg a{font-weight:700}
   #log{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-height:320px;overflow:auto}
+
+  .metas-arvore,.metas-arvore ul{list-style:none;margin:0;padding-left:18px}
+  .metas-arvore{padding-left:0}
+  .meta-linha{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+  .meta-topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .meta-topo .titulo{font-weight:700}
+  .meta-nivel{border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;background:#262262;color:#fff}
+  .meta-nivel-acao{background:#1f6b3a}.meta-nivel-subacao{background:#546e7a}
+  .meta-pct{margin-left:auto;font-weight:700;color:#262262}
+  .meta-barra{height:8px;background:#e8e8f2;border-radius:99px;overflow:hidden;margin:8px 0 4px}
+  .meta-barra i{display:block;height:100%;background:#1f6b3a}
+  .meta-editar{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+  .meta-editar label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500}
+  .meta-editar input,.meta-editar select,.meta-editar textarea{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;min-width:0;background:#fff}
+  .meta-editar .larga{grid-column:1/-1}
+  .eixo-titulo{margin:18px 0 4px}
 </style>
 <script>
 // Porta imediata (Diego 18/12/2026): sem marca de sessão com perfil, cai na
@@ -58,6 +74,17 @@ else document.documentElement.classList.add("aguardando-acesso");}
 catch(e){location.replace("entrada.html");}
 </script>
 <style>html.aguardando-acesso body{visibility:hidden}</style>
+
+<style>
+/* corzinhas identidade Converge */
+section,.bloco,.cad-item{border-top:3px solid #262262}
+section:nth-of-type(2n),.bloco:nth-of-type(2n){border-top-color:#1f6b3a}
+section:nth-of-type(3n),.bloco:nth-of-type(3n){border-top-color:#c9a227}
+h2{color:#262262}
+.selo-ativo{background:#1f6b3a;color:#fff}
+.selo-aguardando{background:#c9a227;color:#1d1b3a}
+.selo-sem-acesso{background:#607d8b;color:#fff}
+</style>
 </head>
 <body>
 <header class="top"><div class="wrap brand">
@@ -68,7 +95,7 @@ catch(e){location.replace("entrada.html");}
 </div></header>
 <main class="wrap">
   <h1>Administração</h1>
-  <p class="lead">Mensagens para resolver, solicitações de acesso, cadastros e listas selecionáveis, usuários e manutenção da base no Firebase. A importação inicial já foi feita; os botões abaixo só completam o que falta, sem apagar nem sobrescrever.</p>
+  <p class="lead">Metas, ações e subações editáveis, mensagens para resolver, solicitações de acesso, cadastros e listas selecionáveis, usuários e cadastros selecionáveis — tudo editável aqui, sem sair do admin.</p>
 
   <p class="lead" id="adminAviso">Conferindo o acesso… O login é feito na <a href="entrada.html?voltar=admin.html">página de entrada</a>; aqui só entra administrador.</p>
 
@@ -77,16 +104,18 @@ catch(e){location.replace("entrada.html");}
       <summary id="mensagensTitulo">Mensagens para resolver (…)</summary>
       <div class="msg-corpo" id="mensagensCorpo"><p class="small">Carregando mensagens…</p></div>
     </details>
-    <h2>Situação</h2>
-    <div class="tw"><table class="mx passos"><thead><tr><th>Destino no Firebase</th><th>Esperado</th><th>No banco</th><th>Situação</th></tr></thead><tbody id="tab"></tbody></table></div>
+    <h2 id="metas-admin">Metas, ações e subações</h2>
+    <p class="lead">Visualize e edite aqui mesmo, sem sair do admin: árvore por eixo, percentual calculado das filhas, prazo e responsável. Folha é feito/não feito/suspenso — feito exige evidência.</p>
+    <div class="filt">
+      <label>Buscar <input type="search" id="metasBusca" placeholder="título, código, responsável…"></label>
+      <label>Nível <select id="metasNivel"><option value="">todos</option><option value="meta">Meta</option><option value="acao">Ação</option><option value="subacao">Subação</option></select></label>
+      <label>Secretaria <select id="metasSec"><option value="">todas</option></select></label>
+      <label>Status <select id="metasStatus"><option value="">todos</option><option value="nao_iniciado">Não feito</option><option value="parcial">Parcial (com %)</option><option value="concluido">Feito</option><option value="suspenso">Suspenso</option><option value="atrasado">Prazo vencido</option></select></label>
+      <button class="btn ghost" id="bMetasAtualizar" type="button">Atualizar lista</button>
+    </div>
+    <p class="small" id="metasAdminMsg">Carregando metas…</p>
+    <div id="metasAdminLista"></div>
     <div class="acoes">
-      <button class="btn" id="bImportar">Importar o que falta</button>
-      <button class="btn ghost" id="bConferir">Conferir de novo</button>
-      <button class="btn ghost" id="bVisibilidade" title="Marcar todas as metas e ações sem visibilidade como públicos">Marcar metas e ações como públicas</button>
-      <button class="btn ghost" id="bListas" title="Semear config/listas e coleções de referência (unidades, fontes, grupos, KPIs)">Semear listas de referência</button>
-      <button class="btn ghost" id="bObjetivos" title="Gravar objetivo_publico (interesse público) onde estiver vazio ou com finalidade de prêmio">Aplicar objetivos de interesse público</button>
-      <a class="btn ghost" href="acompanhamento.html?gestao=1#vPlano">Plano de Governo (interno)</a>
-      <button class="btn ghost" id="bRetrato" title="Gerar config/publico com a matriz completa (1 leitura por visitante)">Publicar retrato público</button>
       <button class="btn ghost" id="bSubTransparencia" title="Cria as 5 subações de exemplo da ação de revisar o portal da transparência (PNTP), sem duplicar as que já existirem">Criar subações de exemplo (transparência)</button>
     </div>
     <h2>Cadastros</h2>
