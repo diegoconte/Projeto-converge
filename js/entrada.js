@@ -44,10 +44,10 @@ $("#form-entrar").addEventListener("submit", async ev => {
 });
 
 // ---------- Solicitação de acesso (decisão Diego 18/12/2026) ----------
-// Grava solicitacoes_acesso/{email} (status pendente). NÃO grava direto no
-// catálogo de pessoas: escrita pública em config/listas/ref_pessoas seria
-// insegura; a sincronização do admin compila a solicitação no catálogo como
-// "aguardando acesso", sem duplicar (chave: e-mail). Ver firestore.rules.
+// Grava direto em usuarios/{email} (coleção que já existe), com
+// status "aguardando_acesso" e perfil null: a pessoa já entra no catálogo,
+// mas só ganha acesso quando o admin aprova e escolhe o perfil na interface.
+// Regras impedem se dar perfil e sobrescrever usuário existente.
 const solSecao = $("#solicitar");
 document.querySelectorAll("[data-solicitar]").forEach(b => b.onclick = () => {
   solSecao.hidden = false;
@@ -75,15 +75,16 @@ $("#form-solicitar").addEventListener("submit", async ev => {
   botao.disabled = true; botao.textContent = "Enviando…";
   try {
     const { fsM, db } = await firebase();
-    await fsM.setDoc(fsM.doc(db, "solicitacoes_acesso", dados.email),
-      { ...dados, status: "pendente", termo_versao: "2026-12-18", criado_em: fsM.serverTimestamp() });
+    await fsM.setDoc(fsM.doc(db, "usuarios", dados.email),
+      { ...dados, status: "aguardando_acesso", perfil: null, grupos: [],
+        termo_versao: "2026-12-18", criado_em: fsM.serverTimestamp() });
     avisar("Solicitação de acesso", `${dados.nome} (${dados.secretaria}) pediu acesso. Telefone ${dados.telefone}, chefia ${dados.responsavel_chefia}, função ${dados.funcao}.`, dados);
     $("#form-solicitar").hidden = true;
     $("#sol-confirmacao").hidden = false;
     $("#sol-confirmacao").scrollIntoView({ behavior: "smooth" });
   } catch (e) {
     erroEl.textContent = e.code === "permission-denied"
-      ? "Não foi possível registrar: já existe solicitação com este e-mail ou os dados não conferem. Se já solicitou, aguarde a aprovação."
+      ? "Não foi possível registrar: já existe usuário/solicitação com este e-mail ou os dados não conferem. Se já solicitou, aguarde a aprovação."
       : "Não foi possível enviar agora. Confira a conexão e tente de novo.";
     erroEl.hidden = false;
     botao.disabled = false; botao.textContent = "Enviar solicitação";

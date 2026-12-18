@@ -99,16 +99,17 @@ service cloud.firestore {
       }
     }
 
-    // Solicitação de acesso (decisão Diego 18/12/2026): criação PÚBLICA só de
-    // solicitação válida e completa; leitura/decisão só admin. O catálogo de
-    // pessoas (config/listas.pessoas + ref_pessoas) NÃO aceita escrita pública
-    // — seria inseguro (qualquer um reescreveria o catálogo). A compilação no
-    // catálogo como "aguardando acesso" é feita pela sincronização do admin,
-    // que lê esta coleção e mescla por e-mail, sem duplicar.
+    // Solicitação de acesso (decisão Diego 18/12/2026): grava DIRETO em
+    // usuarios/{email}, sem coleção paralela. Criação pública só de usuário
+    // válido e completo, termo aceito, status "aguardando_acesso", perfil
+    // null e grupos vazios — ninguém se dá admin/secretaria/visualizador.
+    // "create" no Firestore só vale se o documento não existe: não sobrescreve
+    // usuário já cadastrado. Aprovar/recusar e escolher perfil: só admin.
     function solicitacaoValida(email) {
       let d = request.resource.data;
       return d.keys().hasOnly(["nome", "telefone", "email", "secretaria",
-          "responsavel_chefia", "funcao", "termo_aceito", "status", "termo_versao", "criado_em"])
+          "responsavel_chefia", "funcao", "termo_aceito", "status", "perfil",
+          "grupos", "termo_versao", "criado_em"])
         && d.email == email && d.email.matches('[^@ ]+@[^@ ]+[.][^@ ]+')
         && d.nome is string && d.nome.size() >= 3 && d.nome.size() <= 120
         && d.telefone is string && d.telefone.size() >= 8 && d.telefone.size() <= 30
@@ -116,17 +117,14 @@ service cloud.firestore {
              "SGG", "SPL", "SFZ", "SAD", "SDSH", "SDR", "SDE", "SSA", "SED", "SECJL", "SILT"]
         && d.responsavel_chefia is string && d.responsavel_chefia.size() >= 3 && d.responsavel_chefia.size() <= 120
         && d.funcao is string && d.funcao.size() >= 2 && d.funcao.size() <= 120
-        && d.termo_aceito == true && d.status == "pendente"
+        && d.termo_aceito == true && d.status == "aguardando_acesso"
+        && d.perfil == null && d.grupos is list && d.grupos.size() == 0
         && d.criado_em == request.time;
     }
-    match /solicitacoes_acesso/{email} {
-      allow create: if solicitacaoValida(email);
-      allow read, update, delete: if ehAdminTotal();
-    }
-
     match /usuarios/{email} {
+      allow create: if solicitacaoValida(email) || ehAdminTotal();
       allow read: if (verificado() && request.auth.token.email.lower() == email) || ehAdminTotal();
-      allow write: if ehAdminTotal();
+      allow update, delete: if ehAdminTotal();
     }
 
     match /{document=**} { allow read, write: if false; }
@@ -140,6 +138,8 @@ service cloud.firestore {
 // 4. Prefeito (perfil visualizador): ler itens, itens_privado e historico -> PERMITIDO;
 //    criar/editar/excluir itens, itens_privado, config, usuarios -> NEGADO.
 // 5. Secretaria: marcar Feito sem evidência -> NEGADO; apagar historico -> NEGADO.
-// 6. Sem login: criar solicitacoes_acesso/{email} completa, termo aceito -> PERMITIDO;
-//    sem termo/campo faltando/status diferente de pendente -> NEGADO;
-//    ler solicitacoes_acesso ou gravar config/listas/ref_pessoas -> NEGADO.
+// 6. Sem login: criar usuarios/{email} completo, termo aceito, status
+//    aguardando_acesso, perfil null, grupos [] -> PERMITIDO; com perfil
+//    admin/secretaria/visualizador, sem termo, campo faltando, status
+//    diferente ou e-mail já existente (sobrescrever) -> NEGADO;
+//    ler usuarios de outro ou gravar config/listas/ref_pessoas -> NEGADO.
