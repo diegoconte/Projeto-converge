@@ -306,13 +306,6 @@ function vProjeto() {
           <a class="btn btn-contorno" href="acompanhamento.html">Ver o acompanhamento</a>
         </div>
         </div>
-        <figure class="hero-capa">
-          <picture>
-            <source type="image/webp" media="(max-width: 700px)" srcset="assets/cabeca-site-960.webp">
-            <source type="image/webp" srcset="assets/cabeca-site.webp 1920w, assets/cabeca-site-960.webp 960w" sizes="(max-width: 980px) 100vw, 640px">
-            <img src="assets/cabeca-site.jpg" width="1920" height="1080" alt="Brasão do Município de Horizontina e logotipo do CGGI sobre vista aérea da cidade, com a faixa Trabalho, Inovação e Progresso" fetchpriority="high">
-          </picture>
-        </figure>
       </div>
     </section>
 

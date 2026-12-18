@@ -553,3 +553,32 @@ footer{background:#262262}
 .kpi-linha{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;border:1px solid #e3e1f2;border-radius:12px;padding:10px;margin:8px 0}
 .resp-lista{display:grid;gap:4px;max-height:160px;overflow:auto;margin-top:6px}
 .resp-item{display:flex;gap:8px;align-items:baseline}
+
+/* ===== Hero com a imagem de cabeça ao fundo (pedido da Raquel, 18/12) =====
+   A imagem preenche todo o fundo do hero. Véu índigo forte à esquerda (onde está o texto)
+   e mais leve à direita, para as marcas (brasão e CGGI) continuarem visíveis. */
+.hero.hero-com-capa{
+  background-color:#1b1a4d;
+  background-image:
+    linear-gradient(90deg,rgba(23,22,66,.96) 0%,rgba(25,24,72,.95) 48%,rgba(29,27,80,.74) 58%,rgba(38,34,98,.26) 76%,rgba(38,34,98,.06) 100%),
+    url("assets/cabeca-site.jpg");
+  background-image:
+    linear-gradient(90deg,rgba(23,22,66,.96) 0%,rgba(25,24,72,.95) 48%,rgba(29,27,80,.74) 58%,rgba(38,34,98,.26) 76%,rgba(38,34,98,.06) 100%),
+    image-set(url("assets/cabeca-site.webp") type("image/webp"),url("assets/cabeca-site.jpg") type("image/jpeg"));
+  background-size:cover;background-position:right center;background-repeat:no-repeat}
+.hero-com-capa .hero-inner{display:block;min-height:clamp(460px,38vw,600px);display:flex;align-items:center}
+.hero-com-capa .hero-texto-col{max-width:640px}
+.hero-com-capa .hero-texto{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.hero-com-capa h1,.hero-com-capa .hero-chamada{text-shadow:0 2px 10px rgba(0,0,0,.45)}
+.hero-com-capa .hero-chamada{color:#ffd25c}
+.hero-com-capa .hero-selo{background:rgba(23,22,66,.55);backdrop-filter:blur(2px)}
+.hero-com-capa .btn-contorno{background:rgba(23,22,66,.45)}
+@media (max-width:980px){
+  /* No celular o texto ocupa a largura toda: véu uniforme e imagem levemente à direita */
+  .hero.hero-com-capa{
+    background-image:linear-gradient(180deg,rgba(23,22,66,.92) 0%,rgba(27,26,77,.88) 100%),url("assets/cabeca-site.jpg");
+    background-image:linear-gradient(180deg,rgba(23,22,66,.92) 0%,rgba(27,26,77,.88) 100%),
+      image-set(url("assets/cabeca-site-960.webp") type("image/webp"),url("assets/cabeca-site.jpg") type("image/jpeg"));
+    background-position:65% center}
+  .hero-com-capa .hero-inner{min-height:0}
+}
