@@ -1,45 +1,49 @@
 rules_version = '2';
 
-// Projeto Converge — regras sugeridas (ainda NÃO publicadas automaticamente).
-// Leitura pública somente das coleções de consulta do painel.
-// Escrita: somente usuário autenticado com custom claim admin == true.
-// Todo o resto é negado. Sem Auth configurado, ninguém escreve pelo cliente.
+// Projeto Converge — regras completas, prontas para colar no console
+// (Firestore Database > Regras), substituindo tudo.
+// Leitura pública da matriz e dos itens; escrita só de admin.
+// Admin da matriz: e-mail na lista de ehAdmin().
+// Acompanhamento: perfis em usuarios/{email} = { perfil: "admin" | "secretaria", secretaria: "SSA" }.
 service cloud.firestore {
   match /databases/{database}/documents {
     function ehAdmin() {
-      return request.auth != null && request.auth.token.admin == true;
+      return request.auth != null &&
+        request.auth.token.email in [
+          'diegoconte@horizontina.rs.gov.br'
+        ];
+    }
+    function perfil() { return get(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())).data; }
+    function temPerfil() { return request.auth != null && exists(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())); }
+    function ehAdminPerfil() { return temPerfil() && perfil().perfil == "admin"; }
+    function ehDaSecretaria(sec) { return temPerfil() && perfil().perfil == "secretaria" && sec.split(":")[0] == perfil().secretaria; }
+
+    match /compromissos/{id} { allow read: if true; allow write: if ehAdmin(); }
+    match /indicadores/{id}  { allow read: if true; allow write: if ehAdmin(); }
+    match /ppa/{id}          { allow read: if true; allow write: if ehAdmin(); }
+    match /secretarias/{id}  { allow read: if true; allow write: if ehAdmin(); }
+    match /config/projeto    { allow read: if true; allow write: if ehAdmin(); }
+    match /metas/{id}        { allow read, write: if ehAdmin(); }
+
+    match /itens/{id} {
+      allow read: if true;
+      allow create, delete: if ehAdminPerfil();
+      allow update: if ehAdminPerfil()
+        || (ehDaSecretaria(resource.data.secretaria)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em"]));
+    }
+    match /itens_privado/{id} {
+      allow read: if temPerfil();
+      allow create, delete: if ehAdminPerfil();
+      allow update: if ehAdminPerfil()
+        || (ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["evidencia", "historico"]));
+    }
+    match /usuarios/{email} {
+      allow read: if request.auth != null && request.auth.token.email.lower() == email || ehAdminPerfil();
+      allow write: if ehAdminPerfil();
     }
 
-    match /compromissos/{id} {
-      allow read: if true;
-      allow write: if ehAdmin();
-    }
-    match /indicadores/{id} {
-      allow read: if true;
-      allow write: if ehAdmin();
-    }
-    match /ppa/{id} {
-      allow read: if true;
-      allow write: if ehAdmin();
-    }
-    match /secretarias/{id} {
-      allow read: if true;
-      allow write: if ehAdmin();
-    }
-    match /config/projeto {
-      allow read: if true;
-      allow write: if ehAdmin();
-    }
-
-    // Metas lançadas pela tela lancamento.html: controle interno de
-    // cobrança, leitura e escrita somente de administradores.
-    match /metas/{id} {
-      allow read, write: if ehAdmin();
-    }
-
-    // Negação explícita para qualquer outra coleção/documento.
-    match /{document=**} {
-      allow read, write: if false;
-    }
+    match /{document=**} { allow read, write: if false; }
   }
 }
