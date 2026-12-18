@@ -644,3 +644,9 @@ a.acao-linha{text-decoration:none}
 .entrada-form .termo-check{display:flex;gap:10px;align-items:flex-start;font-weight:600}
 .termo-check input{margin-top:3px;width:18px;height:18px}
 button.btn{font:inherit;cursor:pointer}
+
+/* Solicitar acesso: contraste garantido */
+.btn-contorno{background:#262262;color:#fff;border:2px solid #262262}
+.btn-contorno:hover{background:#1d1b3a;color:#fff}
+.hero .btn-contorno{background:#f7b500;color:#1d1b3a;border-color:#f7b500}
+.hero .btn-contorno:hover{background:#ffd25c;color:#1d1b3a}
