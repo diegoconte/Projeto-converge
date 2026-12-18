@@ -223,10 +223,110 @@ function renderPlano() {
 // ---------- visão restrita ----------
 const isAdmin = () => S.perfil && S.perfil.perfil === "admin";
 const podeEditar = i => isAdmin() || (S.perfil && S.perfil.perfil === "secretaria" && uKey(i.secretaria) === S.perfil.secretaria);
+
+// ---------- Gráficos de linha (Diego 18/12/2026): SVG próprio, sem biblioteca.
+// Meta × executado acumulado por mês, só com dado real: entregas-folha
+// (unidades de contagem) com prazo, sem itens de demonstração. Executado =
+// concluídas pela data de atualização registrada; concluída sem data não
+// entra na linha (contada no subtítulo). Sem série temporal suficiente,
+// cai para o acumulado por eixo, com rótulo honesto.
+const MES_NOME = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const mesDe = d => /^\d{4}-\d{2}/.test(String(d || "")) ? String(d).slice(0, 7) : null;
+const rotuloMes = m => MES_NOME[Number(m.slice(5, 7)) - 1] + "/" + m.slice(2, 4);
+function mesesEntre(a, b) {
+  const out = []; let [y, m] = a.split("-").map(Number); const [yf, mf] = b.split("-").map(Number);
+  while ((y < yf || (y === yf && m <= mf)) && out.length < 60) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`); if (++m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+function graficoLinha(titulo, sub, rotulos, series) {
+  const W = 720, H = 250, L = 46, R = 18, T = 16, B = 32;
+  const n = rotulos.length;
+  const ymax = Math.max(1, ...series.flatMap(s => s.pontos));
+  const x = i => L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
+  const y = v => T + (1 - v / ymax) * (H - T - B);
+  const grade = [0, .25, .5, .75, 1].map(f => {
+    const v = Math.round(ymax * f);
+    return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e1f2" stroke-width="1"/>` +
+      `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#5a5874">${v}</text>`;
+  }).join("");
+  const idxRot = [...new Set([0, Math.floor((n - 1) / 2), n - 1])];
+  const rotX = idxRot.map(i =>
+    `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="#5a5874">${esc(rotulos[i])}</text>`).join("");
+  const linhas = series.map(s => {
+    const pts = s.pontos.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    const area = s.area ? `<polygon points="${x(0).toFixed(1)},${y(0)} ${pts} ${x(n - 1).toFixed(1)},${y(0)}" fill="${s.cor}" opacity="0.12"/>` : "";
+    const pontos = n <= 36 ? s.pontos.map((v, i) =>
+      `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.2" fill="#fff" stroke="${s.cor}" stroke-width="2"><title>${esc(rotulos[i])}: ${v}</title></circle>`).join("") : "";
+    return area + `<polyline points="${pts}" fill="none" stroke="${s.cor}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"${s.tracejado ? ' stroke-dasharray="7 5"' : ""}/>` + pontos +
+      `<text x="${x(n - 1) - 4}" y="${y(s.pontos[n - 1]) - 9}" text-anchor="end" font-size="14" font-weight="700" fill="${s.cor}">${s.pontos[n - 1]}</text>`;
+  }).join("");
+  const legenda = series.map(s =>
+    `<span><i class="grafico-traco ${s.classe || ""}"></i>${esc(s.nome)}</span>`).join("");
+  return `<div class="grafico-cartao"><h3>${esc(titulo)}</h3><p class="grafico-sub">${sub}</p>` +
+    `<svg class="grafico-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">${grade}${linhas}${rotX}</svg>` +
+    `<div class="grafico-legenda">${legenda}</div></div>`;
+}
+function acumuladoPor(folhas, grupos) {
+  // grupos: [{rotulo, teste(item)}] na ordem de leitura; devolve total e concluídas acumulados.
+  let tot = 0, ok = 0; const pTot = [], pOk = [];
+  grupos.forEach(g => {
+    const x = folhas.filter(g.teste); tot += x.length; ok += x.filter(feito).length;
+    pTot.push(tot); pOk.push(ok);
+  });
+  return { pTot, pOk };
+}
+function renderGraficos(I) {
+  const el = $("#resGraficos"); if (!el) return;
+  const folhas = unidades(I.filter(i => !i.teste));
+  if (!folhas.length) { el.innerHTML = ""; return; }
+  const comPrazo = folhas.filter(i => mesDe(i.prazo));
+  const concluidas = comPrazo.filter(feito);
+  const semData = concluidas.filter(i => !mesDe(i.atualizado_em)).length;
+  const mesesP = comPrazo.map(i => mesDe(i.prazo)).sort();
+  const mesesE = concluidas.map(i => mesDe(i.atualizado_em)).filter(Boolean).sort();
+  const meses = mesesP.length ? mesesEntre([mesesP[0], mesesE[0]].filter(Boolean).sort()[0], mesesP[mesesP.length - 1]) : [];
+  let cartao1;
+  if (comPrazo.length && meses.length >= 2) {
+    const meta = meses.map(m => comPrazo.filter(i => mesDe(i.prazo) <= m).length);
+    const exec = meses.map(m => concluidas.filter(i => mesDe(i.atualizado_em) && mesDe(i.atualizado_em) <= m).length);
+    cartao1 = graficoLinha("Meta × executado",
+      `Entregas acumuladas por mês, só as ${comPrazo.length} de ${folhas.length} com prazo definido (sem demonstração). ` +
+      `Meta = entregas vencendo até o mês; executado = concluídas até o mês, pela data de atualização registrada` +
+      (semData ? ` (${semData} concluída(s) sem data de atualização fora da linha)` : "") + ".",
+      meses.map(rotuloMes),
+      [{ nome: "Meta (prazo acumulado)", cor: "#262262", tracejado: true, classe: "meta", pontos: meta },
+       { nome: "Executado (concluídas)", cor: "#1f6b3a", area: true, classe: "executado", pontos: exec }]);
+  } else {
+    const grupos = S.eixos.map(e => ({ rotulo: e.id, teste: i => i.eixo === e.id }));
+    if (folhas.some(i => !S.eixos.some(e => e.id === i.eixo)))
+      grupos.push({ rotulo: "Sem eixo", teste: i => !S.eixos.some(e => e.id === i.eixo) });
+    const { pTot, pOk } = acumuladoPor(folhas, grupos);
+    cartao1 = graficoLinha("Entregas por eixo (acumulado)",
+      "Ainda não há prazos suficientes para a linha meta × executado no tempo; " +
+      "esta é a leitura de volume: total e concluídas acumulados eixo a eixo, sem demonstração.",
+      grupos.map(g => g.rotulo),
+      [{ nome: "Total acumulado", cor: "#262262", tracejado: true, classe: "meta", pontos: pTot },
+       { nome: "Concluídas acumuladas", cor: "#1f6b3a", area: true, classe: "executado", pontos: pOk }]);
+  }
+  const gruposEixo = S.eixos.map(e => ({ rotulo: e.id, teste: i => i.eixo === e.id }));
+  if (folhas.some(i => !S.eixos.some(e => e.id === i.eixo)))
+    gruposEixo.push({ rotulo: "Sem eixo", teste: i => !S.eixos.some(e => e.id === i.eixo) });
+  const ac = acumuladoPor(folhas, gruposEixo);
+  const cartao2 = graficoLinha("Concluídas por eixo (acumulado)",
+    "Entregas-folha concluídas acumuladas na ordem dos eixos, contra o total acumulado. Sem demonstração.",
+    gruposEixo.map(g => g.rotulo),
+    [{ nome: "Total acumulado", cor: "#c9a227", tracejado: true, classe: "meta ouro", pontos: ac.pTot },
+     { nome: "Concluídas acumuladas", cor: "#262262", area: true, pontos: ac.pOk }]);
+  el.innerHTML = cartao1 + cartao2;
+}
+
 function renderRes() {
   if (!S.user) return;
   const I = visiveis(S.itens), atr = I.filter(i => stOf(i) === "atrasado");
   $("#resImp").innerHTML = painelImportacao();
+  renderGraficos(I);
   kpis("#resKpi", [[I.length, "metas, ações e subações"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
   // Qualidade do cadastro e ciclo de atualização, por secretaria (o que falta para cobrar com registro).
   const dias = d => d ? Math.max(0, Math.round((new Date(HOJE) - new Date(String(d).slice(0, 10))) / 864e5)) : null;
