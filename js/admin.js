@@ -113,6 +113,20 @@ $("#fLogin").addEventListener("submit", async e => { e.preventDefault();
   catch (x) { $("#lErro").textContent = "E-mail ou senha não conferem."; } });
 $("#btnSair").onclick = () => signOut(auth);
 $("#bImportar").onclick = importar;
+$("#bVisibilidade").onclick = async () => {
+  const b = $("#bVisibilidade"); b.disabled = true;
+  try {
+    const snap = await getDocs(collection(db, "itens"));
+    const sem = snap.docs.filter(d => !d.data().visibilidade);
+    for (let i = 0; i < sem.length; i += 400) {
+      const lote = writeBatch(db);
+      sem.slice(i, i + 400).forEach(d => lote.update(doc(db, "itens", d.id), { visibilidade: "publico" }));
+      await lote.commit();
+    }
+    log(`Visibilidade: ${sem.length} item(ns) marcado(s) como público(s); ${snap.size - sem.length} já tinham marcação.`);
+  } catch (e) { log("Erro ao marcar visibilidade: " + (e.code || e.message)); }
+  b.disabled = false;
+};
 $("#bConferir").onclick = () => situacao();
 
 
