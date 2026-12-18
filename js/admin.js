@@ -9,6 +9,7 @@ import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, creat
 import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
+const normTitulo = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app), db = getFirestore(app);
 const log = t => { const l = $("#log"); if (l) { l.textContent = (l.textContent === "Aguardando." ? "" : l.textContent + "\n") + t; l.scrollTop = 1e9; }
@@ -46,7 +47,7 @@ onAuthStateChanged(auth, async u => {
     return; }
   $("#painel").hidden = false; const av = $("#adminAviso");
   if (av) { if (!u.emailVerified) { av.hidden = false;
-      av.innerHTML = "Painel aberto. <b>Falta verificar seu e-mail</b> para as gravações funcionarem: na <a href=\"entrada.html\">página de entrada</a>, clique em \u201cEnviar e-mail de verificação\u201d e abra o link recebido."; }
+      av.hidden = true; }
     else av.hidden = true; }
   $("#quem").textContent = u.email + " · admin";
   cadCarregar().catch(e => log("Cadastros: " + (e.code || e.message)));
