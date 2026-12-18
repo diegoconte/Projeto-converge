@@ -490,3 +490,11 @@ nav#abas a[data-aba="tcro"].ativa{border-bottom-color:#262262}
 .badge.baixa,.badge.sem{background:#f7ecd2;color:#8a6400}
 .guarda-cggi{background:#262262;color:#f7b500}
 footer{background:#262262}
+
+/* ===== Lote identidade v2 (Claude, mensagem 010) — 18/12/2026 ===== */
+.chip-unidade{display:inline-block;font-size:12px;font-weight:700;line-height:1.3;padding:3px 9px;border-radius:7px;margin:0 3px 3px 0;white-space:normal}
+.frase-guia{margin:28px 0 8px;padding:22px 26px;background:#fff;border-left:6px solid #c9a227;border-radius:14px}
+.frase-guia p{margin:0;font-family:var(--condensada);font-size:clamp(24px,3vw,32px);line-height:1.15;color:#262262;letter-spacing:.02em}
+.aviso-preliminar{margin:0 0 18px;padding:10px 14px;font-size:14px;color:#5c4500;background:#fbf6e6;border-left:6px solid #b8860b;border-radius:10px}
+#sel-sec{width:100%;max-width:520px}
+.filtros select,.filtros input{max-width:100%}

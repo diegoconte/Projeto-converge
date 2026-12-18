@@ -9,6 +9,24 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const lista = v => Array.isArray(v) ? v.join(", ") : (v ?? "");
 const norm = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const badge = v => v ? `<span class="badge ${esc(norm(v).replace(/[^a-z]+/g," ").trim().split(" ")[0])}">${esc(v)}</span>` : "—";
+
+// Chips das unidades — ESPECIFICACAO-VISUAL-v2, seção 2 (SECJL com texto escuro)
+const COR_UNIDADE = {
+  "Gabinete": ["#262262", "#fff"], "Secretaria-Geral": ["#3d3aa0", "#fff"], "Planejamento": ["#0d4527", "#fff"],
+  "Fazenda": ["#37474f", "#fff"], "Administração": ["#546e7a", "#fff"], "Desenvolvimento Social e Habitação": ["#00695c", "#fff"],
+  "Desenvolvimento Rural": ["#4e6b1a", "#fff"], "Desenvolvimento Econômico": ["#0d5876", "#fff"], "Saúde": ["#1f6b3a", "#fff"],
+  "Educação": ["#8a6500", "#fff"], "Esporte, Cultura, Juventude e Lazer": ["#c9a227", "#1d1b3a"],
+  "Infraestrutura, Logística e Trânsito": ["#1f3fbf", "#fff"],
+};
+function corUnidade(nome) {
+  const n = String(nome ?? "").replace(/^Secretaria de /, "").replace(/^Secretaria-Geral de Governo$/, "Secretaria-Geral");
+  if (n.startsWith("Gabinete")) return COR_UNIDADE.Gabinete;
+  return COR_UNIDADE[n] || ["#546e7a", "#fff"];
+}
+const chip = nome => { if (!nome) return "—"; const [c, t] = corUnidade(nome);
+  return `<span class="chip-unidade" style="background:${c};color:${t}">${esc(nome)}</span>`; };
+const chips = v => (Array.isArray(v) ? v : (v ? [v] : [])).map(chip).join(" ") || "—";
+const AVISO_PRELIMINAR = `<p class="aviso-preliminar">Classificação preliminar (secretaria líder, corresponsáveis, vínculo e governabilidade), proposta pelo CGGI e validada com cada secretaria nas oficinas.</p>`;
 const opcoes = (itens, campo) => [...new Set(itens.map(x => x[campo]).filter(Boolean))].sort();
 
 const ARQUIVOS = ["projeto", "compromissos", "indicadores", "ppa", "secretarias"];
@@ -180,9 +198,9 @@ function vProjeto() {
         <div class="guarda-desenho">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -24 520 494" role="img" aria-label="Guarda-chuva com três partes: Plano de Governo, PPA e IGMA, sustentado pelo CGGI, cobrindo as 12 unidades da Prefeitura">
 <path d="M260,210 L35.0,210.0 A225,225 0 0 1 147.5,15.1 Z" fill="#262262" stroke="#f5f5fa" stroke-width="4"></path><path d="M260,210 L147.5,15.1 A225,225 0 0 1 372.5,15.1 Z" fill="#1f6b3a" stroke="#f5f5fa" stroke-width="4"></path><path d="M260,210 L372.5,15.1 A225,225 0 0 1 485.0,210.0 Z" fill="#c9a227" stroke="#f5f5fa" stroke-width="4"></path>
-<text x="139" y="106" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">Plano de</text><text x="139" y="134" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">Governo</text><text x="139" y="158" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="14" fill="#f0eff8">o que prometemos</text><text x="260" y="65" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">PPA</text><text x="260" y="89" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="14" fill="#f0eff8">com que recursos</text><text x="381" y="134" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">IGMA</text><text x="381" y="158" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="14" fill="#f0eff8">como medimos</text>
+<text x="139" y="106" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">Plano de</text><text x="139" y="134" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">Governo</text><text x="139" y="158" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="14" fill="#f0eff8">o que prometemos</text><text x="260" y="65" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">PPA</text><text x="260" y="89" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="14" fill="#f0eff8">com que recursos</text><text x="381" y="134" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#1d1b3a">IGMA</text><text x="381" y="158" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="14" fill="#1d1b3a">como medimos</text>
 <path d="M260,210 L260,400 q0,34 -32,34 q-22,0 -22,-22" fill="none" stroke="#262262" stroke-width="10" stroke-linecap="round"></path>
-<rect x="198" y="268" width="124" height="40" rx="20" fill="#262262"></rect><text x="260" y="295" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="26" fill="#f7b500">CGGI</text>
+<rect x="198" y="268" width="124" height="40" rx="20" fill="#262262"></rect><text x="260" y="295" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="26" fill="#c9a227">CGGI</text>
 <text x="100" y="262" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="15" font-weight="700" fill="#262262">11 secretarias</text>
 <text x="420" y="262" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="15" font-weight="700" fill="#262262">Gabinete do Prefeito</text>
 <text x="100" y="282" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="13" fill="#4f4d68">execução</text>
@@ -203,6 +221,7 @@ function vProjeto() {
         </div>
         <p class="guarda-nota">Um só guarda-chuva de governança: compromisso sem indicador, indicador sem dono e meta sem orçamento aparecem na matriz — e ganham responsável, prazo e evidência.</p>
       </div>
+      <blockquote class="frase-guia"><p>Nenhuma secretaria trabalha sozinha. O objetivo comum é o desenvolvimento de Horizontina.</p></blockquote>
 
       <h3>O que é o Converge</h3>
       <p class="texto-largo">${esc(D.projeto.conteudo.o_que_e)}</p>
@@ -305,7 +324,7 @@ function pertenceUnidade(unidade, s) {
     (s.id === "gabinete-do-prefeito" && unidade.startsWith("Gabinete"));
 }
 function vSecretaria() {
-  $("#app").innerHTML = heroInterno("sec", "Por secretaria · Quem lidera o quê", "Compromissos, indicadores e PPA de cada unidade", "Escolha a unidade para ver o que ela lidera, onde é corresponsável e quais cartões do PPA a citam.") + `<section class="bloco">` + `
+  $("#app").innerHTML = heroInterno("sec", "Por secretaria · Quem lidera o quê", "Compromissos, indicadores e PPA de cada unidade", "Escolha a unidade para ver o que ela lidera, onde é corresponsável e quais cartões do PPA a citam.") + `<section class="bloco">${AVISO_PRELIMINAR}` + `
     <div class="filtros"><select id="sel-sec">${D.secretarias.map(s => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join("")}</select></div>
     <div id="sec-detalhe"></div></section>`;
   const mostrar = () => {
@@ -325,12 +344,12 @@ function vSecretaria() {
       ${s.observacoes ? `<p>${esc(s.observacoes)}</p>` : ""}
       <h3>Compromissos liderados</h3>
       ${comps.length ? tabela(["Código", "Compromisso", "Líder", "Corresponsáveis", "Função PPA", "Indicadores", "Vínculo"],
-        comps.map(c => [esc(c.codigo), esc(c.titulo), esc(c.secretaria), esc(lista(c.corresponsaveis)) || "—",
+        comps.map(c => [esc(c.codigo), esc(c.titulo), chip(c.secretaria), chips(c.corresponsaveis),
           esc(lista(c.funcao_ppa)), esc(lista(c.indicadores)), badge(c.vinculo)]))
         : "<p>Nenhum compromisso liderado nesta unidade.</p>"}
       <h3>Cartões PPA por função</h3>
       ${cartoes.length ? tabela(["Função", "Unidades citadas", "Compromissos", "Indicadores IGMA", "Programa e ação do PPA"],
-        cartoes.map(p => [esc(`${p.funcao_codigo} ${p.funcao}`), esc(lista(p.unidades)), p.compromissos, p.indicadores_do_igma, esc(p.programa_e_acao_do_ppa)]))
+        cartoes.map(p => [esc(`${p.funcao_codigo} ${p.funcao}`), chips(p.unidades), p.compromissos, p.indicadores_do_igma, esc(p.programa_e_acao_do_ppa)]))
         : "<p>Nenhum cartão PPA cita esta unidade.</p>"}`;
   };
   const visao = document.createElement("div");
@@ -338,12 +357,14 @@ function vSecretaria() {
     ["Unidade", "Compromissos liderados", "Como corresponsável", "Indicadores", "Gerenciar"],
     D.secretarias.map(u => {
       const inds = D.indicadores.filter(i => i.secretaria_id === u.id || (i.secretaria && pertenceUnidade(i.secretaria, u)));
-      return [esc(u.nome),
+      return [chip(u.nome),
         D.compromissos.filter(c => c.secretaria_id === u.id).length,
         D.compromissos.filter(c => (c.corresponsaveis || []).some(x => pertenceUnidade(x, u))).length,
         inds.length, inds.filter(i => i.governabilidade === "Gerenciar").length];
     }));
   $(".bloco").appendChild(visao);
+  const pedida = new URLSearchParams(location.search).get("sec");
+  if (pedida && D.secretarias.some(x => x.id === pedida)) $("#sel-sec").value = pedida;
   $("#sel-sec").addEventListener("change", mostrar); mostrar();
 }
 function tabela(cabecalhos, linhas) {
@@ -374,7 +395,7 @@ function ligarFiltros(itens, camposFiltro, desenhar) {
 }
 function vPlano() {
   const itens = D.compromissos;
-  $("#app").innerHTML = heroInterno("tpg", "Matriz · 129 compromissos", "Plano de Governo × IGMA", "Cada compromisso, sua secretaria líder, a função do PPA e os indicadores vinculados. Busque ou filtre por área, vínculo e secretaria.") + `<section class="bloco">` + `
+  $("#app").innerHTML = heroInterno("tpg", "Matriz · 129 compromissos", "Plano de Governo × IGMA", "Cada compromisso, sua secretaria líder, a função do PPA e os indicadores vinculados. Busque ou filtre por área, vínculo e secretaria.") + `<section class="bloco">${AVISO_PRELIMINAR}` + `
     <h3>Cobertura por área</h3>
     <div class="cobertura">${[...new Set(itens.map(c => c.area))].map(area => {
       const comps = itens.filter(c => c.area === area);
@@ -388,12 +409,12 @@ function vPlano() {
     ${filtrosHTML([["area", "Área", opcoes(itens, "area")], ["vinculo", "Vínculo", opcoes(itens, "vinculo")], ["secretaria", "Secretaria líder", opcoes(itens, "secretaria")], ["funcao_ppa", "Função PPA", [...new Set(itens.flatMap(c => c.funcao_ppa || []))].sort()]])}</section>`;
   ligarFiltros(itens, ["area", "vinculo", "secretaria", "funcao_ppa"], linhas => tabela(
     ["Código", "Compromisso", "Área", "Secretaria líder", "Corresponsáveis", "Função PPA", "Indicadores vinculados", "Vínculo"],
-    linhas.map(c => [esc(c.codigo), esc(c.titulo || c.compromisso), esc(c.area), esc(c.secretaria),
-      esc(lista(c.corresponsaveis)) || "—", esc(lista(c.funcao_ppa)), esc(lista(c.indicadores)), badge(c.vinculo)])));
+    linhas.map(c => [esc(c.codigo), esc(c.titulo || c.compromisso), esc(c.area), chip(c.secretaria),
+      chips(c.corresponsaveis), esc(lista(c.funcao_ppa)), esc(lista(c.indicadores)), badge(c.vinculo)])));
 }
 function vIgma() {
   const itens = D.indicadores;
-  $("#app").innerHTML = heroInterno("tig", "Matriz · 99 indicadores", "IGMA × Secretarias", "Cada indicador, seu pilar, a governabilidade e a secretaria responsável.") + `<section class="bloco">` + `
+  $("#app").innerHTML = heroInterno("tig", "Matriz · 99 indicadores", "IGMA × Secretarias", "Cada indicador, seu pilar, a governabilidade e a secretaria responsável.") + `<section class="bloco">${AVISO_PRELIMINAR}` + `
     ${itens.length ? "" : vazio("indicadores.json", "99 indicadores")}
     <div class="filtros"><label><input id="f-sem" type="checkbox"> só sem compromisso</label></div>
     ${filtrosHTML([["pilar", "Pilar", opcoes(itens, "pilar")], ["governabilidade", "Governabilidade", opcoes(itens, "governabilidade")], ["secretaria", "Secretaria", opcoes(itens, "secretaria")]])}</section>`;
@@ -401,7 +422,7 @@ function vIgma() {
     ["Código", "Indicador", "Pilar", "Governabilidade", "Secretaria responsável", "Compromissos que citam", "Leitura gerencial"],
     linhas.filter(i => !$("#f-sem").checked || !(i.compromissos || []).length)
       .map(i => [esc(i.codigo), esc(i.nome || i.indicador), esc(i.pilar), badge(i.governabilidade),
-        esc(i.secretaria), esc(lista(i.compromissos)), esc(i.leitura || i.leitura_gerencial)]));
+        chip(i.secretaria), esc(lista(i.compromissos)), esc(i.leitura || i.leitura_gerencial)]));
   ligarFiltros(itens, ["pilar", "governabilidade", "secretaria"], desenhar);
   $("#f-sem").addEventListener("change", () => $("#f-busca").dispatchEvent(new Event("input")));
 }
@@ -414,7 +435,7 @@ function vPpa() {
         <span class="funcao-rotulo">Função ${esc(p.funcao_codigo)}</span>
         <h4>${esc(p.funcao)}</h4>
         <p class="contagens">${p.compromissos} compromissos · ${p.indicadores_do_igma} indicadores</p>
-        <div class="chips">${(p.unidades || []).map(u => `<span class="chip-unidade">${esc(u)}</span>`).join("")}</div>
+        <div class="chips">${(p.unidades || []).map(chip).join("")}</div>
         ${D.projeto.conteudo.ppa_observacoes[p.funcao_codigo] ? `<p class="observacao">${esc(D.projeto.conteudo.ppa_observacoes[p.funcao_codigo])}</p>` : ""}
       </div>`).join("")}
     </div>
@@ -422,7 +443,7 @@ function vPpa() {
     ${filtrosHTML([["funcao", "Função", opcoes(itens, "funcao")], ["programa_e_acao_do_ppa", "Programa e ação", opcoes(itens, "programa_e_acao_do_ppa")]])}</section>`;
   ligarFiltros(itens, ["funcao", "programa_e_acao_do_ppa"], linhas => tabela(
     ["Código", "Função", "Unidades", "Compromissos", "Indicadores do IGMA", "Programa e ação do PPA"],
-    linhas.map(p => [esc(p.funcao_codigo), esc(p.funcao), esc(lista(p.unidades)), p.compromissos,
+    linhas.map(p => [esc(p.funcao_codigo), esc(p.funcao), chips(p.unidades), p.compromissos,
       p.indicadores_do_igma, esc(p.programa_e_acao_do_ppa)])));
 }
 function vImplantacao() {

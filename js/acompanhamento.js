@@ -123,6 +123,7 @@ const podeEditar = i => isAdmin() || (S.perfil && S.perfil.perfil === "secretari
 function renderRes() {
   if (!S.user) return;
   const I = S.itens, atr = I.filter(i => stOf(i) === "atrasado");
+  $("#resImp").innerHTML = painelImportacao();
   kpis("#resKpi", [[I.length, "itens"], [I.filter(i => stOf(i) === "concluido").length, "concluídos", "k-ok"], [I.filter(i => stOf(i) === "em_andamento").length, "em andamento"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
   const por = {}; atr.forEach(i => { const u = uKey(i.secretaria); por[u] = por[u] || { n: 0, d: 0 }; por[u].n++; por[u].d += diasAtraso(i); });
   const ord = Object.entries(por).sort((a, b) => b[1].d - a[1].d), max = Math.max(1, ...ord.map(x => x[1].d));
@@ -139,6 +140,36 @@ function renderPri() {
   const u = $("#rSec").value;
   const x = S.itens.filter(i => uKey(i.secretaria) === u).sort((a, b) => ((S.priv[a.id] || {}).prioridade || 999) - ((S.priv[b.id] || {}).prioridade || 999) || (a.nivel === "meta" ? -1 : 1));
   $("#resPri").innerHTML = x.map(i => card(i, true)).join("");
+}
+
+
+// ---------- importação pelo navegador (admin) — alternativa ao script Node ----------
+async function importarNoNavegador(arquivo) {
+  const { fs, db } = S.fb; const msg = $("#impMsg");
+  try {
+    const dados = await carregarJSON(arquivo); const itens = Array.isArray(dados) ? dados : dados.itens;
+    for (let k = 0; k < itens.length; k += 200) {
+      const lote = fs.writeBatch(db);
+      for (const it of itens.slice(k, k + 200)) {
+        const { id, ...pub } = it;
+        lote.set(fs.doc(db, "itens", id), { ...pub, tem_evidencia: false, atualizado_em: new Date().toISOString() }, { merge: true });
+        lote.set(fs.doc(db, "itens_privado", id), { prioridade: null, responsavel_nome: null, responsavel_email: null, evidencia: null }, { merge: true });
+      }
+      await lote.commit();
+    }
+    msg.textContent = `${itens.length} itens gravados no Firebase a partir de ${arquivo}.`;
+    try { localStorage.removeItem("converge_itens"); } catch (e) {}
+    await carregarItens(); await carregarPrivado(); renderTudo();
+  } catch (e) { msg.textContent = "Não foi possível importar: " + e.message; }
+}
+function painelImportacao() {
+  if (!isAdmin() || !S.fb) return "";
+  const noFirebase = S.fonte.startsWith("Firebase");
+  return `<div class="aviso" id="impBox"><b>Importação (só administradores).</b> ${noFirebase ? "Os 150 itens já estão no Firebase (não há botão de reimportar, para não apagar status e responsáveis já lançados)." : "Os itens ainda não estão no Firebase: a página está lendo o arquivo."}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+    ${noFirebase ? "" : '<button class="btn" data-imp="data/itens.json">Importar os 150 itens</button>'}
+    <button class="btn ghost" data-imp="data/itens-demo.json">Importar 3 itens de demonstração</button></div>
+    <p id="impMsg" class="small"></p></div>`;
 }
 
 // ---------- edição ----------
@@ -190,7 +221,8 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
   $("#fEixo").innerHTML += (await carregarJSON("data/itens.json")).eixos.map(e => `<option value="${e.id}">${e.id} · ${esc(e.nome)}</option>`).join("");
   $("#fSt").innerHTML += Object.entries(STATUS).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
   [$("#fEixo"), $("#fSec"), $("#fOrig"), $("#fSt")].forEach(s => s.onchange = renderLista);
-  document.addEventListener("click", e => { const b = e.target.closest("[data-ed]"); if (b) abrirEdicao(b.dataset.ed); });
+  document.addEventListener("click", e => { const b = e.target.closest("[data-ed]"); if (b) abrirEdicao(b.dataset.ed);
+    const imp = e.target.closest("[data-imp]"); if (imp) { imp.disabled = true; importarNoNavegador(imp.dataset.imp); } });
   $("#fEdit").addEventListener("submit", salvarEdicao);
   await initFirebase();
   await carregarItens();
