@@ -11,7 +11,25 @@ import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, dele
 const $ = s => document.querySelector(s);
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app), db = getFirestore(app);
-const log = t => { const l = $("#log"); l.textContent = (l.textContent === "Aguardando." ? "" : l.textContent + "\n") + t; l.scrollTop = 1e9; };
+const log = t => { const l = $("#log"); if (l) { l.textContent = (l.textContent === "Aguardando." ? "" : l.textContent + "\n") + t; l.scrollTop = 1e9; }
+  const u = $("#adminUltimoRegistro"); if (u) u.textContent = t; };
+// Modais do admin (Diego 18/12/2026): seções inteiras dentro de <dialog>,
+// mesmos nós/IDs/handlers — só muda onde aparecem. Mensagens ficam na tela.
+function abrirModalAdmin(id) { const d = document.getElementById(id);
+  if (d && !d.open) d.showModal(); return d; }
+function fecharModalAdmin(d) { if (d && d.open) d.close(); }
+document.addEventListener("click", ev => {
+  const abrir = ev.target.closest("[data-abrir-modal]");
+  if (abrir) { ev.preventDefault(); abrirModalAdmin(abrir.dataset.abrirModal); return; }
+  const fechar = ev.target.closest("[data-fechar-modal]");
+  if (fechar) { fecharModalAdmin(fechar.closest("dialog")); return; }
+  if (ev.target.classList?.contains("admin-modal")) { // clique no fundo fecha
+    const r = ev.target.getBoundingClientRect();
+    if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom)
+      fecharModalAdmin(ev.target); }
+});
+function contagemAtalho(id, n, rotulo) { const el = document.getElementById(id);
+  if (!el) return; el.hidden = !n; el.textContent = n ? `${n} ${rotulo}` : ""; }
 
 let usuario = null;
 
@@ -199,6 +217,7 @@ async function cadUsuarios() {
     const lista = us.docs.map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => ordem[situacaoUsuario(a)] - ordem[situacaoUsuario(b)]
         || String(a.nome || a.id).localeCompare(String(b.nome || b.id), "pt-BR"));
+    contagemAtalho("contagemUsuarios", lista.length, lista.length === 1 ? "usuário" : "usuários");
     el.innerHTML = lista.map(u => { const email = u.id, sit = situacaoUsuario(u);
       const [classe, seloClasse, selo] = SELO_USUARIO[sit];
       const secsOpts = [...new Set([...codigos, u.secretaria].filter(Boolean))].sort();
@@ -410,6 +429,7 @@ async function cadSolicitacoes() {
       .filter(x => x.status === "aguardando_acesso")
       .sort((a, b) => String(a.nome || a.email || a.id).localeCompare(String(b.nome || b.email || b.id), "pt-BR"));
     mensagensAdmin();
+    contagemAtalho("contagemSolicitacoes", pend.length, pend.length === 1 ? "aguardando" : "aguardando");
     el.innerHTML = pend.map(x => `<div class="cad-item usuario-cartao usuario-aguardando" data-sol="${escC(x.id)}">
       <span><b>${escC(x.nome || x.email || x.id)}</b><small>${escC([x.email || x.id, x.telefone, x.secretaria, x.funcao].filter(Boolean).join(" · "))}</small>
       <small>Chefia imediata: ${escC(x.responsavel_chefia || "—")} · termo aceito: ${x.termo_aceito ? "sim" : "não"}</small><small>Conta não confirmada — aprovar cria a conta no Authentication.</small></span><span class="selo-status selo-aguardando">Aguardando acesso</span>
@@ -424,6 +444,8 @@ async function cadSolicitacoes() {
       const box = b.closest("[data-sol]"), x = pend.find(y => y.id === box.dataset.sol); if (!x) return;
       b.disabled = true; b.textContent = "Aprovando…";
       try { await aprovarAcesso(x, box.querySelector("[data-sol-perfil]").value);
+        fecharModalAdmin(document.getElementById("modal-solicitacoes"));
+        abrirModalAdmin("modal-usuarios");
         $("#novoUsuario").scrollIntoView({ behavior: "smooth" }); }
       catch (e) { b.disabled = false; b.textContent = "Aprovar";
         log("Erro ao aprovar: " + (e.code || e.message)); alert("Erro ao aprovar: " + (e.message || e.code)); }
@@ -481,10 +503,10 @@ async function mensagensAdmin() {
       urgentes.map(x => `<div class="msg msg-urgente"><p><b>Solicitação de acesso aguardando:</b>
         ${escC(x.nome || x.email || x.id)}</p>
         <small>${escC([x.email || x.id, x.secretaria, x.funcao, x.telefone].filter(Boolean).join(" · "))}</small>
-        <p><a href="#solicitacoes-acesso">Resolver solicitação</a></p></div>`).join("") +
+        <p><a href="#" data-abrir-modal="modal-solicitacoes">Resolver solicitação</a></p></div>`).join("") +
       grupos.map(([nome, lista]) => `<div class="msg"><p><b>Importante rever — ${escC(nome)}:</b>
         ${lista.length} meta(s)/ação(ões)</p><small>${exemplos(lista)}</small>
-        <p><a href="#metas-admin">Resolver aqui no admin</a></p></div>`).join("") +
+        <p><a href="#" data-abrir-modal="modal-metas">Resolver aqui no admin</a></p></div>`).join("") +
       (!total ? '<p class="small">Nada pendente.</p>' : "");
   } catch (e) {
     titulo.textContent = "Mensagens para resolver (?)";
@@ -530,13 +552,14 @@ async function metasAdminCarregar() {
       getDocs(collection(db, "itens_privado")).catch(() => ({ docs: [] })),
       getDoc(doc(db, "config", "acompanhamento")).catch(() => null),
     ]);
-    metasAdmin.itens = itensSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    metasAdmin.itens = itensSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.titulo && !i.teste); // mesma base da principal
     metasAdmin.priv = Object.fromEntries(privSnap.docs.map(d => [d.id, d.data()]));
     metasAdmin.eixos = (cfg && cfg.exists() && Array.isArray(cfg.data().eixos)) ? cfg.data().eixos : [];
     const sel = $("#metasSec"), atual = sel.value;
     sel.innerHTML = '<option value="">todas</option>' +
       [...new Set(metasAdmin.itens.map(i => i.secretaria).filter(Boolean))].sort()
         .map(c => `<option${c === atual ? " selected" : ""}>${escC(c)}</option>`).join("");
+    contagemAtalho("contagemMetas", metasAdmin.itens.length, "itens acompanhados");
     metasAdminRender();
   } catch (e) {
     if (msg) msg.textContent = "Não foi possível ler as metas: " + (e.code || e.message);
@@ -647,7 +670,7 @@ function metasAdminRender() {
       <ul class="metas-arvore">${itens.map(metasLinhaHTML).join("")}</ul></details>`; }).join("")
     || '<p class="small">Nenhuma meta/ação/subação com esses filtros.</p>';
   metasAdmin.itens = todas;
-  if (msg) msg.textContent = `${metasAdmin.itens.length} meta(s)/ação(ões)/subação(ões) no Firebase` +
+  if (msg) msg.textContent = `${metasAdmin.itens.length} itens acompanhados (${metasAdmin.itens.filter(i=>i.nivel==="meta").length} metas · ${metasAdmin.itens.filter(i=>i.nivel!=="meta"&&i.nivel!=="subacao").length} ações · ${metasAdmin.itens.filter(i=>i.nivel==="subacao").length} subações) no Firebase` +
     (vis ? ` · ${vis.size} no filtro (com mães e filhas)` : "") + ". Editar aqui grava direto, com histórico.";
   lista.querySelectorAll("details[data-sanfona]").forEach(d => d.addEventListener("toggle", () => {
     if (metasAdmin.filtrando) return; // abertura da busca não vira estado fixo

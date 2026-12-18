@@ -470,7 +470,7 @@ body{font-family:var(--texto)}
 h2,h3{font-weight:400;letter-spacing:.03em}
 .hero,.faixa-titulo{background-image:
   linear-gradient(90deg,rgba(27,26,77,.92) 0%,rgba(38,34,98,.72) 48%,rgba(38,34,98,.25) 100%),
-  url("assets/horizontina.jpg")}
+  url("assets/cabeca-site.jpg")}
 .hero-chamada{color:#f7b500}
 .btn-amarelo{background:#c9a227;color:#1b1a4d}.btn-amarelo:hover{background:#d9b23a}
 nav#abas a[data-aba="tgov"].ativa{border-bottom-color:#262262}

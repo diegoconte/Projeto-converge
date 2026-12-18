@@ -7,6 +7,7 @@
 <title>Administração – Projeto Converge</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="icon" href="assets/logo-cggi.webp" type="image/webp">
 <link rel="stylesheet" href="css/acompanhamento.css">
 <link rel="stylesheet" href="css/painel.css">
 <link rel="stylesheet" href="css/eixos.css">
@@ -87,6 +88,23 @@
 .bloco-solicitacoes{border-color:#0d5876}.bloco-solicitacoes>h2{color:#0d5876}
 .bloco-usuarios{border-color:#455a64}.bloco-usuarios>h2{color:#455a64}
 .bloco-registro{border-color:#607d8b}.bloco-registro>h2{color:#607d8b}
+
+/* Admin sem rolagem longa (Diego 18/12/2026): mensagens na tela e
+   botões grandes coloridos abrindo modais amplos roláveis. */
+.admin-atalhos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:18px 0 8px}
+.admin-atalho{--cor:#262262;text-align:left;background:#fff;border:2px solid var(--cor);border-top:8px solid var(--cor);border-radius:16px;padding:16px;cursor:pointer;font:inherit;color:#1d1b3a;display:flex;flex-direction:column;gap:6px;min-height:104px}
+.admin-atalho:hover,.admin-atalho:focus-visible{box-shadow:0 6px 18px rgba(29,27,58,.16);outline:none}
+.admin-atalho b{font-size:19px;color:var(--cor)}
+.admin-atalho span{font-size:13px;color:#555}
+.admin-atalho .atalho-contagem{align-self:flex-start;background:var(--cor);color:#fff;border-radius:999px;padding:2px 10px;font-weight:700;font-size:12px}
+.atalho-metas{--cor:#262262}.atalho-cadastros{--cor:#1f6b3a}.atalho-solicitacoes{--cor:#0d5876}.atalho-usuarios{--cor:#455a64}.atalho-registro{--cor:#607d8b}
+.admin-modal{border:none;border-radius:18px;padding:0;width:min(1120px,94vw);max-height:92dvh;overflow:auto;background:#f5f5fa;color:#1d1b3a}
+.admin-modal::backdrop{background:rgba(29,27,58,.55)}
+.admin-modal-topo{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#262262;color:#fff;padding:10px 16px}
+.admin-modal-topo b{font-size:15px}
+.admin-modal-fechar{background:#fff;color:#262262;border:none;border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer}
+.admin-modal .admin-bloco{margin:0;border:none;border-radius:0 0 18px 18px}
+@media(max-width:560px){.admin-atalhos{grid-template-columns:1fr 1fr}.admin-atalho{min-height:92px;padding:13px}.admin-atalho b{font-size:16px}}
 </style>
 <script>
 // Porta imediata (Diego 18/12/2026): sem marca de sessão com perfil, cai na
@@ -119,7 +137,7 @@ h2{color:#262262}
 </div></header>
 <main class="wrap">
   <h1>Administração</h1>
-  <p class="lead">Metas, ações e subações editáveis, mensagens para resolver, solicitações de acesso, cadastros e listas selecionáveis, usuários e cadastros selecionáveis — tudo editável aqui, sem sair do admin.</p>
+  <p class="lead">Mensagens para resolver aqui na tela; metas, cadastros, solicitações e usuários abrem em janelas próprias, sem rolar a página inteira.</p>
 
   <p class="lead" id="adminAviso">Conferindo o acesso… O login é feito na <a href="entrada.html?voltar=admin.html">página de entrada</a>; aqui só entra administrador.</p>
 
@@ -128,6 +146,16 @@ h2{color:#262262}
       <summary id="mensagensTitulo">Mensagens para resolver (…)</summary>
       <div class="msg-corpo" id="mensagensCorpo"><p class="small">Carregando mensagens…</p></div>
     </details></div>
+    <nav class="admin-atalhos" aria-label="Seções da administração">
+      <button type="button" class="admin-atalho atalho-metas" data-abrir-modal="modal-metas"><b>Metas, ações e subações</b><span>Ver, buscar e editar a árvore por eixo</span><span class="atalho-contagem" id="contagemMetas" hidden></span></button>
+      <button type="button" class="admin-atalho atalho-cadastros" data-abrir-modal="modal-cadastros"><b>Cadastros</b><span>KPIs, listas selecionáveis e pessoas</span></button>
+      <button type="button" class="admin-atalho atalho-solicitacoes" data-abrir-modal="modal-solicitacoes"><b>Solicitações de acesso</b><span>Aprovar cria a conta da pessoa</span><span class="atalho-contagem" id="contagemSolicitacoes" hidden></span></button>
+      <button type="button" class="admin-atalho atalho-usuarios" data-abrir-modal="modal-usuarios"><b>Usuários</b><span>Perfis, grupos, revogar e excluir acesso</span><span class="atalho-contagem" id="contagemUsuarios" hidden></span></button>
+      <button type="button" class="admin-atalho atalho-registro" data-abrir-modal="modal-registro"><b>Registro</b><span>Últimas ações e erros desta sessão</span></button>
+    </nav>
+    <p class="small" id="adminUltimoRegistro" aria-live="polite"></p>
+
+    <dialog class="admin-modal" id="modal-metas" aria-labelledby="metas-admin"><div class="admin-modal-topo"><b>Metas, ações e subações</b><button type="button" class="admin-modal-fechar" data-fechar-modal>Fechar ✕</button></div>
     <div class="admin-bloco bloco-metas"><h2 id="metas-admin">Metas, ações e subações</h2>
     <p class="lead">Visualize e edite aqui mesmo, sem sair do admin: sanfonas fechadas por eixo (eixo abre metas, meta abre ações, ação abre subações), percentual calculado das filhas, prazo e responsável. Folha é feito/não feito/suspenso — feito exige evidência.</p>
     <div class="filt">
@@ -138,7 +166,8 @@ h2{color:#262262}
       <button class="btn ghost" id="bMetasAtualizar" type="button">Atualizar lista</button>
     </div>
     <p class="small" id="metasAdminMsg">Carregando metas…</p>
-    <div id="metasAdminLista"></div></div>
+    <div id="metasAdminLista"></div></div></dialog>
+    <dialog class="admin-modal" id="modal-cadastros" aria-label="Cadastros"><div class="admin-modal-topo"><b>Cadastros</b><button type="button" class="admin-modal-fechar" data-fechar-modal>Fechar ✕</button></div>
     <div class="admin-bloco bloco-cadastros"><h2>Cadastros</h2>
     <p class="lead">Edite aqui tudo que é selecionável no sistema — KPIs, unidades, fontes, periodicidades, grupos, secretários e setores. Salva direto no Firebase (<code>config/listas</code>); edição e lançamento passam a usar o atualizado. <b>Usuário novo também nasce aqui, sem entrar no Firebase</b> — lá você só entra para mudar regras.</p>
     <div class="filt">
@@ -159,17 +188,20 @@ h2{color:#262262}
     <p class="small"><code>usuarios/</code> é a fonte única de pessoas. <code>ref_pessoas</code> e <code>config/listas.pessoas</code> não são mais lidos nem gravados — a coleção antiga pode ser apagada no console. Ativo só depois de a conta existir no Authentication (<code>conta_auth</code>).</p>
     <div class="acoes"><button class="btn" id="bSincPessoas">Conferir pessoas em usuarios/</button>
     <span class="small" id="sincPessoasRel"></span></div>
-    </div>
+    </div></dialog>
+    <dialog class="admin-modal" id="modal-solicitacoes" aria-labelledby="solicitacoes-acesso"><div class="admin-modal-topo"><b>Solicitações de acesso</b><button type="button" class="admin-modal-fechar" data-fechar-modal>Fechar ✕</button></div>
     <div class="admin-bloco bloco-solicitacoes"><h2 id="solicitacoes-acesso">Solicitações de acesso</h2>
     <p class="small">Pedidos vindos da página de entrada, já gravados em <b>usuarios/</b> como “aguardando acesso”. <b>Aprovar</b> escolhe o perfil, cria a conta no Authentication com os dados da solicitação, gera senha temporária e envia e-mail de redefinição.</p>
-    <div id="cadSolicitacoes" class="cad-grid" style="margin:12px 0"></div></div>
+    <div id="cadSolicitacoes" class="cad-grid" style="margin:12px 0"></div></div></dialog>
+    <dialog class="admin-modal" id="modal-usuarios" aria-label="Usuários"><div class="admin-modal-topo"><b>Usuários</b><button type="button" class="admin-modal-fechar" data-fechar-modal>Fechar ✕</button></div>
     <div class="admin-bloco bloco-usuarios"><h2>Usuários</h2>
     <p class="small"><b>Âmbar:</b> aguardando acesso ou ativo sem conta no Authentication. <b>Verde:</b> ativo com conta. <b>Cinza:</b> desativado/recusado ou sem perfil — sem acesso.</p>
     <p class="small">Crie a conta aqui mesmo, sem entrar no Firebase. <b>Aviso:</b> a criação de contas precisa estar <b>ativada</b> no Authentication (Configurações → Ações do usuário → “Ativar criação (inscrição)”); se estiver desligada, a criação falha com erro claro aqui na tela. A senha temporária nunca é gravada no banco — copie e entregue à pessoa, que troca no primeiro acesso. <b>Revogar</b> tira o perfil e mantém os dados; <b>Excluir acesso</b> apaga <b>usuarios/{e-mail}</b>. A conta do Authentication continua existindo nos dois casos — apagar conta de outro usuário não é possível pelo HTML, só no console — mas sem perfil ela não acessa nada.</p>
     <form id="novoUsuario" class="cad-form"></form>
-    <div id="cadUsuarios" class="cad-grid" style="margin:12px 0"></div></div>
+    <div id="cadUsuarios" class="cad-grid" style="margin:12px 0"></div></div></dialog>
+    <dialog class="admin-modal" id="modal-registro" aria-label="Registro"><div class="admin-modal-topo"><b>Registro</b><button type="button" class="admin-modal-fechar" data-fechar-modal>Fechar ✕</button></div>
     <div class="admin-bloco bloco-registro"><h2>Registro</h2>
-    <div id="log">Aguardando.</div></div>
+    <div id="log">Aguardando.</div></div></dialog>
   </section>
 </main>
 <script src="js/eixos.js"></script>

@@ -615,7 +615,7 @@ const seloPlano = i => i && i.origem === "plano_governo"
 
 const M = { itens: null, eixos: [], ods: [], lido: null, erro: null };
 const TTL_METAS = 15 * 60 * 1000;
-const cacheMetas = () => "converge-metas-v2-" + (window.CONVERGE_PAPEL || "sem-acesso"); // cache por perfil: privado não vaza p/ outro usuário
+const cacheMetas = () => "converge-metas-v3-" + (window.CONVERGE_PAPEL || "sem-acesso"); // cache por perfil: privado não vaza p/ outro usuário
 async function carregarMetas() {
   if (M.itens) return;
   try {
@@ -636,7 +636,7 @@ async function carregarMetas() {
   };
   const [snap, cfg] = await Promise.all([lerItens(), fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
   M.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-    .filter(i => i && i.titulo && i.origem && !i.teste); // sem demonstração e sem documento parcial
+    .filter(i => i && i.titulo && !i.teste); // mesma base do admin: sem demonstração, título obrigatório; origem não exclui meta nova
   const cf = cfg.exists() ? cfg.data() : {};
   M.eixos = Array.isArray(cf.eixos) ? cf.eixos : []; M.ods = Array.isArray(cf.ods) ? cf.ods : [];
   M.lido = new Date().toISOString();
@@ -662,16 +662,17 @@ const nomeArea = cod => { const a = String(cod || "").split(".")[0]; const c = D
 const secCod = i => String(i?.secretaria || "").split(":")[0];
 function arvore(filtro = () => true) {
   const I = M.itens.filter(filtro), porId = Object.fromEntries(M.itens.map(i => [i.id, i]));
-  const eixos = [...M.eixos, ...(I.some(i => !i.eixo) ? [{ id: "SEM", nome: "Sem eixo definido", pilares: "" }] : [])];
+  const conhecidos = new Set(M.eixos.map(e => e.id));
+  const eixos = [...M.eixos, ...[...new Set(I.map(i => i.eixo || "SEM"))].filter(id => !conhecidos.has(id)).map(id => ({ id, nome: id === "SEM" ? "Sem eixo definido" : "Eixo " + id, pilares: "" }))];
   return eixos.map(e => {
     const doEixo = I.filter(i => (i.eixo || "SEM") === e.id);
     const metas = [];
     // meta entra se ela ou alguma ação dela passa no filtro
     M.itens.filter(i => i.nivel === "meta" && (i.eixo || "SEM") === e.id).forEach(m => {
-      const acoes = doEixo.filter(a => a.meta_pai === m.id && a.nivel !== "subacao");
+      const acoes = I.filter(a => a.meta_pai === m.id && a.nivel !== "subacao"); // filha vale mesmo se eixo gravado divergir da meta (admin idem)
       if (filtro(m) || acoes.length) metas.push({ id: m.id, tipo: "meta", item: m, titulo: m.titulo, acoes });
     });
-    const soltos = doEixo.filter(i => i.nivel !== "meta" && i.nivel !== "subacao" && !(i.meta_pai && porId[i.meta_pai]));
+    const soltos = doEixo.filter(i => i.nivel !== "meta" && i.nivel !== "subacao" && !(i.meta_pai && porId[i.meta_pai]?.nivel === "meta"));
     const grupos = {};
     soltos.forEach(i => { const k = i.compromisso ? "PG-AREA-" + String(i.compromisso).split(".")[0] : "OUTROS"; (grupos[k] = grupos[k] || []).push(i); });
     Object.entries(grupos).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })).forEach(([k, acoes]) => metas.push({
@@ -897,7 +898,7 @@ async function vMetas() {
     const folhas = [...new Set(mFolhas(M.itens.filter(i => !i.meta_pai && !i.acao_pai)))];
     const conc = folhas.filter(mFeito).length;
     B.innerHTML = migalhasGen([["Eixos, metas e ações", null]]) + `
-      <p class="texto-largo">${M.itens.length} metas, ações e subações acompanhadas · ${conc}/${folhas.length} entregas feitas (${folhas.length ? Math.round(conc / folhas.length * 100) : 0}%). Escolha como ampliar:</p>
+      <p class="texto-largo">${M.itens.length} itens acompanhados (${M.itens.filter(i=>i.nivel==="meta").length} metas · ${M.itens.filter(i=>i.nivel!=="meta"&&i.nivel!=="subacao").length} ações · ${M.itens.filter(i=>i.nivel==="subacao").length} subações) · ${conc}/${folhas.length} entregas feitas (${folhas.length ? Math.round(conc / folhas.length * 100) : 0}%). Escolha como ampliar:</p>
       <div class="grade-cartoes">
         ${cardNav("#tmetas/eixo", "Caminho 1", "Por eixo", `<p>Eixo → meta → ação → subação</p>`)}
         ${cardNav("#tmetas/sec", "Caminho 2", "Por secretaria", `<p>Secretaria → eixos da secretaria → metas → ações → subações</p>`)}
