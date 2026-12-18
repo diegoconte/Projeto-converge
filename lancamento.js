@@ -12,7 +12,7 @@ import {
   signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
-  getFirestore, collection, getDocs, addDoc, serverTimestamp, doc, getDoc,
+  getFirestore, collection, getDocs, addDoc, serverTimestamp, doc, getDoc, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
@@ -105,39 +105,42 @@ $("#form-login").addEventListener("submit", async evento => {
 
 $("#sair").addEventListener("click", () => signOut(auth));
 
+// Lançamento grava direto no ACOMPANHAMENTO (coleções itens + itens_privado), no mesmo
+// modelo dos 150 itens. Antes gravava em `metas`, que nenhuma tela lia (lote 023).
 $("#form-meta").addEventListener("submit", async evento => {
   evento.preventDefault();
   const estado = $("#estado-salvar");
-  if (!usuarioAdmin) {
-    estado.textContent = "Bloqueado: é preciso estar logado como administrador.";
-    return;
-  }
-  const compromisso = $("#meta-compromisso");
-  const secretaria = $("#meta-secretaria");
-  const meta = {
-    compromisso_codigo: compromisso.value,
-    compromisso_titulo: compromisso.selectedOptions[0]?.dataset.titulo ?? "",
-    meta: $("#meta-descricao").value.trim(),
-    secretaria_id: secretaria.value,
-    secretaria: secretaria.selectedOptions[0]?.textContent ?? "",
-    responsavel: $("#meta-responsavel").value.trim(),
-    prazo: $("#meta-prazo").value,
-    status: $("#meta-status").value,
-    evidencia: $("#meta-evidencia").value.trim(),
-    observacoes: $("#meta-observacoes").value.trim(),
-    criado_por: usuarioAdmin.email,
-    criado_em: serverTimestamp(),
-    atualizado_em: serverTimestamp(),
-  };
+  if (!usuarioAdmin) { estado.textContent = "Bloqueado: é preciso estar logado como administrador."; return; }
+  const compromisso = $("#meta-compromisso"), secretaria = $("#meta-secretaria");
+  const codigo = compromisso.value, feito = $("#meta-status").value === "concluida";
+  const evidencia = $("#meta-evidencia").value.trim();
+  if (feito && !evidencia) { estado.textContent = "Para lançar como concluída, informe a evidência."; return; }
   $("#salvar-meta").disabled = true;
-  estado.textContent = "Salvando no Firestore…";
+  estado.textContent = "Salvando no acompanhamento…";
   try {
-    const doc = await addDoc(collection(db, "metas"), meta);
-    estado.textContent = `Meta salva no Firestore (documento ${doc.id}).`;
+    // Herda eixo, indicadores e ODS do compromisso (e do item PG-<código>, quando existir).
+    const [c, pg] = await Promise.all([getDoc(doc(db, "compromissos", codigo)), getDoc(doc(db, "itens", "PG-" + codigo))]);
+    const cd = c.exists() ? c.data() : {}, pgd = pg.exists() ? pg.data() : {};
+    const id = "LM-" + Date.now().toString(36).toUpperCase();
+    const agora = new Date().toISOString();
+    const item = {
+      origem: "lancamento", compromisso: codigo, titulo: $("#meta-descricao").value.trim(),
+      secretaria: secretaria.value, corresponsaveis: [], nivel: "acao", meta_pai: null, // vínculo pelo campo compromisso; não vira filha do item PG (evita contar em dobro)
+      eixo: pgd.eixo ?? null, indicadores: (cd.indicadores || []).map(x => String(x).split(" ")[0]),
+      ods: cd.ods ?? pgd.ods ?? [], ods_status: "proposta", prazo: $("#meta-prazo").value || null,
+      status: feito ? "concluido" : "nao_iniciado", percentual: feito ? 100 : 0, tem_evidencia: !!evidencia,
+      teste: false, observacao: $("#meta-observacoes").value.trim() || null, atualizado_em: agora,
+    };
+    const lote = writeBatch(db);
+    lote.set(doc(db, "itens", id), item);
+    lote.set(doc(db, "itens_privado", id), { responsavel_nome: $("#meta-responsavel").value.trim() || null, responsavel_email: null, prioridade: null, evidencia: evidencia || null });
+    await lote.commit();
+    await addDoc(collection(db, "itens_privado", id, "historico"), { data: serverTimestamp(), quem: usuarioAdmin.email, mudanca: { criado: true, status: item.status }, nota: "lançado por lancamento.html" });
+    estado.textContent = `Lançado no acompanhamento como ${id}, ligado ao compromisso ${codigo}.`;
     evento.target.reset();
   } catch (e) {
     estado.textContent = e.code === "permission-denied"
-      ? "O Firestore recusou a gravação (sem permissão). Confira as regras publicadas e a permissão admin da conta."
+      ? "O Firestore recusou a gravação (sem permissão). Confira o perfil admin em usuarios/{e-mail} e as regras publicadas."
       : `Não consegui salvar: ${e.message}`;
   } finally {
     $("#salvar-meta").disabled = !usuarioAdmin;

@@ -7,13 +7,15 @@
 const FBV = "https://www.gstatic.com/firebasejs/10.12.2/";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const HOJE = new Date().toISOString().slice(0, 10);
+// Data LOCAL (Brasília), não UTC: com toISOString, depois das 21h o sistema já "vivia" no dia seguinte
+// e marcava atraso um dia antes.
+const HOJE = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
 
 // Cores das unidades – ESPECIFICACAO-VISUAL-v2.md, seção 2
 const COR = { GAB: ["#262262", "#fff"], SGG: ["#3d3aa0", "#fff"], SPL: ["#0d4527", "#fff"], SFZ: ["#37474f", "#fff"], SAD: ["#546e7a", "#fff"],
   SDSH: ["#00695c", "#fff"], SDR: ["#4e6b1a", "#fff"], SDE: ["#0d5876", "#fff"], SSA: ["#1f6b3a", "#fff"], SED: ["#8a6500", "#fff"],
   SECJL: ["#c9a227", "#1d1b3a"], SILT: ["#1f3fbf", "#fff"] };
-const STATUS = { nao_iniciado: "Não iniciado", em_andamento: "Em andamento", concluido: "Concluído", atrasado: "Atrasado", suspenso: "Suspenso" };
+const STATUS = { nao_iniciado: "Não feito", em_andamento: "Não feito", concluido: "Feito", atrasado: "Atrasado", suspenso: "Suspenso" }; // binário; "em_andamento" é legado
 const DEST = {
   acompanhamento: ["Acompanhamento (cobrável)", "#1f6b3a", "Entrega, resultado ou estudo: vira item com prazo, responsável e evidência."],
   principio: ["Princípio do plano", "#262262", "Diretriz que orienta as ações. Não vira meta."],
@@ -37,8 +39,13 @@ function pctOf(i) {
     return f.length ? Math.round(f.filter(feito).length / f.length * 100) : (feito(i) ? 100 : 0); }
   return feito(i) ? 100 : 0;
 }
-const pctAcoes = arr => { const a = arr.filter(i => i.nivel !== "meta");
+// Unidades de contagem: ações + metas SEM ações filhas (ex.: as 8 metas do Plano de Governo,
+// que antes ficavam fora de todos os percentuais). Meta com filhas é medida pelas filhas.
+const temFilhas = id => S.itens.some(x => x.meta_pai === id);
+const unidades = arr => arr.filter(i => i.nivel !== "meta" || !temFilhas(i.id));
+const pctAcoes = arr => { const a = unidades(arr);
   return a.length ? Math.round(a.filter(feito).length / a.length * 100) : 0; };
+const contFeitas = arr => { const a = unidades(arr); return `${a.filter(feito).length} de ${a.length}`; };
 const stChip = i => { const s = stOf(i); return `<span class="st st-${s}">${STATUS[s]}</span>`; };
 const diasAtraso = i => Math.max(0, Math.round((new Date(HOJE) - new Date(i.prazo)) / 864e5));
 const fmtData = d => d ? d.split("-").reverse().join("/") : "sem prazo";
@@ -120,14 +127,14 @@ function kpis(el, arr) {
 }
 function renderPub() {
   const I = S.itens.filter(i => !i.teste || S.user); // itens de demonstração só aparecem logado
-  const conc = I.filter(i => stOf(i) === "concluido").length, and = I.filter(i => stOf(i) === "em_andamento").length;
+  const U = unidades(I), conc = U.filter(feito).length, atrasadas = U.filter(i => stOf(i) === "atrasado").length;
   const med = pctAcoes(I);
-  kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "do prêmio IGMA"], [conc, "concluídas", "k-ok"], [and, "em andamento"], [med + "%", "ações concluídas"]]);
+  kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "do prêmio IGMA"], [`${conc}/${U.length}`, "entregas concluídas (ações e metas sem ações)", "k-ok"], [med + "%", "andamento (entregas concluídas ÷ total)"], [I.filter(i => !i.prazo).length, "sem prazo definido"]]);
   $("#pubEixos").innerHTML = S.eixos.map(e => { const x = I.filter(i => i.eixo === e.id); const p = pctAcoes(x);
     return `<div><span><b style="text-align:left">${e.id}</b> · ${esc(e.nome)}</span><div class="bar"><i style="width:${p}%"></i></div><b>${p}% · ${x.length}</b></div>`; }).join("");
   const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
   $("#pubSec tbody").innerHTML = us.map(u => { const x = I.filter(i => uKey(i.secretaria) === u); const p = pctAcoes(x);
-    return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Itens">${x.length}</td><td data-l="Concluídos">${x.filter(i => stOf(i) === "concluido").length}</td><td data-l="Andamento médio">${p}%</td></tr>`; }).join("");
+    return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Itens">${x.length}</td><td data-l="Concluídos">${contFeitas(x)}</td><td data-l="Andamento médio">${p}%</td></tr>`; }).join("");
   const cont = {}; I.forEach(i => (i.ods || []).forEach(n => cont[n] = (cont[n] || 0) + 1));
   const maxO = Math.max(1, ...Object.values(cont));
   $("#pubOds").innerHTML = (S.ods || []).filter(o => cont[o.numero]).map(o => `<div><span>${odsChips([o.numero])} ${esc(o.nome)}</span><div class="bar"><i style="width:${cont[o.numero] / maxO * 100}%"></i></div><b>${cont[o.numero]}</b></div>`).join("")
@@ -181,7 +188,14 @@ function renderRes() {
   if (!S.user) return;
   const I = S.itens, atr = I.filter(i => stOf(i) === "atrasado");
   $("#resImp").innerHTML = painelImportacao();
-  kpis("#resKpi", [[I.length, "itens"], [I.filter(i => stOf(i) === "concluido").length, "concluídos", "k-ok"], [I.filter(i => stOf(i) === "em_andamento").length, "em andamento"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
+  kpis("#resKpi", [[I.length, "itens"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
+  // Qualidade do cadastro e ciclo de atualização, por secretaria (o que falta para cobrar com registro).
+  const dias = d => d ? Math.max(0, Math.round((new Date(HOJE) - new Date(String(d).slice(0, 10))) / 864e5)) : null;
+  const usC = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
+  $("#resCad").innerHTML = usC.map(u => { const x = I.filter(i => uKey(i.secretaria) === u && !i.teste);
+    const ult = x.map(i => i.atualizado_em).filter(Boolean).sort().pop(); const d = dias(ult);
+    const semR = x.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, semP = x.filter(i => !i.prazo).length, semPr = x.filter(i => !(S.priv[i.id] || {}).prioridade).length;
+    return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Itens">${x.length}</td><td data-l="Sem responsável">${semR}</td><td data-l="Sem prazo">${semP}</td><td data-l="Sem prioridade">${semPr}</td><td data-l="Última atualização">${ult ? fmtData(String(ult).slice(0, 10)) : "—"}${d !== null && d > 30 ? ' <span class="tag demo">' + d + ' dias</span>' : ""}</td></tr>`; }).join("");
   const por = {}; atr.forEach(i => { const u = uKey(i.secretaria); por[u] = por[u] || { n: 0, d: 0 }; por[u].n++; por[u].d += diasAtraso(i); });
   const ord = Object.entries(por).sort((a, b) => b[1].d - a[1].d), max = Math.max(1, ...ord.map(x => x[1].d));
   $("#resAtrSec").className = "bars atr";
@@ -211,8 +225,11 @@ let editando = null;
 function abrirEdicao(id) {
   const i = S.itens.find(x => x.id === id), pv = S.priv[id] || {}; editando = i;
   $("#eTit").textContent = `${i.id} · ${i.titulo}`;
-  $("#eSt").innerHTML = Object.entries(STATUS).filter(([k]) => k !== "atrasado").map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
-  $("#eSt").value = i.status || "nao_iniciado"; $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
+  // Binário: Não feito / Feito / Suspenso. "Em andamento" (modelo antigo) abre como Não feito.
+  $("#eSt").innerHTML = [["nao_iniciado", "Não feito"], ["concluido", "Feito"], ["suspenso", "Suspenso"]].map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
+  $("#eSt").value = ["concluido", "suspenso"].includes(i.status) ? i.status : "nao_iniciado";
+  // Meta com ações: o andamento vem das ações; o status da meta não é editado à mão.
+  $("#eSt").disabled = i.nivel === "meta" && temFilhas(i.id); $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
   $("#eRn").value = pv.responsavel_nome || ""; $("#eRe").value = pv.responsavel_email || ""; $("#eEv").value = pv.evidencia || ""; $("#eNt").value = "";
   document.querySelectorAll("#dlgEdit .adm").forEach(e => e.hidden = !isAdmin()); $("#eErro").hidden = true;
   $("#dlgEdit").showModal();
@@ -220,6 +237,7 @@ function abrirEdicao(id) {
 async function salvarEdicao(ev) {
   ev.preventDefault(); const i = editando, { fs, db } = S.fb || {};
   if (!fs) { $("#eErro").textContent = "Sem conexão com o Firebase."; $("#eErro").hidden = false; return; }
+  if ($("#eSt").value === "concluido" && !$("#eEv").value.trim()) { $("#eErro").textContent = "Para marcar como Feito, registre a evidência (link ou descrição do documento)."; $("#eErro").hidden = false; return; }
   const agora = new Date().toISOString(), pc = $("#eSt").value === "concluido" ? 100 : 0; // binário: percentual calculado
   const pub = { status: $("#eSt").value, percentual: pc, tem_evidencia: !!$("#eEv").value.trim(), atualizado_em: agora };
   if (isAdmin()) pub.prazo = $("#ePz").value || null;
@@ -228,7 +246,9 @@ async function salvarEdicao(ev) {
   const hist = { data: agora, quem: S.user.email, mudanca: { ...pub, ...("prioridade" in priv ? { prioridade: priv.prioridade } : {}) }, nota: $("#eNt").value.trim() || null };
   try {
     await fs.setDoc(fs.doc(db, "itens", i.id), pub, { merge: true });
-    await fs.setDoc(fs.doc(db, "itens_privado", i.id), { ...priv, historico: fs.arrayUnion(hist) }, { merge: true });
+    await fs.setDoc(fs.doc(db, "itens_privado", i.id), priv, { merge: true });
+    // Trilha de auditoria só-acréscimo (regras impedem editar/apagar): data do servidor e autor.
+    await fs.addDoc(fs.collection(db, "itens_privado", i.id, "historico"), { ...hist, data: fs.serverTimestamp(), quem: S.user.email });
     Object.assign(i, pub); S.priv[i.id] = { ...(S.priv[i.id] || {}), ...priv };
     try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
     $("#dlgEdit").close(); renderTudo();

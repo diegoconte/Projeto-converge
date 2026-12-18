@@ -62,13 +62,18 @@ const INFO = {
   funcao: "Função de governo do PPA (Portaria MOG nº 42/1999). Mostra quantos compromissos e indicadores caem nela e quais unidades lideram. Programa e ação: a vincular.",
   fase: "Fase do plano de implantação do Converge, com período previsto.",
 };
-const info = chave => `<button type="button" class="info-btn" data-info="${chave}" aria-label="O que significa este card?" aria-expanded="false">i</button>`;
+const info = chave => `<button type="button" class="info-btn" data-info="${chave}" aria-label="Explicação deste card" aria-expanded="false">i</button>`;
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  const p = document.querySelector(".info-pop"); if (!p) return;
+  const b = p.previousElementSibling; p.remove(); b?.setAttribute("aria-expanded", "false"); b?.focus();
+});
 document.addEventListener("click", e => {
   const b = e.target.closest(".info-btn");
   document.querySelectorAll(".info-pop").forEach(p => { if (!b || p.previousElementSibling !== b) { p.previousElementSibling?.setAttribute("aria-expanded", "false"); p.remove(); } });
   if (!b) return;
   if (b.nextElementSibling?.classList.contains("info-pop")) { b.nextElementSibling.remove(); b.setAttribute("aria-expanded", "false"); return; }
-  b.insertAdjacentHTML("afterend", `<div class="info-pop" role="note">${esc(INFO[b.dataset.info] || "")}</div>`);
+  b.insertAdjacentHTML("afterend", `<div class="info-pop" role="status" aria-live="polite">${esc(INFO[b.dataset.info] || "")}</div>`);
   b.setAttribute("aria-expanded", "true");
 });
 
@@ -159,6 +164,17 @@ async function carregarFirestore() {
       .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) ||
         String(a.codigo ?? a.id).localeCompare(String(b.codigo ?? b.id), "pt-BR", { numeric: true }));
   };
+  // Retrato público (1 leitura em vez de ~270): gerado pelo admin.html. Se faltar ou não
+  // bater, cai para a leitura das coleções.
+  try {
+    const r = await getDoc(doc(db, "config", "publico"));
+    if (r.exists() && typeof r.data().json === "string") {
+      const pub = JSON.parse(r.data().json);
+      pub.projeto = normalizarProjeto(pub.projeto);
+      if (dadosCoerentes(pub)) { pub._retrato = r.data().gerado_em || null; return pub; }
+      console.warn("Retrato público incoerente; lendo as coleções.");
+    }
+  } catch (e) { console.info("Sem retrato público:", e.message); }
   const [projetoSnap, compromissos, indicadores, ppa, todasUnidades] = await Promise.all([
     getDoc(doc(db, "config", "projeto")),
     lerColecao("compromissos"), lerColecao("indicadores"),
@@ -188,7 +204,7 @@ async function carregar() {
         new Promise((_, reject) => setTimeout(() => reject(new Error("o Firebase demorou para responder")), 10000)),
       ]);
       salvarCache(D); // próximas aberturas hoje usam o cache, sem reler o Firebase
-      fonte = "Firestore (projeto-converge), salvo no cache de hoje";
+      fonte = D._retrato ? `Firestore (retrato público de ${String(D._retrato).slice(0, 16).replace("T", " ")}), salvo no cache de hoje` : "Firestore (projeto-converge), salvo no cache de hoje";
     } catch (e) {
       // Sem reserva em arquivo: a base oficial é o Firebase. Se houver cópia válida
       // de leitura anterior do próprio Firebase, usa e avisa a data.
@@ -247,8 +263,30 @@ function heroInterno(classe, selo, titulo, texto) {
     <span class="hero-selo">${selo}</span><h1>${titulo}</h1><p>${texto}</p>
     </div></section>`;
 }
+// Métricas calculadas a partir dos dados lidos (e não copiadas de config/projeto):
+// se alguém corrigir um vínculo no banco, o número da tela acompanha. Divergência com
+// o valor gravado é registrada no console e no rodapé, para o CGGI conferir.
+function metricasAoVivo() {
+  const g = D.projeto.metricas || {}, C = D.compromissos, I = D.indicadores;
+  const lig = C.filter(c => c.vinculo === "direto").length;
+  const cit = I.filter(i => (i.compromissos || []).length).length;
+  const m = { ...g,
+    compromissos_plano_governo: C.length, compromissos_ligados_igma: lig,
+    percentual_compromissos_ligados: C.length ? Math.round(lig / C.length * 100) : 0,
+    indicadores_igma: I.length, indicadores_citados: cit,
+    percentual_indicadores_citados: I.length ? Math.round(cit / I.length * 100) : 0,
+    indicadores_governabilidade_alta: I.filter(i => i.governabilidade === "Gerenciar").length,
+    unidades: D.secretarias.length };
+  const dif = Object.keys(m).filter(k => k in g && typeof g[k] === "number" && g[k] !== m[k]);
+  if (dif.length) {
+    console.warn("Métricas gravadas em config/projeto divergem dos dados:", dif.map(k => `${k}: gravado ${g[k]}, calculado ${m[k]}`));
+    const f = document.getElementById("fonte-dados");
+    if (f && !f.dataset.dif) { f.dataset.dif = 1; f.textContent += ` Números calculados a partir dos dados; ${dif.length} métrica(s) gravada(s) divergem (ver console).`; }
+  }
+  return m;
+}
 function vProjeto() {
-  const m = D.projeto.metricas;
+  const m = metricasAoVivo();
   $("#app").innerHTML = `
     <section class="hero hero-com-capa">
       <div class="hero-inner">

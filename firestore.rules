@@ -7,14 +7,16 @@ rules_version = '2';
 // Acompanhamento: perfis em usuarios/{email} = { perfil: "admin" | "secretaria", secretaria: "SSA" }.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // E-mail verificado: impede que alguém crie conta com um e-mail ainda não cadastrado e herde o perfil.
+    function verificado() { return request.auth != null && request.auth.token.email_verified == true; }
     function ehAdmin() {
-      return request.auth != null &&
+      return verificado() &&
         request.auth.token.email in [
           'diegoconte@horizontina.rs.gov.br'
         ];
     }
     function perfil() { return get(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())).data; }
-    function temPerfil() { return request.auth != null && exists(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())); }
+    function temPerfil() { return verificado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())); }
     function ehAdminPerfil() { return temPerfil() && perfil().perfil == "admin"; }
     function ehDaSecretaria(sec) { return temPerfil() && perfil().perfil == "secretaria" && sec.split(":")[0] == perfil().secretaria; }
 
@@ -28,19 +30,38 @@ service cloud.firestore {
     match /config/{doc}      { allow read: if true; allow write: if podeGerir(); }
     match /metas/{id}        { allow read, write: if podeGerir(); }
 
+    // Valores aceitos no andamento binário. "Concluído" exige evidência registrada (controle).
+    function andamentoValido(d) {
+      return d.status in ["nao_iniciado", "concluido", "suspenso"]
+        && d.percentual in [0, 100]
+        && (d.status == "concluido") == (d.percentual == 100)
+        && (d.status != "concluido" || d.tem_evidencia == true);
+    }
     match /itens/{id} {
       allow read: if true;
       allow create, delete: if ehAdminPerfil();
-      allow update: if ehAdminPerfil()
+      allow update: if (ehAdminPerfil() && andamentoValido(request.resource.data))
         || (ehDaSecretaria(resource.data.secretaria)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em"]));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em"])
+            && andamentoValido(request.resource.data));
     }
     match /itens_privado/{id} {
-      allow read: if temPerfil();
+      // Dado pessoal (responsável, e-mail) e evidência: gestão vê tudo; secretaria vê só os seus itens.
+      allow read: if ehAdminPerfil()
+        || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
       allow create, delete: if ehAdminPerfil();
       allow update: if ehAdminPerfil()
         || (ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["evidencia", "historico"]));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["evidencia"]));
+      // Histórico em subcoleção, só acréscimo: ninguém edita nem apaga registro (trilha de auditoria).
+      match /historico/{evento} {
+        allow read: if ehAdminPerfil()
+          || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
+        allow create: if (ehAdminPerfil() || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria))
+          && request.resource.data.quem == request.auth.token.email
+          && request.resource.data.data == request.time;
+        allow update, delete: if false;
+      }
     }
     match /usuarios/{email} {
       allow read: if request.auth != null && request.auth.token.email.lower() == email || ehAdminPerfil();

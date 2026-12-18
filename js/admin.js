@@ -114,3 +114,35 @@ $("#fLogin").addEventListener("submit", async e => { e.preventDefault();
 $("#btnSair").onclick = () => signOut(auth);
 $("#bImportar").onclick = importar;
 $("#bConferir").onclick = () => situacao();
+
+
+// ---------- Retrato público (lote 023) ----------
+// Junta matriz + config/projeto num único documento config/publico, para o visitante
+// fazer 1 leitura em vez de ~270 (cota gratuita do Firestore: 50 mil leituras/dia).
+// Gerar de novo sempre que a matriz for alterada no banco.
+async function publicarRetrato() {
+  const b = $("#bRetrato"); b.disabled = true;
+  try {
+    const ler = async n => (await getDocs(collection(db, n))).docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || String(a.codigo ?? a.id).localeCompare(String(b.codigo ?? b.id), "pt-BR", { numeric: true }));
+    const [p, compromissos, indicadores, ppa, todas] = await Promise.all([getDoc(doc(db, "config", "projeto")), ler("compromissos"), ler("indicadores"), ler("ppa"), ler("secretarias")]);
+    if (!p.exists()) throw new Error("config/projeto não existe");
+    const projeto = p.data();
+    if (!projeto.conteudo && typeof projeto.conteudo_json === "string") projeto.conteudo = JSON.parse(projeto.conteudo_json);
+    delete projeto.conteudo_json;
+    const secretarias = todas.filter(u => u.tipo === "unidade" && u.slug).map(u => ({ ...u, id: u.slug }));
+    const m = projeto.metricas || {};
+    const ok = compromissos.length === m.compromissos_plano_governo && indicadores.length === m.indicadores_igma && secretarias.length === m.unidades && ppa.length > 0;
+    if (!ok) throw new Error(`contagens não batem com as métricas (compromissos ${compromissos.length}, indicadores ${indicadores.length}, unidades ${secretarias.length}, ppa ${ppa.length})`);
+    const json = JSON.stringify({ projeto, compromissos, indicadores, ppa, secretarias });
+    const kb = Math.round(new Blob([json]).size / 1024);
+    if (kb > 900) throw new Error(`retrato com ${kb} KB passa do limite seguro de 900 KB por documento`);
+    const lote = writeBatch(db);
+    lote.set(doc(db, "config", "publico"), { json, gerado_em: new Date().toISOString(), por: usuario.email, tamanho_kb: kb,
+      contagens: { compromissos: compromissos.length, indicadores: indicadores.length, ppa: ppa.length, secretarias: secretarias.length } });
+    await lote.commit();
+    log(`Retrato público gerado (${kb} KB). A página principal passa a ler 1 documento.`);
+  } catch (e) { log("Retrato público NÃO gerado: " + e.message); }
+  b.disabled = false;
+}
+$("#bRetrato").onclick = publicarRetrato;
