@@ -375,3 +375,84 @@ footer{background:#23215c}
   linear-gradient(90deg,rgba(20,20,72,.92) 0%,rgba(24,24,86,.74) 48%,rgba(24,24,86,.28) 100%),
   url("https://lirp.cdn-website.com/fbe4a6c5/dms3rep/multi/opt/Horizontina-1920w.png")}
 .hero-texto,.hero-chamada{text-shadow:0 1px 14px rgba(10,10,50,.5)}
+
+/* Tabelas no celular: cada linha vira um cartão legível, sem rolagem lateral */
+@media (max-width:720px){
+  .tabela-wrap{overflow:visible;max-height:none;border:none;background:transparent;box-shadow:none;border-radius:0}
+  .tabela-wrap table{min-width:0;display:block}
+  .tabela-wrap thead{display:none}
+  .tabela-wrap tbody{display:grid;gap:14px}
+  .tabela-wrap tr{display:block;background:#fff;border:1px solid var(--linha);
+    border-radius:16px;box-shadow:var(--sombra);padding:18px 20px}
+  .tabela-wrap td{display:block;border-bottom:1px solid var(--linha-suave);
+    padding:9px 0;font-size:15.5px;white-space:normal}
+  .tabela-wrap td:last-child{border-bottom:none;padding-bottom:2px}
+  .tabela-wrap td::before{content:attr(data-rotulo);display:block;
+    text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:700;
+    color:var(--muted);margin-bottom:3px}
+  .tabela-wrap td:first-child{font-family:var(--condensada);font-size:22px;
+    font-weight:600;color:var(--navy);padding-top:0}
+  .tabela-wrap td:first-child::before{display:none}
+  .tabela-wrap td:nth-child(2){font-weight:600;font-size:16.5px}
+  .tabela-wrap td:nth-child(2)::before{display:none}
+}
+
+/* Conteúdo completo (original + Plano de Governo do Drive) */
+.grade-cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin:16px 0}
+.cartao-texto{background:#fff;border:1px solid var(--linha);border-radius:16px;
+  box-shadow:var(--sombra);padding:24px}
+.cartao-texto h4{margin:0 0 8px;font-size:18px;color:var(--navy);font-weight:700}
+.cartao-texto p{margin:0;color:var(--muted);font-size:15.5px}
+.cartao-texto .complemento{display:block;text-transform:uppercase;letter-spacing:.1em;
+  font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px}
+.unidade{border-top:6px solid var(--navy)}
+.etapa .num,.fase .num{font-family:var(--condensada);font-weight:700;font-size:40px;
+  line-height:1;color:var(--amarelo-escuro);display:block;margin-bottom:10px}
+.fase .periodo{text-transform:uppercase;letter-spacing:.12em;font-size:12px;
+  font-weight:700;color:var(--muted)}
+.fase h4{font-family:var(--condensada);text-transform:uppercase;font-size:24px;
+  font-weight:600;margin:6px 0 8px}
+.anel{color:#fff;border:none}
+.anel h4{color:#fff;font-family:var(--condensada);text-transform:uppercase;
+  font-size:28px;font-weight:600}
+.anel p{color:rgba(255,255,255,.92)}
+.fluxo{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin:16px 0}
+.fluxo .cartao-texto{border-top:6px solid var(--navy)}
+.fluxo .cartao-texto:nth-child(2){border-top-color:var(--verde)}
+.fluxo .cartao-texto:nth-child(3){border-top-color:var(--amarelo)}
+.cobertura{background:#fff;border:1px solid var(--linha);border-radius:18px;
+  box-shadow:var(--sombra);padding:26px 28px;margin:16px 0}
+.cobertura-linha{display:grid;grid-template-columns:270px 1fr 76px;gap:16px;
+  align-items:center;padding:8px 0;border-bottom:1px solid var(--linha-suave)}
+.cobertura-linha:last-child{border-bottom:none}
+.cobertura-linha .area-nome{font-weight:600;color:var(--navy);font-size:15.5px}
+.cobertura-linha .fracao{font-weight:700;color:var(--navy);text-align:right;white-space:nowrap}
+.cobertura .barra{height:11px;border-radius:999px;background:#e6e1f2;overflow:hidden}
+.cobertura .barra i{border-radius:999px;background:#c85a1e}
+.funcao-card .funcao-rotulo{text-transform:uppercase;letter-spacing:.12em;font-size:11.5px;
+  font-weight:700;color:var(--muted)}
+.funcao-card h4{font-family:var(--condensada);text-transform:uppercase;font-size:25px;
+  font-weight:600;margin:5px 0 10px}
+.funcao-card .contagens{font-weight:600;color:var(--tinta);margin:0 0 12px}
+.funcao-card .observacao{font-style:italic}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}
+.chip-unidade{background:var(--navy);color:#fff;border-radius:8px;padding:3px 11px;
+  font-size:12.5px;font-weight:600}
+.area-card .contagem{font-family:var(--condensada);font-size:34px;font-weight:700;color:var(--navy)}
+.area-card .contagem small{font-size:15px;font-family:var(--texto);color:var(--muted);font-weight:600}
+.destaque-sucesso{background:var(--navy);color:#fff;border-radius:18px;padding:28px 30px;margin:22px 0}
+.destaque-sucesso .rotulo{text-transform:uppercase;letter-spacing:.14em;font-size:12px;
+  font-weight:700;color:var(--amarelo);margin:0 0 10px}
+.destaque-sucesso p{margin:0;font-size:18px;font-weight:500}
+.decisoes{display:grid;gap:14px;margin:16px 0;padding:0;list-style:none}
+.decisoes li{display:flex;gap:18px;background:#fff;border:1px solid var(--linha);
+  border-radius:16px;box-shadow:var(--sombra);padding:20px 24px;font-size:16.5px;font-weight:500}
+.decisoes .num{font-family:var(--condensada);font-weight:700;font-size:28px;
+  line-height:1;color:var(--amarelo-escuro)}
+.texto-largo{font-size:17.5px;max-width:880px}
+@media (max-width:720px){
+  .cobertura{padding:20px}
+  .cobertura-linha{grid-template-columns:1fr 64px;gap:6px 12px}
+  .cobertura-linha .barra{grid-column:1/-1;order:3}
+}
+.produto p{margin:8px 0 0;color:var(--muted);font-size:15px}

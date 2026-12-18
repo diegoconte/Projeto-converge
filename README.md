@@ -135,3 +135,8 @@ A foto aérea de Horizontina do hero é carregada de URL externa no
 `styles.css` (a integração de publicação não sobe arquivo binário);
 há cópia local em `assets/horizontina-aerea.jpg` — ao publicar pelo
 Git/VS Code, subir a foto junto e trocar a URL do CSS pelo caminho local.
+
+Conteúdo completado em 18/12/2026 a partir do artifact original (objetivos,
+produtos, governança, metodologia, fases, observações do PPA, fontes) e do
+Plano de Governo no Drive de trabalho (apresentação e introdução das áreas).
+Tabelas no celular viram cartões; guarda-chuva redesenhado com gomos curvos.

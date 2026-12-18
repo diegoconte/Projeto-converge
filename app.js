@@ -178,16 +178,10 @@ function vProjeto() {
       ${cabeca("O projeto", "Matriz de convergência", "Liga Plano de Governo 2025–2028, IGMA e PPA 2026–2029 para cada compromisso ter responsável, cobertura orçamentária e indicador — tudo sob o guarda-chuva do CGGI.")}
       <div class="guarda-chuva" role="img" aria-label="Diagrama: guarda-chuva do CGGI sobre Plano de Governo, PPA e IGMA">
         <div class="guarda-desenho">
-          <svg viewBox="0 0 640 300" aria-hidden="true">
-            <line x1="320" y1="8" x2="320" y2="34" stroke="#23215f" stroke-width="7" stroke-linecap="round"/>
-            <g stroke="#fff" stroke-width="3">
-              <path d="M320 200 L20 200 A300 170 0 0 1 77 100 Z" fill="#c7512f"/>
-              <path d="M320 200 L77 100 A300 170 0 0 1 227 38 Z" fill="#33565f"/>
-              <path d="M320 200 L227 38 A300 170 0 0 1 413 38 Z" fill="#1e7a34"/>
-              <path d="M320 200 L413 38 A300 170 0 0 1 563 100 Z" fill="#23215f"/>
-              <path d="M320 200 L563 100 A300 170 0 0 1 620 200 Z" fill="#d9a400"/>
-            </g>
-            <path d="M320 200 L320 262 a24 24 0 0 1 -48 0" fill="none" stroke="#23215f" stroke-width="8" stroke-linecap="round"/>
+          <svg viewBox="0 0 640 330" aria-hidden="true">
+            <defs>
+              <clipPath id="cupula">
+            <path d="M320 214 L320 288 a26 26 0 0 1 -52 0" fill="none" stroke="#23215f" stroke-width="8" stroke-linecap="round"/>
           </svg>
           <span class="guarda-cggi">CGGI</span>
           <p class="guarda-legenda">Comitê Gestor de Governança e Inovação — o guarda-chuva sobre os três instrumentos</p>
@@ -204,6 +198,12 @@ function vProjeto() {
             <p>Em ${m.pilares_igma} pilares — como o resultado é medido e comparado.</p></div>
         </div>
         <p class="guarda-nota">Um só guarda-chuva de governança: compromisso sem indicador, indicador sem dono e meta sem orçamento aparecem na matriz — e ganham responsável, prazo e evidência.</p>
+      </div>
+
+      <h3>O que é o Converge</h3>
+      <p class="texto-largo">${esc(D.projeto.conteudo.o_que_e)}</p>
+      <div class="grade-cartoes">${D.projeto.conteudo.objetivos.map(o => `
+        <div class="cartao-texto"><h4>${esc(o.titulo)}</h4><p>${esc(o.texto)}</p></div>`).join("")}
       </div>
 
       <h3>A matriz em números</h3>
@@ -228,26 +228,61 @@ function vProjeto() {
       </div>
 
       <h3>Produtos</h3>
-      <div class="produtos">${D.projeto.produtos.map((a, i) => `
-        <div class="produto"><span class="num">ENTREGÁVEL ${String(i + 1).padStart(2, "0")}</span><h4>${esc(a)}</h4></div>`).join("")}
+      <div class="produtos">${D.projeto.conteudo.produtos.map((a, i) => `
+        <div class="produto"><span class="num">ENTREGÁVEL ${String(i + 1).padStart(2, "0")}</span><h4>${esc(a.titulo)}</h4><p>${esc(a.texto)}</p></div>`).join("")}
+      </div>
+
+      <h3>O Plano de Governo, área a área</h3>
+      <p class="texto-largo">${esc(D.projeto.plano_governo.apresentacao[0])}</p>
+      <div class="grade-cartoes">${[...new Set(D.compromissos.map(c => c.area))].map(area => {
+        const comps = D.compromissos.filter(c => c.area === area);
+        const ligados = comps.filter(c => c.vinculo === "direto").length;
+        const intro = D.projeto.plano_governo.areas.find(a => a.area === area);
+        return `<div class="cartao-texto area-card"><h4>${esc(area)}</h4>
+          <div class="contagem">${comps.length} <small>compromissos · ${ligados} com indicador direto</small></div>
+          ${intro ? `<p>${esc(intro.introducao)}</p>` : ""}</div>`;
+      }).join("")}
       </div>
       ${D.indicadores.length ? "" : vazio("indicadores.json", "99 indicadores do IGMA (extração separada ainda pendente); compromissos, secretarias e cartões PPA por função já importados")}
     </section>`;
 }
 function vGovernanca() {
-  const g = D.projeto.governanca;
-  $("#app").innerHTML = heroInterno("gov", "Governança · Estrutura real da Prefeitura", "Quem sustenta o guarda-chuva", "O comitê, a rede nas secretarias e o ciclo de acompanhamento que mantém a matriz viva.") + `<section class="bloco">` + `
-    <p><strong>${esc(g.comite)}</strong></p><p>${esc(g.ciclo)}.</p>
-    <p class="aviso">${esc(g.observacao)}</p>
-    <p>Alimentar em <code>data/projeto.json</code> → <code>governanca</code>: rede nas secretarias, papéis/responsabilidades e riscos.</p></section>`;
+  const c = D.projeto.conteudo;
+  $("#app").innerHTML = heroInterno("gov", "Estrutura de coordenação", "Governança", "O Converge não cria uma estrutura nova: usa o CGGI como instância de coordenação e distribui a responsabilidade pelas secretarias existentes, com um ponto focal em cada uma.") + `<section class="bloco">
+    <div class="secao-cabeca"><span class="eyebrow">Governança</span><h2>Quem faz o quê</h2></div>
+    <div class="grade-cartoes">${c.governanca_unidades.map(u => `
+      <div class="cartao-texto unidade" style="border-top-color:${esc(u.cor)}">
+        <span class="complemento">${esc(u.complemento)}</span>
+        <h4>${esc(u.nome)}</h4><p>${esc(u.texto)}</p></div>`).join("")}
+    </div>
+    <h3>Responsabilidades</h3>
+    ${tabela(["Papel", "Responsabilidade", "Frequência"],
+      c.responsabilidades.map(r => [esc(r[0]), esc(r[1]), esc(r[2])]))}
+    </section>`;
 }
 function vMetodologia() {
-  const m = D.projeto.metodologia;
-  $("#app").innerHTML = heroInterno("met", "Metodologia · Como a matriz foi construída", "Método, vínculo e governabilidade", "Codificação, critérios de vínculo entre compromisso e indicador e os anéis de governabilidade de cada indicador.") + `<section class="bloco">` + `
-    <p><strong>Codificação:</strong> ${m.codificacao.map(esc).join(", ")}</p>
-    <p><strong>Vínculo:</strong> ${m.vinculos.map(badge).join(" ")}</p>
-    <p><strong>Governabilidade:</strong> ${m.governabilidade.map(badge).join(" ")}</p>
-    <p>Fluxograma de ${m.etapas} etapas e limitações declaradas: completar em <code>data/projeto.json</code> → <code>metodologia</code>.</p></section>`;
+  const c = D.projeto.conteudo;
+  const totalAneis = nivel => D.indicadores.filter(i => i.governabilidade === nivel).length;
+  $("#app").innerHTML = heroInterno("met", "Como as matrizes foram construídas", "Metodologia", "Quatro movimentos: inventariar os três instrumentos, cruzar compromisso com indicador, classificar a governabilidade e vincular ao orçamento. O método é simples de propósito — para caber na rotina das secretarias.") + `<section class="bloco">
+    <div class="secao-cabeca"><span class="eyebrow">Metodologia</span><h2>Etapas</h2></div>
+    <div class="grade-cartoes">${c.metodologia_etapas.map((e, i) => `
+      <div class="cartao-texto etapa"><span class="num">${i + 1}</span>
+        <h4>${esc(e.titulo)}</h4><p>${esc(e.texto)}</p></div>`).join("")}
+    </div>
+    <h3>Exemplo de cruzamento</h3>
+    <div class="fluxo">${c.metodologia_exemplo.map(e => `
+      <div class="cartao-texto"><span class="complemento">${esc(e.rotulo)}</span>
+        <h4>${esc(e.titulo)}</h4><p>${esc(e.texto)}</p></div>`).join("")}
+    </div>
+    <h3>Anéis de governabilidade</h3>
+    <div class="grade-cartoes">${c.aneis.map(a => `
+      <div class="cartao-texto anel" style="background:${esc(a.cor)}">
+        <h4>${esc(a.titulo)} · ${totalAneis(a.titulo)}</h4><p>${esc(a.texto)}</p></div>`).join("")}
+    </div>
+    <h3>Critérios de classificação</h3>
+    ${tabela(["Critério", "Gerenciar", "Articular", "Monitorar"],
+      c.criterios.map(r => r.map(esc)))}
+    </section>`;
 }
 function nomeCurto(nome) {
   if (nome === "Secretaria-Geral de Governo") return "Secretaria-Geral";
@@ -274,6 +309,7 @@ function vSecretaria() {
         <div class="card"><b>${corres.length}</b><span>compromissos como corresponsável</span></div>
         <div class="card"><b>${inds.length}</b><span>indicadores sob responsabilidade${D.indicadores.length ? "" : " (extração pendente)"}</span></div>
         <div class="card"><b>${cartoes.length}</b><span>cartões PPA por função citando a unidade</span></div>
+        <div class="card"><b>${inds.filter(i => i.governabilidade === "Gerenciar").length}</b><span>indicadores no nível gerenciar</span></div>
       </div>
       ${s.observacoes ? `<p>${esc(s.observacoes)}</p>` : ""}
       <h3>Compromissos liderados</h3>
@@ -286,12 +322,23 @@ function vSecretaria() {
         cartoes.map(p => [esc(`${p.funcao_codigo} ${p.funcao}`), esc(lista(p.unidades)), p.compromissos, p.indicadores_do_igma, esc(p.programa_e_acao_do_ppa)]))
         : "<p>Nenhum cartão PPA cita esta unidade.</p>"}`;
   };
+  const visao = document.createElement("div");
+  visao.innerHTML = `<h3>Visão geral</h3>` + tabela(
+    ["Unidade", "Compromissos liderados", "Como corresponsável", "Indicadores", "Gerenciar"],
+    D.secretarias.map(u => {
+      const inds = D.indicadores.filter(i => i.secretaria_id === u.id || (i.secretaria && pertenceUnidade(i.secretaria, u)));
+      return [esc(u.nome),
+        D.compromissos.filter(c => c.secretaria_id === u.id).length,
+        D.compromissos.filter(c => (c.corresponsaveis || []).some(x => pertenceUnidade(x, u))).length,
+        inds.length, inds.filter(i => i.governabilidade === "Gerenciar").length];
+    }));
+  $(".bloco").appendChild(visao);
   $("#sel-sec").addEventListener("change", mostrar); mostrar();
 }
 function tabela(cabecalhos, linhas) {
   if (!linhas.length) return `<p>Nenhum resultado.</p>`;
   return `<div class="tabela-wrap"><table><thead><tr>${cabecalhos.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead>
-  <tbody>${linhas.map(l => `<tr>${l.map(c => `<td>${c ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  <tbody>${linhas.map(l => `<tr>${l.map((c, i) => `<td data-rotulo="${esc(cabecalhos[i])}">${c ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 function filtrosHTML(defs) {
   return `<div class="filtros"><input id="f-busca" type="search" placeholder="Buscar…">
@@ -317,6 +364,15 @@ function ligarFiltros(itens, camposFiltro, desenhar) {
 function vPlano() {
   const itens = D.compromissos;
   $("#app").innerHTML = heroInterno("tpg", "Matriz · 129 compromissos", "Plano de Governo × IGMA", "Cada compromisso, sua secretaria líder, a função do PPA e os indicadores vinculados. Busque ou filtre por área, vínculo e secretaria.") + `<section class="bloco">` + `
+    <h3>Cobertura por área</h3>
+    <div class="cobertura">${[...new Set(itens.map(c => c.area))].map(area => {
+      const comps = itens.filter(c => c.area === area);
+      const ligados = comps.filter(c => c.vinculo === "direto").length;
+      return `<div class="cobertura-linha"><span class="area-nome">${esc(area)}</span>
+        <div class="barra"><i style="width:${comps.length ? Math.round(ligados / comps.length * 100) : 0}%"></i></div>
+        <span class="fracao">${ligados}/${comps.length}</span></div>`;
+    }).join("")}
+    <p class="ajuda">Compromissos com indicador direto do IGMA sobre o total da área. Área zerada é pauta do IGMA+.</p></div>
     ${itens.length ? "" : vazio("compromissos.json", "129 compromissos")}
     ${filtrosHTML([["area", "Área", opcoes(itens, "area")], ["vinculo", "Vínculo", opcoes(itens, "vinculo")], ["secretaria", "Secretaria líder", opcoes(itens, "secretaria")], ["funcao_ppa", "Função PPA", [...new Set(itens.flatMap(c => c.funcao_ppa || []))].sort()]])}</section>`;
   ligarFiltros(itens, ["area", "vinculo", "secretaria", "funcao_ppa"], linhas => tabela(
@@ -342,6 +398,15 @@ function vPpa() {
   const itens = D.ppa;
   $("#app").innerHTML = heroInterno("ppa", "Orçamento · Lei nº 4.338/2025", "PPA 2026–2029", "Os cartões por função do orçamento e a cobertura de compromissos e indicadores em cada uma.") + `<section class="bloco">` + `
     <p class="aviso">Formato real extraído do artifact: 23 cartões por função do PPA, sem programa, ação ou valores exibidos — todos com programa e ação <strong>a vincular</strong>. Nenhum valor foi inventado.</p>
+    <div class="grade-cartoes">${itens.map(p => `
+      <div class="cartao-texto funcao-card">
+        <span class="funcao-rotulo">Função ${esc(p.funcao_codigo)}</span>
+        <h4>${esc(p.funcao)}</h4>
+        <p class="contagens">${p.compromissos} compromissos · ${p.indicadores_do_igma} indicadores</p>
+        <div class="chips">${(p.unidades || []).map(u => `<span class="chip-unidade">${esc(u)}</span>`).join("")}</div>
+        ${D.projeto.conteudo.ppa_observacoes[p.funcao_codigo] ? `<p class="observacao">${esc(D.projeto.conteudo.ppa_observacoes[p.funcao_codigo])}</p>` : ""}
+      </div>`).join("")}
+    </div>
     ${itens.length ? "" : vazio("ppa.json", "23 cartões por função do PPA")}
     ${filtrosHTML([["funcao", "Função", opcoes(itens, "funcao")], ["programa_e_acao_do_ppa", "Programa e ação", opcoes(itens, "programa_e_acao_do_ppa")]])}</section>`;
   ligarFiltros(itens, ["funcao", "programa_e_acao_do_ppa"], linhas => tabela(
@@ -350,10 +415,23 @@ function vPpa() {
       p.indicadores_do_igma, esc(p.programa_e_acao_do_ppa)])));
 }
 function vImplantacao() {
-  const i = D.projeto.implantacao;
-  $("#app").innerHTML = heroInterno("cro", "Implantação · Cronograma", `Implantação ${esc(i.periodo)}`, "Fases, marcos e responsáveis para a matriz sair do papel e virar rotina de gestão.") + `<section class="bloco">` + `
-    <p class="aviso">${esc(i.observacao)}</p>
-    <p>Alimentar em <code>data/projeto.json</code> → <code>implantacao</code>: fases, marcos, entregáveis, responsáveis e próximos passos.</p></section>`;
+  const c = D.projeto.conteudo;
+  $("#app").innerHTML = heroInterno("cro", "Do papel à rotina", "Implantação", "Sete fases, do ato de instituição à disseminação regional. As fases 1 a 5 cabem no primeiro semestre de 2027 e usam apenas estruturas que já existem.") + `<section class="bloco">
+    <div class="secao-cabeca"><span class="eyebrow">Implantação</span><h2>Fases</h2></div>
+    <div class="grade-cartoes">${c.implantacao_fases.map((f, i) => `
+      <div class="cartao-texto fase"><span class="num">${i + 1}</span>
+        <span class="periodo">${esc(f.periodo)}</span>
+        <h4>${esc(f.titulo)}</h4><p>${esc(f.texto)}</p></div>`).join("")}
+    </div>
+    <h3>Horizontina como referência</h3>
+    ${c.referencia.map(p => `<p class="texto-largo">${esc(p)}</p>`).join("")}
+    <div class="destaque-sucesso"><p class="rotulo">Indicadores de sucesso do projeto</p>
+      <p>${esc(c.sucesso)}</p></div>
+    <h3>Decisões para iniciar</h3>
+    <ol class="decisoes">${c.decisoes.map((d, i) => `
+      <li><span class="num">${i + 1}</span><span>${esc(d)}</span></li>`).join("")}
+    </ol>
+    </section>`;
 }
 carregar().catch(e => {
   $("#app").innerHTML = `<p class="aviso"><strong>Não consegui carregar os dados</strong> (${esc(e.message)}). Rode um servidor local na pasta do projeto — ver README — em vez de abrir o arquivo direto.</p>`;
