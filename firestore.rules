@@ -2,13 +2,16 @@ rules_version = '2';
 
 // Projeto Converge — regras completas, prontas para colar no console
 // (Firestore Database > Regras), substituindo tudo.
-// Leitura pública da matriz e dos itens; escrita só de admin.
-// Admin da matriz: e-mail na lista de ehAdmin().
-// Acompanhamento: perfis em usuarios/{email} = { perfil: "admin" | "secretaria", secretaria: "SSA", grupos: ["gestao"] }.
-// Visibilidade do item (18/12/2026): visibilidade = "publico" | "privado" (só admin) | "grupos"
-// (+ grupos: lista). Documento antigo sem o campo é público.
-// ATENÇÃO antes de publicar: preencher visibilidade="publico" nos itens antigos (admin.html ou console),
-// senão a consulta pública (where visibilidade == "publico") não os encontra.
+// BLOQUEIO (decisão Diego 18/12/2026): a página pública é só entrada.html
+// (institucional, sem dado pontual). Matriz, metas/ações e config só leem quem
+// está logado com perfil em usuarios/{email}:
+//   perfil: "admin" (Diego e Raquel, edita tudo) | "secretaria" (edita o seu)
+//         | "visualizador" (prefeito: abre e visualiza tudo, NÃO edita/exclui/inclui)
+// Admin por e-mail verificado (ehAdmin) continua valendo: Diego nunca fica fora.
+// Visibilidade da meta/ação: "publico" (todos com acesso) | "privado" (admin e
+// visualizador) | "grupos" (+ grupos: lista). Sem o campo = todos com acesso.
+// Única leitura sem login: config/entrada (institucional mínimo, se um dia existir).
+// TESTAR NO SIMULADOR antes de publicar (casos no fim deste arquivo).
 service cloud.firestore {
   match /databases/{database}/documents {
     // E-mail verificado: impede que alguém crie conta com um e-mail ainda não cadastrado e herde o perfil.
@@ -22,25 +25,29 @@ service cloud.firestore {
     function perfil() { return get(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())).data; }
     function temPerfil() { return verificado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())); }
     function ehAdminPerfil() { return temPerfil() && perfil().perfil == "admin"; }
+    function ehAdminTotal() { return ehAdmin() || ehAdminPerfil(); }
+    function ehVisualizador() { return temPerfil() && perfil().perfil == "visualizador"; }
+    // Quem pode entrar no sistema (ler matriz/metas): admin, secretaria ou visualizador.
+    function temAcesso() { return ehAdmin() || (temPerfil() && perfil().perfil in ["admin", "secretaria", "visualizador"]); }
     function ehDaSecretaria(sec) { return temPerfil() && perfil().perfil == "secretaria" && sec.split(":")[0] == perfil().secretaria; }
 
     // Gestão da base: e-mail da lista OU perfil admin em usuarios/{email} (Diego e Raquel).
     function podeGerir() { return ehAdmin() || ehAdminPerfil(); }
 
-    match /compromissos/{id} { allow read: if true; allow write: if podeGerir(); }
-    match /indicadores/{id}  { allow read: if true; allow write: if podeGerir(); }
-    match /ppa/{id}          { allow read: if true; allow write: if podeGerir(); }
-    match /secretarias/{id}  { allow read: if true; allow write: if podeGerir(); }
-    match /config/{doc}      { allow read: if true; allow write: if podeGerir(); }
+    match /compromissos/{id} { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /indicadores/{id}  { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /ppa/{id}          { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /secretarias/{id}  { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /config/{doc}      { allow read: if doc == "entrada" || temAcesso(); allow write: if podeGerir(); }
     match /metas/{id}        { allow read, write: if podeGerir(); }
-    // Listas de referência selecionáveis (unidades, fontes, grupos, KPIs): leitura pública.
-    match /ref_unidades_medida/{id} { allow read: if true; allow write: if podeGerir(); }
-    match /ref_indicadores_kpi/{id} { allow read: if true; allow write: if podeGerir(); }
-    match /ref_grupos/{id}          { allow read: if true; allow write: if podeGerir(); }
-    match /ref_fontes/{id}          { allow read: if true; allow write: if podeGerir(); }
-    match /ref_periodicidades/{id} { allow read: if true; allow write: if podeGerir(); }
-    match /ref_secretarios/{id}     { allow read: if true; allow write: if podeGerir(); }
-    match /ref_setores/{id}         { allow read: if true; allow write: if podeGerir(); }
+    // Listas de referência selecionáveis: leitura só com acesso; escrita só admin.
+    match /ref_unidades_medida/{id} { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /ref_indicadores_kpi/{id} { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /ref_grupos/{id}          { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /ref_fontes/{id}          { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /ref_periodicidades/{id} { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /ref_secretarios/{id}     { allow read: if temAcesso(); allow write: if podeGerir(); }
+    match /ref_setores/{id}         { allow read: if temAcesso(); allow write: if podeGerir(); }
 
     // Valores aceitos no andamento binário. "Concluído" exige evidência registrada (controle).
     function andamentoValido(d) {
@@ -50,47 +57,57 @@ service cloud.firestore {
         && (d.status != "concluido" || d.tem_evidencia == true);
     }
     function podeVerItem(d) {
-      return !("visibilidade" in d) || d.visibilidade == "publico" || ehAdminPerfil()
-        || (d.visibilidade == "grupos" && temPerfil() && "grupos" in perfil()
-            && d.grupos.hasAny(perfil().grupos));
+      return temAcesso() && (!("visibilidade" in d) || d.visibilidade == "publico"
+        || ehAdminTotal() || ehVisualizador()
+        || (d.visibilidade == "grupos" && "grupos" in perfil()
+            && d.grupos.hasAny(perfil().grupos)));
     }
     match /itens/{id} {
       allow read: if podeVerItem(resource.data);
       // Criar: admin, ou a própria secretaria criando ação/subação sua (andamento válido).
-      allow create: if ehAdminPerfil()
+      allow create: if ehAdminTotal()
         || (ehDaSecretaria(request.resource.data.secretaria) && andamentoValido(request.resource.data)
             && request.resource.data.nivel in ["acao", "subacao"]);
-      allow delete: if ehAdminPerfil();
-      allow update: if (ehAdminPerfil() && andamentoValido(request.resource.data))
+      allow delete: if ehAdminTotal();
+      allow update: if (ehAdminTotal() && andamentoValido(request.resource.data))
         || (ehDaSecretaria(resource.data.secretaria)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em", "kpis", "valor_disponibilizado", "secretario_responsavel"])
             && andamentoValido(request.resource.data));
     }
     match /itens_privado/{id} {
-      // Dado pessoal (responsável, e-mail) e evidência: gestão vê tudo; secretaria vê só os seus itens.
-      allow read: if ehAdminPerfil()
+      // Dado pessoal (responsável, e-mail) e evidência: admin e visualizador veem tudo;
+      // secretaria vê só os seus. Visualizador nunca escreve.
+      allow read: if ehAdminTotal() || ehVisualizador()
         || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
-      allow create: if ehAdminPerfil()
+      allow create: if ehAdminTotal()
         || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
-      allow delete: if ehAdminPerfil();
-      allow update: if ehAdminPerfil()
+      allow delete: if ehAdminTotal();
+      allow update: if ehAdminTotal()
         || (ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["evidencia", "responsaveis"]));
       // Histórico em subcoleção, só acréscimo: ninguém edita nem apaga registro (trilha de auditoria).
       match /historico/{evento} {
-        allow read: if ehAdminPerfil()
+        allow read: if ehAdminTotal() || ehVisualizador()
           || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
-        allow create: if (ehAdminPerfil() || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria))
+        allow create: if (ehAdminTotal() || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria))
           && request.resource.data.quem == request.auth.token.email
           && request.resource.data.data == request.time;
         allow update, delete: if false;
       }
     }
     match /usuarios/{email} {
-      allow read: if request.auth != null && request.auth.token.email.lower() == email || ehAdminPerfil();
-      allow write: if ehAdminPerfil();
+      allow read: if (verificado() && request.auth.token.email.lower() == email) || ehAdminTotal();
+      allow write: if ehAdminTotal();
     }
 
     match /{document=**} { allow read, write: if false; }
   }
 }
+
+// CASOS PARA O SIMULADOR (antes de publicar):
+// 1. Sem login: ler compromissos/X, itens/X, config/projeto -> NEGADO; config/entrada -> permitido.
+// 2. Diego (e-mail verificado, mesmo sem usuarios/): ler e escrever matriz -> PERMITIDO.
+// 3. Raquel (perfil admin): salvar meta/ação com evidência -> PERMITIDO.
+// 4. Prefeito (perfil visualizador): ler itens, itens_privado e historico -> PERMITIDO;
+//    criar/editar/excluir itens, itens_privado, config, usuarios -> NEGADO.
+// 5. Secretaria: marcar Feito sem evidência -> NEGADO; apagar historico -> NEGADO.

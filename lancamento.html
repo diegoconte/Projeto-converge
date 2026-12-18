@@ -48,22 +48,9 @@
     <div class="painel" style="margin-top:0">
     <div class="secao-cabeca"><span class="eyebrow">Acesso restrito</span><h2 id="titulo-acesso">Acesso</h2></div>
     <p id="estado-acesso" class="aviso">Verificando login…</p>
-    <div class="filtros">
-      <button id="entrar-google" type="button">Entrar com Google</button>
-      <button id="sair" type="button" hidden>Sair</button>
-    </div>
-    <form id="form-login" class="formulario">
-      <label>E-mail
-        <input id="login-email" type="email" autocomplete="username">
-      </label>
-      <label>Senha
-        <input id="login-senha" type="password" autocomplete="current-password">
-      </label>
-      <button type="submit">Entrar com e-mail e senha</button>
-    </form>
-    <p class="ajuda">Entrar não basta: a conta precisa da permissão de administrador
-      (<code>admin</code>) no Firebase. Sem ela, o formulário fica bloqueado e as
-      regras do Firestore recusam a gravação.</p>
+    <div class="filtros"><button id="sair" type="button" hidden>Sair</button></div>
+    <p class="ajuda">O login é feito na <a href="entrada.html?voltar=lancamento.html">página de entrada</a>.
+      Lançar meta é só para administradores; visualizador vê tudo, sem editar, excluir ou incluir.</p>
     </div>
   </section>
 
@@ -121,7 +108,7 @@
         <textarea id="meta-observacoes" rows="2"></textarea>
         <label>Valor disponibilizado (R$) <input id="meta-valor" type="number" min="0" step="0.01" placeholder="vazio = a vincular ao PPA"></label>
         <label>Secretário responsável <input id="meta-secretario" type="text" list="dl-secretarios" placeholder="selecione ou digite"><datalist id="dl-secretarios"></datalist></label>
-        <label>Visibilidade <select id="meta-visibilidade"><option value="publico">Público</option><option value="privado">Privado (só admin)</option><option value="grupos">Grupos selecionados</option></select></label>
+        <label>Visibilidade <select id="meta-visibilidade"><option value="publico">Todos com acesso ao sistema</option><option value="privado">Privado (admin e visualizador)</option><option value="grupos">Grupos selecionados</option></select></label>
         <div><b>Grupos</b><div id="meta-grupos-lista"></div><label>Outro grupo <input id="meta-grupos" type="text" placeholder="opcional"></label></div>
         <label>KPI/Indicador — nome <input id="meta-kpi-nome" type="text" list="dl-kpis" placeholder="selecione ou digite"><datalist id="dl-kpis"></datalist></label>
         <label id="rot-kpi-unidade">KPI — unidade</label>
@@ -144,8 +131,8 @@
       <span class="marca-projeto">Projeto<br>Converge</span>
     </div>
     <div class="rodape-texto">
-      <p>Cada lançamento entra no <a href="index.html#tmetas">acompanhamento público</a> como ação ligada ao compromisso (base do acompanhamento), com histórico de quem lançou.</p>
-      <p>Lançar: somente administradores. Consulta: pública, na página principal (Eixos, metas e ações).</p>
+      <p>Cada lançamento entra no <a href="index.html#tmetas">acompanhamento</a> como ação ligada ao compromisso (base do acompanhamento), com histórico de quem lançou.</p>
+      <p>Lançar: somente administradores. Consulta: na página principal (Eixos, metas e ações), atrás do login.</p>
     </div>
   </div>
 </footer>

@@ -3,6 +3,7 @@
 // Nunca apaga, nunca sobrescreve campo existente. Pode rodar mais de uma vez.
 import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { irParaEntrada, ADMIN_EMAILS } from "./acesso.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, collection, getDocs, doc, getDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -102,21 +103,23 @@ async function importar() {
 }
 
 onAuthStateChanged(auth, async u => {
-  usuario = u; $("#btnSair").hidden = !u; $("#fLogin").hidden = !!u; $("#painel").hidden = true;
-  if (!u) { $("#quem").textContent = ""; return; }
+  usuario = u; $("#btnSair").hidden = !u; $("#painel").hidden = true;
+  if (!u) { irParaEntrada("admin.html"); return; } // bloqueio: login é na entrada.html
   $("#quem").textContent = u.email;
   const p = await getDoc(doc(db, "usuarios", u.email.toLowerCase())).catch(() => null);
-  if (!p || !p.exists() || p.data().perfil !== "admin") { $("#quem").textContent = u.email + " · sem perfil admin"; log("Esta conta não tem perfil admin em usuarios/{e-mail}."); return; }
-  $("#painel").hidden = false;
+  const adminEmail = u.emailVerified && ADMIN_EMAILS.includes(u.email.toLowerCase());
+  if (!adminEmail && (!p || !p.exists() || p.data().perfil !== "admin")) {
+    $("#quem").textContent = u.email + " · sem perfil admin";
+    log("Sem acesso ao admin: esta conta não tem perfil admin em usuarios/{e-mail} (visualizador e secretaria só veem o sistema, sem editar).");
+    return; }
+  $("#painel").hidden = false; const av = $("#adminAviso"); if (av) av.hidden = true;
   cadCarregar().catch(e => log("Cadastros: " + (e.code || e.message)));
   try { fontes = await montarFontes(); await situacao(); log("Fontes lidas: data/*.json e importacao/semente.js."); }
   catch (e) { log("Fontes de importação removidas do repositório — base já está no Firebase."); $("#bImportar").disabled = true; await situacao(); }
 });
-$("#fLogin").addEventListener("submit", async e => { e.preventDefault();
-  try { await signInWithEmailAndPassword(auth, $("#lEmail").value.trim(), $("#lSenha").value); }
-  catch (x) { $("#lErro").textContent = "E-mail ou senha não conferem."; } });
-$("#btnSair").onclick = () => signOut(auth);
+$("#btnSair").onclick = async () => { await signOut(auth); location.replace("entrada.html"); };
 $("#bImportar").onclick = importar;
+$("#bConferir").onclick = () => situacao();
 $("#bVisibilidade").onclick = async () => {
   const b = $("#bVisibilidade"); b.disabled = true;
   try {
@@ -131,58 +134,44 @@ $("#bVisibilidade").onclick = async () => {
   } catch (e) { log("Erro ao marcar visibilidade: " + (e.code || e.message)); }
   b.disabled = false;
 };
-$("#bConferir").onclick = () => situacao();
+$("#bListas").onclick = async () => {
+  const b = $("#bListas"); b.disabled = true;
+  try {
+    const listas = structuredClone(LISTAS_PADRAO);
+    const slug = v => String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
+    const lote = writeBatch(db);
+    lote.set(doc(db, "config", "listas"), { ...listas, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
+    listas.unidades_medida.forEach((n, i) => lote.set(doc(db, "ref_unidades_medida", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
+    listas.indicadores_kpi.forEach((n, i) => lote.set(doc(db, "ref_indicadores_kpi", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
+    listas.grupos.forEach((n, i) => lote.set(doc(db, "ref_grupos", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
+    listas.fontes.forEach((n, i) => lote.set(doc(db, "ref_fontes", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
+    await lote.commit();
+    log("Listas de referência semeadas: config/listas + ref_unidades_medida, ref_indicadores_kpi, ref_grupos, ref_fontes.");
+  } catch (e) { log("Erro ao semear listas: " + (e.code || e.message)); }
+  b.disabled = false;
+};
 
-
-// ---------- Retrato público (lote 023) ----------
-// Junta matriz + config/projeto num único documento config/publico, para o visitante
-// fazer 1 leitura em vez de ~270 (cota gratuita do Firestore: 50 mil leituras/dia).
-// Gerar de novo sempre que a matriz for alterada no banco.
-async function publicarRetrato() {
+$("#bRetrato").onclick = async () => {
   const b = $("#bRetrato"); b.disabled = true;
   try {
-    const ler = async n => (await getDocs(collection(db, n))).docs.map(d => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || String(a.codigo ?? a.id).localeCompare(String(b.codigo ?? b.id), "pt-BR", { numeric: true }));
+    const ler = async nome => (await getDocs(collection(db, nome))).docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, c) => (a.ordem ?? 0) - (c.ordem ?? 0) || String(a.codigo ?? a.id).localeCompare(String(c.codigo ?? c.id), "pt-BR", { numeric: true }));
     const [p, compromissos, indicadores, ppa, todas] = await Promise.all([getDoc(doc(db, "config", "projeto")), ler("compromissos"), ler("indicadores"), ler("ppa"), ler("secretarias")]);
-    if (!p.exists()) throw new Error("config/projeto não existe");
-    const projeto = p.data();
-    if (!projeto.conteudo && typeof projeto.conteudo_json === "string") projeto.conteudo = JSON.parse(projeto.conteudo_json);
-    delete projeto.conteudo_json;
+    if (!p.exists()) throw new Error("config/projeto ausente no Firestore");
+    const projeto = p.data(), m = projeto.metricas || {};
     const secretarias = todas.filter(u => u.tipo === "unidade" && u.slug).map(u => ({ ...u, id: u.slug }));
-    const m = projeto.metricas || {};
     const ok = compromissos.length === m.compromissos_plano_governo && indicadores.length === m.indicadores_igma && secretarias.length === m.unidades && ppa.length > 0;
     if (!ok) throw new Error(`contagens não batem com as métricas (compromissos ${compromissos.length}, indicadores ${indicadores.length}, unidades ${secretarias.length}, ppa ${ppa.length})`);
     const json = JSON.stringify({ projeto, compromissos, indicadores, ppa, secretarias });
     const kb = Math.round(new Blob([json]).size / 1024);
     if (kb > 900) throw new Error(`retrato com ${kb} KB passa do limite seguro de 900 KB por documento`);
     const lote = writeBatch(db);
-    lote.set(doc(db, "config", "publico"), { json, gerado_em: new Date().toISOString(), por: usuario.email, tamanho_kb: kb,
+    lote.set(doc(db, "config", "publico"), { json, gerado_em: new Date().toISOString(), por: usuario.email,
       contagens: { compromissos: compromissos.length, indicadores: indicadores.length, ppa: ppa.length, secretarias: secretarias.length } });
     await lote.commit();
-    log(`Retrato público gerado (${kb} KB). A página principal passa a ler 1 documento.`);
-  } catch (e) { log("Retrato público NÃO gerado: " + e.message); }
-  b.disabled = false;
-}
-$("#bRetrato").onclick = publicarRetrato;
-
-// Listas de referência selecionáveis: config/listas + coleções ref_*.
-// Só preenche o que falta (merge sem apagar valor já ajustado no banco? aqui regrava a lista
-// padrão completa — rode só para semear/atualizar o padrão).
-$("#bListas").onclick = async () => {
-  const b = $("#bListas"); b.disabled = true;
-  try {
-    const atual = await getDoc(doc(db, "config", "listas"));
-    const listas = { ...LISTAS_PADRAO, ...(atual.exists() ? atual.data() : {}) };
-    const lote = writeBatch(db);
-    lote.set(doc(db, "config", "listas"), { ...listas, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
-    const slug = v => String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
-    listas.unidades_medida.forEach((n, i) => lote.set(doc(db, "ref_unidades_medida", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
-    listas.indicadores_kpi.forEach((n, i) => { const k = (n && typeof n === "object") ? n : { nome: n }; lote.set(doc(db, "ref_indicadores_kpi", slug(k.nome)), { ...k, ordem: i + 1 }, { merge: true }); });
-    listas.grupos.forEach((n, i) => lote.set(doc(db, "ref_grupos", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
-    listas.fontes.forEach((n, i) => lote.set(doc(db, "ref_fontes", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
-    await lote.commit();
-    log("Listas de referência semeadas: config/listas + ref_unidades_medida, ref_indicadores_kpi, ref_grupos, ref_fontes.");
-  } catch (e) { log("Erro ao semear listas: " + (e.code || e.message)); }
+    log(`Retrato publicado em config/publico (${kb} KB). Regere sempre que a matriz mudar no banco.`);
+  } catch (e) { log("Erro ao publicar retrato: " + (e.code || e.message)); }
   b.disabled = false;
 };
 
@@ -304,8 +293,7 @@ async function cadUsuarios() {
     const codigos = secs.docs.map(d => d.data().codigo || d.id).sort();
     el.innerHTML = us.docs.map(d => { const u = d.data(), email = d.id; return `<div class="cad-item" data-user="${escC(email)}">
       <span><b>${escC(u.nome || email)}</b><small>${escC(email)}</small></span>
-      <label>Perfil <select data-u-perfil><option value="secretaria"${u.perfil !== "admin" ? " selected" : ""}>secretaria</option>
-        <option value="admin"${u.perfil === "admin" ? " selected" : ""}>admin</option></select></label>
+      <label>Perfil <select data-u-perfil>${[["admin","admin (edita tudo)"],["secretaria","secretaria (edita o seu)"],["visualizador","visualizador (só vê, sem editar)"]].map(([v,n]) => `<option value="${v}"${u.perfil === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
       <label>Secretaria <select data-u-sec><option value="">—</option>${codigos.map(c =>
         `<option${c === u.secretaria ? " selected" : ""}>${escC(c)}</option>`).join("")}</select></label>
       <span>${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-u-grupo="${escC(g)}"${(u.grupos || []).includes(g) ? " checked" : ""}> ${escC(g)}</label>`).join(" ")}</span>

@@ -6,11 +6,11 @@
 // 2. quem decide de verdade são as regras do Firestore (firestore.rules):
 //    coleção `metas` só aceita leitura/escrita de admin. Sem claim, a
 //    gravação é recusada pelo servidor, mesmo chamando a API direto.
+import { irParaEntrada, ADMIN_EMAILS } from "./js/acesso.js";
 import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, gerarObjetivoPublico } from "./js/referencias.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword,
-  signOut, onAuthStateChanged,
+  getAuth, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getFirestore, collection, getDocs, addDoc, serverTimestamp, doc, getDoc, writeBatch,
@@ -87,48 +87,30 @@ async function carregarOpcoes() {
 onAuthStateChanged(auth, async usuario => {
   usuarioAdmin = null;
   $("#sair").hidden = !usuario;
-  if (!usuario) {
-    liberarFormulario(false);
-    mostrarAcesso("Você não está logado. Entre com a conta administradora para lançar metas.");
-    return;
-  }
+  if (!usuario) { liberarFormulario(false); irParaEntrada("lancamento.html"); return; }
   // Admin = custom claim (modelo antigo) OU perfil "admin" em usuarios/{email}
   // (mesmo perfil do acompanhamento). As regras do Firestore aceitam os dois.
   const token = await usuario.getIdTokenResult(true);
   let perfilAdmin = false;
   try {
     const p = await getDoc(doc(db, "usuarios", usuario.email.toLowerCase()));
-    perfilAdmin = p.exists() && p.data().perfil === "admin";
+    perfilAdmin = (usuario.emailVerified && ADMIN_EMAILS.includes(usuario.email.toLowerCase())) || (p.exists() && p.data().perfil === "admin");
+    var perfilAtual = p.exists() ? p.data().perfil : null;
   } catch (e) { console.info("Sem leitura do perfil:", e.message); }
   if (token.claims.admin === true || perfilAdmin) {
     usuarioAdmin = usuario;
     liberarFormulario(true);
-    mostrarAcesso(`Logado como ${usuario.email} (administrador). Formulário liberado.`);
+    mostrarAcesso(`Logado como ${usuario.email} (administrador). Formulário liberado.`); carregarOpcoesUmaVez();
   } else {
     liberarFormulario(false);
-    mostrarAcesso(`Logado como ${usuario.email}, mas sem permissão de administrador. ` +
-      "Peça para criarem o documento usuarios/{seu e-mail} com perfil \"admin\" no Firebase.");
+    mostrarAcesso(perfilAtual === "visualizador"
+      ? `Logado como ${usuario.email} (visualizador): você pode ver tudo no sistema, sem editar, excluir ou incluir. Lançar meta é só para administradores.`
+      : `Logado como ${usuario.email}, mas sem permissão de administrador. Lançar meta é só para administradores.`);
   }
 });
 
-$("#entrar-google").addEventListener("click", async () => {
-  try {
-    await signInWithPopup(auth, new GoogleAuthProvider());
-  } catch (e) {
-    mostrarAcesso(`Não consegui entrar com Google: ${e.message}`);
-  }
-});
 
-$("#form-login").addEventListener("submit", async evento => {
-  evento.preventDefault();
-  try {
-    await signInWithEmailAndPassword(auth, $("#login-email").value.trim(), $("#login-senha").value);
-  } catch (e) {
-    mostrarAcesso(`Não consegui entrar: ${e.message}`);
-  }
-});
-
-$("#sair").addEventListener("click", () => signOut(auth));
+$("#sair").addEventListener("click", async () => { await signOut(auth); location.replace("entrada.html"); });
 
 // Lançamento grava direto no ACOMPANHAMENTO (coleções itens + itens_privado), no mesmo
 // modelo dos 150 itens. Antes gravava em `metas`, que nenhuma tela lia (lote 023).
@@ -189,6 +171,10 @@ $("#form-meta").addEventListener("submit", async evento => {
 });
 
 liberarFormulario(false);
-carregarOpcoes().catch(e => {
-  $("#estado-salvar").textContent = `Não consegui carregar compromissos/secretarias: ${e.message}`;
-});
+let opcoesCarregadas = false;
+function carregarOpcoesUmaVez() {
+  if (opcoesCarregadas) return; opcoesCarregadas = true;
+  carregarOpcoes().catch(e => {
+    $("#estado-salvar").textContent = `Não consegui carregar compromissos/secretarias: ${e.message}`;
+  });
+}

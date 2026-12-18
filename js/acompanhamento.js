@@ -5,6 +5,7 @@
 // e perfis em `usuarios/{email}` = { perfil: "admin" | "secretaria", secretaria: "SSA" }.
 // Configuração do Firebase: js/firebase-config.js deve exportar `firebaseConfig` (o mesmo da lancamento.html).
 
+import { exigirLogin, sair } from "./acesso.js";
 import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, LISTAS_PADRAO, objetivoPublicoDe, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
 const FBV = "https://www.gstatic.com/firebasejs/10.12.2/";
 const $ = s => document.querySelector(s);
@@ -30,7 +31,7 @@ const S = { listas: LISTAS_PADRAO, itens: [], eixos: [], sec: {}, comp: [], priv
 // Visibilidade (decisão Diego 18/12/2026): publico | privado (só admin) | grupos (lista).
 // Documento antigo sem o campo é público. Admin vê tudo.
 const visOf = i => i.visibilidade || "publico";
-const podeVer = i => visOf(i) === "publico" || (S.perfil && S.perfil.perfil === "admin")
+const podeVer = i => visOf(i) === "publico" || (S.perfil && ["admin", "visualizador"].includes(S.perfil.perfil))
   || (visOf(i) === "grupos" && (i.grupos || []).some(g => ((S.perfil || {}).grupos || []).includes(g)));
 const visiveis = arr => arr.filter(podeVer);
 const uKey = u => (u || "").split(":")[0];
@@ -459,17 +460,14 @@ async function criarSubacao(ev) {
 }
 
 // ---------- login ----------
-async function aoMudarUsuario(u) {
-  S.user = u; S.perfil = null;
-  if (u && S.fb) { try { const d = await S.fb.fs.getDoc(S.fb.fs.doc(S.fb.db, "usuarios", u.email.toLowerCase())); S.perfil = d.exists() ? d.data() : null; } catch (e) {} }
-  $("#btnLogin").hidden = !!u; $("#btnSair").hidden = !u; $("#tabRes").hidden = !u; $("#tabPlano").hidden = !u;
-  const aviso = $("#resLoginAviso"); if (aviso) aviso.hidden = !!u;
-  $("#quem").textContent = u ? `${u.email}${S.perfil ? " · " + (S.perfil.perfil === "admin" ? "gestão" : uCurto(S.perfil.secretaria)) : " · sem perfil"}` : "";
-  if (!u) mostrar("vRes"); // sem login: só o aviso de área restrita
-  while (!S.pronto) await new Promise(r => setTimeout(r, 50));
-  try { await S.pronto; } catch (e) { return; } // a carga inicial já mostrou o aviso
-  if (u) { try { await carregarItens(); S.fonte = "Firebase"; } catch (e) { falhaBase(e); return; } }
-  await carregarPrivado(); renderTudo();
+// Bloqueio (18/12/2026): sem login prévio, volta para entrada.html; logado sem
+// perfil, mostra "sem acesso" sem carregar dado. Visualizador vê tudo, não edita.
+function aplicarSessao(sess) {
+  S.user = sess.user; S.perfil = sess.perfil ? { ...sess.perfil, perfil: sess.papel } : { perfil: sess.papel };
+  $("#btnLogin").hidden = true; $("#btnSair").hidden = false;
+  $("#tabRes").hidden = false; $("#tabPlano").hidden = false;
+  const aviso = $("#resLoginAviso"); if (aviso) aviso.hidden = true;
+  $("#quem").textContent = `${sess.user.email} · ${{ admin: "gestão", visualizador: "visualização (somente leitura)", secretaria: uCurto(S.perfil.secretaria) }[sess.papel]}`;
 }
 function renderTudo() {
   const hora = S.salvoEm ? new Date(S.salvoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null;
@@ -484,22 +482,22 @@ function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.se
 (async function () {
   document.querySelectorAll("button.tab").forEach(t => t.onclick = () => mostrar(t.dataset.t));
   await initFirebase();
-  if (!S.fb) {
-    // Sem Firebase: tenta a última cópia válida (somente leitura) antes de desistir.
-    const c = lerCacheAcomp();
-    if (!c) { falhaBase(new Error("o Firebase não carregou")); return; }
-    usarCache(c, `cópia salva em ${fmtData(c.dia)} (o Firebase não carregou agora; só leitura)`);
-    $("#btnLogin").hidden = true; S.pronto = Promise.resolve();
-  } else {
-  // login registrado antes da base: se a base falhar, Entrar continua funcionando
-  S.fb.auth.onAuthStateChanged(S.fb.au, aoMudarUsuario);
-  $("#btnLogin").onclick = () => { $("#lErro").hidden = true; $("#dlgLogin").showModal(); };
-  $("#btnSair").onclick = () => S.fb.auth.signOut(S.fb.au);
-  $("#fLogin").addEventListener("submit", async ev => { ev.preventDefault();
-    try { await S.fb.auth.signInWithEmailAndPassword(S.fb.au, $("#lEmail").value.trim(), $("#lSenha").value); $("#dlgLogin").close(); }
-    catch (e) { $("#lErro").textContent = "E-mail ou senha não conferem."; $("#lErro").hidden = false; } });
-  S.pronto = carregarTudo(false);
+  if (!S.fb) { falhaBase(new Error("o Firebase não carregou; sem login não há acesso")); return; }
+  const sess = await exigirLogin();
+  if (!sess) return; // redirecionando para entrada.html
+  $("#btnSair").onclick = () => sair();
+  $("#btnLogin").onclick = () => location.replace("entrada.html?voltar=" + encodeURIComponent("acompanhamento.html?gestao=1#vRes"));
+  if (!sess.papel) {
+    $("#btnLogin").hidden = true; $("#btnSair").hidden = false;
+    $("#quem").textContent = sess.user.email + " · sem perfil";
+    const aviso = $("#resLoginAviso");
+    if (aviso) { aviso.hidden = false; aviso.innerHTML = `Sem acesso ao sistema: <b>${esc(sess.user.email)}</b> ainda não tem perfil liberado. Peça a liberação ao CGGI ou <a href="entrada.html">volte à página de entrada</a>.`; }
+    return;
   }
+  aplicarSessao(sess);
+  // Se sair em outra aba, esta volta para a entrada.
+  S.fb.auth.onAuthStateChanged(S.fb.au, u => { if (!u) location.replace("entrada.html"); });
+  S.pronto = (async () => { await carregarTudo(true); await carregarPrivado(); })();
   try { await S.pronto; } catch (e) { falhaBase(e); return; }
   // (busca/filtros públicos ficam em index.html#tmetas; aqui só a gestão restrita)
   $("#rBusca").addEventListener("input", renderRes);
@@ -511,7 +509,6 @@ function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.se
   // Fechar/cancelar NUNCA valida nem salva (bug: botão Cancelar submetia o form method=dialog
   // e o listener de salvar rodava, prendendo o diálogo aberto).
   $("#eCancel").onclick = () => $("#dlgEdit").close();
-  $("#lCancel").onclick = () => $("#dlgLogin").close();
   $("#subCancel").onclick = () => $("#dlgSub").close();
   document.addEventListener("click", e => { const a = e.target.closest("[data-det-link]");
     if (a) { e.preventDefault(); $("#dlgDetalhe").close(); abrirDetalhe(a.dataset.detLink); } });

@@ -28,7 +28,7 @@ if (!new URLSearchParams(location.search).has("gestao") && !["#vRes", "#vPlano"]
 <nav class="wrap tabs" role="tablist">
   <button class="tab" data-t="vRes" id="tabRes" aria-selected="true" hidden>Gestão (restrito)</button>
   <button class="tab" data-t="vPlano" id="tabPlano" hidden>Plano de Governo (interno)</button>
-  <a class="tab" href="index.html#tmetas" style="text-decoration:none">Visão pública ↗</a>
+  <a class="tab" href="index.html#tmetas" style="text-decoration:none">Página principal ↗</a>
 </nav></header>
 
 <main class="wrap">
@@ -46,7 +46,7 @@ if (!new URLSearchParams(location.search).has("gestao") && !["#vRes", "#vPlano"]
   <!-- RESTRITA -->
   <section id="vRes" class="panel on">
     <h1>Gestão e acompanhamento</h1>
-    <p class="lead" id="resLoginAviso">Área restrita. Entre com seu e-mail para ver a gestão e o Plano de Governo (consumo interno). A visão pública está na <a href="index.html#tmetas">página principal</a>.</p>
+    <p class="lead" id="resLoginAviso">Área restrita. Conferindo o acesso…</p>
     <div id="resImp"></div>
     <div id="resKpi" class="kpis"></div>
     <h2>Cadastro e ciclo de atualização</h2>
@@ -60,13 +60,6 @@ if (!new URLSearchParams(location.search).has("gestao") && !["#vRes", "#vPlano"]
   </section>
 </main>
 
-<dialog id="dlgLogin"><form method="dialog" id="fLogin">
-  <h3>Entrar</h3>
-  <label>E-mail <input type="email" id="lEmail" required autocomplete="username"></label>
-  <label>Senha <input type="password" id="lSenha" required autocomplete="current-password"></label>
-  <p id="lErro" class="erro" hidden></p>
-  <menu><button type="button" id="lCancel" class="btn ghost">Cancelar</button><button id="lOk" class="btn" value="default">Entrar</button></menu>
-</form></dialog>
 
 <dialog id="dlgEdit"><form method="dialog" id="fEdit">
   <h3 id="eTit"></h3>
@@ -81,7 +74,7 @@ if (!new URLSearchParams(location.search).has("gestao") && !["#vRes", "#vPlano"]
     <label class="full">Nota desta atualização <input type="text" id="eNt"></label>
     <label>Valor disponibilizado (R$) <input type="number" id="eValor" min="0" step="0.01" placeholder="vazio = a vincular ao PPA"></label>
     <label>Secretário responsável <input type="text" id="eSecretario" list="dlSecretarios" placeholder="selecione ou digite"><datalist id="dlSecretarios"></datalist></label>
-    <label class="adm">Visibilidade <select id="eVis"><option value="publico">Público</option><option value="privado">Privado (só admin)</option><option value="grupos">Grupos selecionados</option></select></label>
+    <label class="adm">Visibilidade <select id="eVis"><option value="publico">Todos com acesso ao sistema</option><option value="privado">Privado (admin e visualizador)</option><option value="grupos">Grupos selecionados</option></select></label>
     <div class="adm"><b>Grupos</b><div id="eGruposLista"></div><label>Outro grupo <input type="text" id="eGruposOutro" placeholder="opcional"></label></div>
     <label class="adm">Eixo <select id="eEixo"></select></label>
     <label class="adm">Setor responsável <select id="eSecretaria"></select></label>

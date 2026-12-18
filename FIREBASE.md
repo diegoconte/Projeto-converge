@@ -7,12 +7,16 @@ demonstração, a excluir depois da apresentação).
 
 ## Coleções
 
-- `compromissos`, `indicadores`, `ppa`, `secretarias` (17 unificadas),
-  `config/projeto`, `config/acompanhamento`, `config/importacao` — leitura
-  pública, escrita só de quem pode gerir (e-mail da lista ou perfil admin).
-- `itens` — parte pública do acompanhamento; `itens_privado` — prioridade,
-  responsável, evidência e histórico, só para perfis.
-- `usuarios/{email}` — perfil `admin` ou `secretaria` (campos minúsculos).
+- Bloqueio (18/12/2026): a página pública é só `entrada.html` (institucional,
+  sem dado pontual). Todo o restante exige login com perfil. Leitura de
+  `compromissos`, `indicadores`, `ppa`, `secretarias`, `config/*` (exceto
+  `config/entrada`), `itens` e `ref_*` só para quem tem acesso; escrita só de
+  quem pode gerir (e-mail da lista ou perfil admin).
+- `itens` — metas/ações/subações; `itens_privado` — prioridade, responsável,
+  evidência e histórico. Admin e visualizador leem tudo; secretaria, o seu.
+- `usuarios/{email}` — perfil `admin` (edita tudo), `secretaria` (edita o seu)
+  ou `visualizador` (prefeito: vê tudo, sem editar/excluir/incluir); campos
+  minúsculos. Conta nova só no Authentication; perfil ajusta no admin/Cadastros.
 - `metas` — lançamento de metas, só admin.
 
 ## Regras

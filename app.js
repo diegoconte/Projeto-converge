@@ -612,11 +612,12 @@ const seloPlano = i => i && i.origem === "plano_governo"
   ? `<span class="selo-plano" title="Meta pactuada no Plano de Governo">Pactuada no Plano de Governo</span>` : "";
 
 const M = { itens: null, eixos: [], ods: [], lido: null, erro: null };
-const CACHE_METAS = "converge-metas-v1", TTL_METAS = 15 * 60 * 1000;
+const TTL_METAS = 15 * 60 * 1000;
+const cacheMetas = () => "converge-metas-v2-" + (window.CONVERGE_PAPEL || "sem-acesso"); // cache por perfil: privado não vaza p/ outro usuário
 async function carregarMetas() {
   if (M.itens) return;
   try {
-    const c = JSON.parse(sessionStorage.getItem(CACHE_METAS) || "null");
+    const c = JSON.parse(sessionStorage.getItem(cacheMetas()) || "null");
     if (c && Date.now() - c.t < TTL_METAS && !new URLSearchParams(location.search).has("atualizar")) { Object.assign(M, c.m); return; }
   } catch (e) {}
   const config = window.CONVERGE_FIREBASE_CONFIG;
@@ -625,15 +626,19 @@ async function carregarMetas() {
     import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js")]);
   const app = getApps().length ? getApps()[0] : initializeApp(config);
   const db = fs.getFirestore(app);
-  const [snap, cfg] = await Promise.all([
-    fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("visibilidade", "==", "publico"))),
-    fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
+  const veTudo = ["admin", "visualizador"].includes(window.CONVERGE_PAPEL);
+  const lerItens = async () => {
+    if (veTudo) { try { return await fs.getDocs(fs.collection(db, "itens")); }
+      catch (e) { console.info("Sem leitura completa das metas e ações; lendo as públicas:", e.message); } }
+    return fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("visibilidade", "==", "publico")));
+  };
+  const [snap, cfg] = await Promise.all([lerItens(), fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
   M.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }))
     .filter(i => i && i.titulo && i.origem && !i.teste); // sem demonstração e sem documento parcial
   const cf = cfg.exists() ? cfg.data() : {};
   M.eixos = Array.isArray(cf.eixos) ? cf.eixos : []; M.ods = Array.isArray(cf.ods) ? cf.ods : [];
   M.lido = new Date().toISOString();
-  try { sessionStorage.setItem(CACHE_METAS, JSON.stringify({ t: Date.now(), m: { itens: M.itens, eixos: M.eixos, ods: M.ods, lido: M.lido } })); } catch (e) {}
+  try { sessionStorage.setItem(cacheMetas(), JSON.stringify({ t: Date.now(), m: { itens: M.itens, eixos: M.eixos, ods: M.ods, lido: M.lido } })); } catch (e) {}
 }
 const mFeito = i => i.status === "concluido";
 const mHoje = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
@@ -681,9 +686,9 @@ function migalhas(e, m) {
 }
 
 
-// Acompanhamento público compilado na página principal (decisão Diego 18/12/2026):
+// Acompanhamento compilado na página principal, atrás do login (decisões Diego 18/12/2026):
 // andamento, ODS, secretaria, busca e filtros aqui; a gestão restrita fica logada em
-// acompanhamento.html?gestao=1. Só metas/ações públicas (M.itens já vem filtrado).
+// acompanhamento.html?gestao=1. Admin/visualizador veem todas; secretaria, as públicas (M.itens já vem filtrado).
 function acompanhamentoPublicoHTML(A) {
   const I = M.itens, U = mFolhas(I.filter(i => !i.meta_pai && !i.acao_pai));
   const folhas = [...new Set(U)], conc = folhas.filter(mFeito).length;
@@ -838,9 +843,32 @@ document.addEventListener("click", ev => {
   d.scrollTop = 0;
 });
 
-carregar().catch(e => {
-  $("#app").innerHTML = `<p class="aviso"><strong>Não consegui carregar os dados</strong> (${esc(e.message)}). Rode um servidor local na pasta do projeto — ver README — em vez de abrir o arquivo direto.</p>`;
-});
+// Bloqueio (18/12/2026): a página principal exige login prévio com perfil.
+// Sem login, volta para entrada.html; logado sem perfil, mostra "sem acesso"
+// sem carregar dado nenhum. Visualizador vê tudo e não edita (sem botões de edição).
+(async function iniciarProtegido() {
+  let acesso;
+  try { acesso = await import("./js/acesso.js"); }
+  catch (e) { $("#app").innerHTML = `<p class="aviso"><strong>Não consegui conferir o acesso</strong> (${esc(e.message)}). Recarregue a página.</p>`; return; }
+  const s = await acesso.exigirLogin();
+  if (!s) return; // redirecionando para a entrada
+  if (!s.papel) {
+    $("#app").innerHTML = `<section class="bloco"><p class="aviso"><strong>Sem acesso ao sistema.</strong>
+      Você entrou como ${esc(s.user.email)}, mas este e-mail ainda não tem perfil liberado.
+      Peça a liberação ao CGGI ou <a href="entrada.html">volte à página de entrada</a>.</p></section>`;
+    return;
+  }
+  window.CONVERGE_PAPEL = s.papel;
+  const quem = document.querySelector("#cabecalho-quem");
+  if (quem) quem.textContent = `${s.user.email} · ${{ admin: "gestão", visualizador: "visualização", secretaria: "secretaria" }[s.papel]}`;
+  const sair = document.querySelector("#acao-sair");
+  if (sair) { sair.hidden = false; sair.onclick = () => acesso.sair(); }
+  const lancar = document.querySelector("#acao-lancar");
+  if (lancar) lancar.hidden = s.papel !== "admin";
+  carregar().catch(e => {
+    $("#app").innerHTML = `<p class="aviso"><strong>Não consegui carregar os dados</strong> (${esc(e.message)}). Rode um servidor local na pasta do projeto — ver README — em vez de abrir o arquivo direto.</p>`;
+  });
+})();
 
 // Cache curto + botão Atualizar + modal de erro com código (decisão Diego 18/12/2026).
 function mostrarErro(e) {

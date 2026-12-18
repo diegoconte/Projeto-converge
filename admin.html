@@ -32,11 +32,7 @@
   <h1>Base no Firebase</h1>
   <p class="lead">Esta página copia os dados que ainda estão em <code>data/</code> e em <code>importacao/semente.js</code> para o Firebase. <b>Ela só cria o que falta e só preenche campos vazios: nunca apaga nem sobrescreve o que já está no banco.</b> Pode ser usada mais de uma vez com segurança. Depois de conferida, os arquivos de origem são apagados do repositório.</p>
 
-  <form id="fLogin" class="filt" hidden>
-    <label>E-mail <input type="email" id="lEmail" required autocomplete="username"></label>
-    <label>Senha <input type="password" id="lSenha" required autocomplete="current-password"></label>
-    <button class="btn">Entrar</button><span id="lErro" class="small"></span>
-  </form>
+  <p class="lead" id="adminAviso">Conferindo o acesso… O login é feito na <a href="entrada.html?voltar=admin.html">página de entrada</a>; aqui só entra quem tem perfil admin.</p>
 
   <section id="painel" hidden>
     <h2>Situação</h2>
