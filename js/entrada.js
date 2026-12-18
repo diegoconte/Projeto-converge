@@ -16,16 +16,6 @@ function erro(texto) { const e = $("#entrar-erro"); e.textContent = texto; e.hid
 sessao().then(s => {
   if (!s.user) return;
   const el = $("#entrada-sessao");
-  if (!s.user.emailVerified) {
-    el.innerHTML = `Seu e-mail ainda não está verificado. <button type="button" id="btn-verificar">Enviar e-mail de verificação</button>`;
-    el.hidden = false;
-    document.querySelector("#btn-verificar").onclick = async () => {
-      const { authM, au } = await firebase();
-      await authM.sendEmailVerification(au.currentUser);
-      el.textContent = "E-mail de verificação enviado. Clique no link e entre de novo.";
-    };
-    if (!s.papel) return;
-  }
   if (s.papel) {
     if (new URLSearchParams(location.search).has("voltar")) { location.replace(destino()); return; }
     el.innerHTML = `Você já entrou como <b>${s.user.email}</b>. <a href="${destino()}">Continuar para o sistema</a>.`;

@@ -118,7 +118,7 @@ onAuthStateChanged(auth, async u => {
   if (av) { if (!u.emailVerified) { av.hidden = false;
       av.innerHTML = "Painel aberto. <b>Falta verificar seu e-mail</b> para as gravações funcionarem: na <a href=\"entrada.html\">página de entrada</a>, clique em \u201cEnviar e-mail de verificação\u201d e abra o link recebido."; }
     else av.hidden = true; }
-  $("#quem").textContent = u.email + " · admin" + (u.emailVerified ? "" : " · e-mail não verificado");
+  $("#quem").textContent = u.email + " · admin";
   cadCarregar().catch(e => log("Cadastros: " + (e.code || e.message)));
   try { fontes = await montarFontes(); await situacao(); log("Fontes lidas: data/*.json e importacao/semente.js."); }
   catch (e) { log("Fontes de importação removidas do repositório — base já está no Firebase."); $("#bImportar").disabled = true; await situacao(); }
