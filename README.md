@@ -140,3 +140,7 @@ Conteúdo completado em 18/12/2026 a partir do artifact original (objetivos,
 produtos, governança, metodologia, fases, observações do PPA, fontes) e do
 Plano de Governo no Drive de trabalho (apresentação e introdução das áreas).
 Tabelas no celular viram cartões; guarda-chuva redesenhado com gomos curvos.
+
+`PLANO-DE-GOVERNO.md`: Plano de Governo 2025–2028 completo, com erros de OCR
+corrigidos e cada um dos 129 itens classificado (ação, meta, estudo, diretriz,
+rotina, parceria, revisar). Base para aplicar a classificação na matriz.
