@@ -390,7 +390,7 @@ function abrirEdicao(id) {
   $("#eSecretaria").value = i.secretaria || "";
   $("#eOdsLista").innerHTML = (S.ods || []).map(o =>
     `<label class="resp-item"><input type="checkbox" data-ods="${o.numero}" ${(i.ods || []).includes(o.numero) ? "checked" : ""}> ODS ${o.numero} · ${esc(o.nome)}</label>`).join("");
-  $("#dlSecretarios").innerHTML = [...new Set([...(L.pessoas || []), ...(L.secretarios || []), ...S.usuarios.map(u => u.nome).filter(Boolean)])]
+  $("#dlSecretarios").innerHTML = [...new Set(S.usuarios.map(u => u.nome).filter(Boolean))]
     .map(n => `<option value="${esc(n)}">`).join("");
   $("#eKpis").innerHTML = ""; (i.kpis || []).forEach(k => $("#eKpis").appendChild(kpiLinha(k)));
   $("#eRespBusca").value = ""; carregarUsuarios().then(() => renderResp(pv));
@@ -539,7 +539,7 @@ function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.se
     $("#subTit").textContent = detalhando.nivel === "meta" ? "Nova ação" : "Nova subação";
     $("#subPai").textContent = `${nivelNome(detalhando)} ${detalhando.id} · ${detalhando.titulo}`;
     $("#subNome").value = ""; $("#subPrazo").value = ""; $("#subResp").value = ""; $("#subErro").hidden = true;
-    $("#dlResponsaveis").innerHTML = [...new Set([...(S.listas?.pessoas || []), ...S.usuarios.map(u => u.nome || u.email)])].map(n => `<option value="${esc(n)}">`).join("");
+    $("#dlResponsaveis").innerHTML = [...new Set(S.usuarios.map(u => u.nome || u.email))].map(n => `<option value="${esc(n)}">`).join("");
     $("#dlgDetalhe").close(); $("#dlgSub").showModal(); };
   $("#fSub").addEventListener("submit", criarSubacao);
   $("#detEditar").onclick = () => { $("#dlgDetalhe").close(); if (detalhando) abrirEdicao(detalhando.id); };

@@ -1,7 +1,7 @@
 // Importação da base para o Firebase — Projeto Converge (lote 016).
 // Regra de ouro: só CRIA documentos que não existem e só PREENCHE campos ausentes.
 // Nunca apaga, nunca sobrescreve campo existente. Pode rodar mais de uma vez.
-import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio, mesclarPessoas, emailChave } from "./referencias.js";
+import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { avisar } from "./alerta.js";
 import { irParaEntrada, ADMIN_EMAILS } from "./acesso.js";
@@ -279,7 +279,7 @@ async function cadSalvar(tipo) {
     existentes.docs.forEach(d => { if (!ids.has(d.id)) lote.delete(doc(db, ref, d.id)); });
     await lote.commit();
     log(`Cadastros: lista "${tipo}" salva (${cadListas[tipo].length} registro(s)).`);
-    if (tipo === "secretarios") await sincronizarPessoas({ silencioso: true });
+    
   } catch (e) { log("Erro ao salvar cadastro: " + (e.code || e.message) + " — se for coleção nova (ref_periodicidades/secretarios/setores), publique as regras atualizadas."); }
   cadRender();
 }
@@ -302,72 +302,30 @@ $("#cadForm").addEventListener("submit", async e => {
 });
 
 
-// ---------- Sincronização de pessoas (catálogo único, sem redundância) ----------
-// Limitação: pelo HTML não é possível listar usuários do Authentication (o
-// Firebase não expõe isso no cliente). Junta o que está no Firestore:
-// usuarios/ + secretários (config/listas e ref_secretarios) + responsáveis
-// citados em itens_privado, pela chave e-mail minúsculo, sem duplicar.
-// Grava config/listas.pessoas + ref_pessoas/{email}.
-async function sincronizarPessoas({ silencioso = false } = {}) {
+// ---------- Pessoas: catálogo único em usuarios/ ----------
+// usuarios/ é a fonte única. ref_pessoas e config/listas.pessoas não são
+// mais lidos nem gravados (coleção antiga pode ser apagada no console).
+async function conferirPessoas({ silencioso = false } = {}) {
   const rel = $("#sincPessoasRel"), btn = $("#bSincPessoas");
   if (btn) btn.disabled = true;
   try {
-    const [us, listasDoc, refSec, refPes, priv] = await Promise.all([
-      getDocs(collection(db, "usuarios")),
-      getDoc(doc(db, "config", "listas")).catch(() => null),
-      getDocs(collection(db, "ref_secretarios")).catch(() => ({ docs: [] })),
-      getDocs(collection(db, "ref_pessoas")).catch(() => ({ docs: [] })),
-      getDocs(collection(db, "itens_privado")).catch(() => ({ docs: [] })),
-    ]);
-    const listas = (listasDoc && listasDoc.exists()) ? listasDoc.data() : {};
-    const fontes = [];
-    for (const d of priv.docs) { const x = d.data();
-      if (x.responsavel_email) fontes.push({ nome: x.responsavel_nome || "", email: x.responsavel_email, origem: "responsavel" });
-      for (const r of (x.responsaveis || []))
-        if (typeof r === "string" && r.includes("@")) fontes.push({ email: r, origem: "responsavel" });
-        else if (r && typeof r === "object" && r.email) fontes.push({ nome: r.nome || "", email: r.email, origem: "responsavel" });
-    }
-    const secs = [...(listas.secretarios || []), ...refSec.docs.map(d => d.data())];
-    for (const x of secs) if (x && typeof x === "object")
-      fontes.push({ nome: x.nome || "", email: x.email || "", telefone: x.telefone || "",
-        funcao: x.funcao || "secretário(a)", secretaria: x.secretaria || "", origem: "secretario" });
-    for (const x of [...(listas.pessoas || []), ...refPes.docs.map(d => d.data())])
-      if (x && typeof x === "object") fontes.push({ ...x, origem: "catalogo" });
-    // usuarios/ é o catálogo: quem solicitou acesso já está aqui com
-    // status "aguardando_acesso" (recusado fica fora do catálogo).
-    for (const d of us.docs) { const x = d.data();
-      if (x.status === "recusado") continue;
-      fontes.push({ nome: x.nome || "", email: d.id, telefone: x.telefone || "", funcao: x.funcao || "",
-        secretaria: x.secretaria || "", responsavel_chefia: x.responsavel_chefia || "",
-        perfil: x.perfil || "", grupos: x.grupos || [],
-        status: x.status || (x.perfil ? "ativo" : "aguardando_acesso"), origem: "usuario" });
-    }
-    const antes = new Set([...(listas.pessoas || []).map(x => emailChave(x?.email)),
-      ...refPes.docs.map(d => emailChave(d.data().email || d.id))].filter(Boolean));
-    const { pessoas, mescladas, semEmail, emailsSemNome } = mesclarPessoas(fontes);
-    const novas = pessoas.filter(p => !antes.has(p.email)).length;
-    const lote = writeBatch(db);
-    lote.set(doc(db, "config", "listas"),
-      { pessoas, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
-    const ids = new Set(pessoas.map(p => p.email));
-    pessoas.forEach(p => lote.set(doc(db, "ref_pessoas", p.email), p));
-    refPes.docs.forEach(d => { if (!ids.has(emailChave(d.data().email || d.id))) lote.delete(doc(db, "ref_pessoas", d.id)); });
-    await lote.commit();
-    if (cadListas) cadListas.pessoas = pessoas;
-    const txt = `${pessoas.length} pessoa(s) no catálogo · ${novas} nova(s) · ${mescladas} mesclada(s)` +
-      (emailsSemNome.length ? ` · sem nome: ${emailsSemNome.join(", ")}` : "") +
-      (semEmail ? ` · ${semEmail} registro(s) sem e-mail fora do catálogo` : "");
+    const us = await getDocs(collection(db, "usuarios"));
+    const lista = us.docs.map(d => ({ id: d.id, ...d.data() }));
+    const aguardando = lista.filter(u => u.status === "aguardando_acesso").length;
+    const semConta = lista.filter(u => u.perfil && u.status === "ativo" && !u.conta_auth).length;
+    const ativos = lista.filter(u => u.perfil && u.status === "ativo" && u.conta_auth).length;
+    const txt = `${lista.length} pessoa(s) em usuarios/ · ${ativos} ativa(s) com conta · ` +
+      `${aguardando} aguardando acesso · ${semConta} ativa(s) SEM conta no Authentication. ` +
+      "ref_pessoas não é mais usada e pode ser apagada no console.";
     if (rel) rel.textContent = txt;
-    if (!silencioso) log("Sincronização de pessoas: " + txt + ".");
-    return pessoas;
+    if (!silencioso) log("Conferência de pessoas: " + txt);
+    return lista;
   } catch (e) {
-    const txt = "Erro ao sincronizar pessoas: " + (e.code || e.message) +
-      " — se for a coleção nova ref_pessoas, publique as regras atualizadas uma vez.";
-    if (rel) rel.textContent = txt; log(txt);
-    return null;
+    const txt = "Erro ao conferir pessoas: " + (e.code || e.message);
+    if (rel) rel.textContent = txt; log(txt); return null;
   } finally { if (btn) btn.disabled = false; }
 }
-$("#bSincPessoas")?.addEventListener("click", () => sincronizarPessoas());
+$("#bSincPessoas")?.addEventListener("click", () => conferirPessoas());
 
 // Situação visual do usuário: aguardando (âmbar), ativo (verde) ou
 // desativado/recusado/sem perfil (cinza, sem acesso). Pelo HTML não dá para
@@ -375,12 +333,14 @@ $("#bSincPessoas")?.addEventListener("click", () => sincronizarPessoas());
 // confirmada" aparece só em quem está aguardando aprovação.
 function situacaoUsuario(u) {
   if (u.status === "aguardando_acesso") return "aguardando";
-  if (u.perfil && u.status !== "recusado" && u.status !== "desativado") return "ativo";
+  if (u.perfil && u.status !== "recusado" && u.status !== "desativado")
+    return u.conta_auth ? "ativo" : "ativo-sem-conta";
   return "sem-acesso";
 }
 const SELO_USUARIO = {
   "aguardando": ["usuario-aguardando", "selo-aguardando", "Aguardando acesso"],
   "ativo": ["usuario-ativo", "selo-ativo", "Ativo"],
+  "ativo-sem-conta": ["usuario-aguardando", "selo-aguardando", "Ativo sem conta — criar conta"],
   "sem-acesso": ["usuario-sem-acesso", "selo-sem-acesso", "Sem acesso"],
 };
 function dadosCartaoUsuario(box) {
@@ -402,7 +362,7 @@ async function cadUsuarios() {
   try {
     const [us, secs] = await Promise.all([getDocs(collection(db, "usuarios")), getDocs(collection(db, "secretarias"))]);
     const codigos = secs.docs.map(d => d.data().codigo || d.id).sort(); cadCodigosSec = codigos; novoUsuarioForm();
-    const ordem = { "aguardando": 0, "ativo": 1, "sem-acesso": 2 };
+    const ordem = { "aguardando": 0, "ativo-sem-conta": 1, "ativo": 2, "sem-acesso": 3 };
     const lista = us.docs.map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => ordem[situacaoUsuario(a)] - ordem[situacaoUsuario(b)]
         || String(a.nome || a.id).localeCompare(String(b.nome || b.id), "pt-BR"));
@@ -410,9 +370,10 @@ async function cadUsuarios() {
       const [classe, seloClasse, selo] = SELO_USUARIO[sit];
       const secsOpts = [...new Set([...codigos, u.secretaria].filter(Boolean))].sort();
       const statusAtual = u.status || (u.perfil ? "ativo" : "aguardando_acesso");
-      return `<div class="cad-item usuario-cartao ${classe}" data-user="${escC(email)}">
+      return `<div class="cad-item usuario-cartao ${classe}" data-user="${escC(email)}" data-conta-auth="${u.conta_auth ? "1" : ""}">
       <div class="usuario-topo"><span><b>${escC(u.nome || email)}</b><small>${escC(email)}</small>
-      ${sit === "aguardando" ? "<small>Conta não confirmada — aprovar cria a conta no Authentication.</small>" : ""}
+      ${sit === "aguardando" ? "<small>Sem conta — aprovar cria a conta no Authentication.</small>" : ""}
+      ${sit === "ativo-sem-conta" ? "<small>Marcado ativo, mas a conta NÃO foi criada no Authentication.</small>" : ""}
       ${u.termo_aceito ? "<small>Termo de uso aceito.</small>" : ""}</span>
       <span class="selo-status ${seloClasse}">${selo}</span></div>
       <div class="usuario-campos">
@@ -430,27 +391,34 @@ async function cadUsuarios() {
       <div class="usuario-acoes">
       ${sit === "aguardando" ? '<button class="btn" data-u-aprovar>Aprovar (cria conta)</button> <button class="btn ghost" data-u-recusar>Recusar</button>' : ""}
       ${sit === "sem-acesso" ? '<button class="btn" data-u-aprovar>Reativar/aprovar</button>' : ""}
+      ${sit === "ativo-sem-conta" ? '<button class="btn" data-u-aprovar>Criar conta no Authentication</button>' : ""}
       <button class="btn ghost" data-u-salvar>Salvar</button>
-      ${sit === "ativo" ? '<button class="btn ghost" data-u-revogar>Revogar acesso</button>' : ""}
+      ${sit === "ativo" || sit === "ativo-sem-conta" ? '<button class="btn ghost" data-u-revogar>Revogar acesso</button>' : ""}
       <button class="btn ghost" data-u-excluir>Excluir acesso</button></div></div>`; }).join("")
       || '<p class="small">Nenhum usuário em usuarios/ ainda.</p>';
 
     el.querySelectorAll("[data-u-salvar]").forEach(b => b.onclick = async () => {
       const box = b.closest("[data-user]"), email = box.dataset.user, d = dadosCartaoUsuario(box);
       if (d.status === "ativo" && !d.perfil) { alert("Para ficar ativo, escolha um perfil."); return; }
+      if (d.status === "ativo" && !box.dataset.contaAuth) {
+        alert("Ativo só depois de criar a conta no Authentication. Use o botão Aprovar/Criar conta — salvar à mão não cria conta.");
+        return;
+      }
       if (d.status !== "ativo") d.perfil = null; // aguardando/recusado não acessa
       try {
         await setDoc(doc(db, "usuarios", email),
           { ...d, email, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
         log(`Usuário ${email} atualizado (${d.status}).`);
-        cadUsuarios(); cadSolicitacoes(); sincronizarPessoas({ silencioso: true });
+        cadUsuarios(); cadSolicitacoes(); conferirPessoas({ silencioso: true });
       } catch (e) { log("Erro ao salvar usuário: " + (e.code || e.message)); }
     });
     el.querySelectorAll("[data-u-aprovar]").forEach(b => b.onclick = async () => {
       const box = b.closest("[data-user]"), email = box.dataset.user, d = dadosCartaoUsuario(box);
       b.disabled = true; b.textContent = "Aprovando…";
       try { await aprovarAcesso({ id: email, email, ...d }, d.perfil || "secretaria"); }
-      catch (e) { b.disabled = false; log("Erro ao aprovar: " + (e.code || e.message)); alert("Erro ao aprovar: " + (e.message || e.code)); }
+      catch (e) { b.disabled = false; b.textContent = "Aprovar (cria conta)";
+        log("Erro ao aprovar — status NÃO mudou, continua aguardando: " + (e.code || e.message));
+        alert("Não foi possível criar a conta; o usuário continua aguardando acesso.\n" + (e.message || e.code)); }
     });
     el.querySelectorAll("[data-u-recusar]").forEach(b => b.onclick = async () => {
       const email = b.closest("[data-user]").dataset.user;
@@ -465,7 +433,7 @@ async function cadUsuarios() {
           { perfil: null, status: "recusado", decidido_em: serverTimestamp(), decidido_por: usuario.email });
         log(`Acesso de ${email} revogado (perfil removido, dados mantidos).`);
         avisar("Acesso revogado", email, { email: usuario.email });
-        cadUsuarios(); cadSolicitacoes(); sincronizarPessoas({ silencioso: true });
+        cadUsuarios(); cadSolicitacoes(); conferirPessoas({ silencioso: true });
       } catch (e) { log("Erro ao revogar: " + (e.code || e.message)); }
     });
     el.querySelectorAll("[data-u-excluir]").forEach(b => b.onclick = async () => {
@@ -475,7 +443,7 @@ async function cadUsuarios() {
         await deleteDoc(doc(db, "usuarios", email));
         log(`Acesso de ${email} excluído de usuarios/. Conta do Authentication mantida, sem perfil.`);
         avisar("Acesso excluído", email, { email: usuario.email });
-        cadUsuarios(); cadSolicitacoes(); sincronizarPessoas({ silencioso: true });
+        cadUsuarios(); cadSolicitacoes(); conferirPessoas({ silencioso: true });
       } catch (e) { log("Erro ao excluir: " + (e.code || e.message)); }
     });
   } catch (e) { el.innerHTML = `<p class="small">Não foi possível ler usuários: ${escC(e.code || e.message)}</p>`; }
@@ -550,7 +518,7 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
       ? `Conta criada para ${email}; e-mail de verificação enviado. Entregue a senha temporária à pessoa.`
       : `E-mail ${email} já tinha conta no Authentication — só gravei/atualizei o perfil abaixo.`;
     await setDoc(doc(db, "usuarios", email),
-      { nome, perfil, secretaria, grupos, telefone, funcao, status: "ativo", atualizado_em: serverTimestamp(), por: usuario.email },
+      { nome, perfil, secretaria, grupos, telefone, funcao, status: "ativo", conta_auth: true, conta_criada_em: serverTimestamp(), atualizado_em: serverTimestamp(), por: usuario.email },
       { merge: true });
     if ($("#nuReset").checked) {
       await sendPasswordResetEmail(auth, email).catch(() => {});
@@ -558,7 +526,7 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
     }
     log(`Usuário ${email} criado/atualizado pelo site (perfil ${perfil}).`);
     avisar("Usuário criado/atualizado", `${nome} <${email}> perfil ${perfil}`, { email: usuario.email });
-    await sincronizarPessoas({ silencioso: true });
+    await conferirPessoas({ silencioso: true });
     cadUsuarios();
   } catch (x) {
     msg.textContent = "Erro: " + (x.message || x.code);
@@ -574,7 +542,7 @@ async function aprovarAcesso(x, perfil) {
   await setDoc(doc(db, "usuarios", x.id),
     { nome: x.nome || "", telefone: x.telefone || "", secretaria: x.secretaria || null,
       funcao: x.funcao || "", responsavel_chefia: x.responsavel_chefia || "",
-      grupos: x.grupos || [], perfil, status: "ativo",
+      grupos: x.grupos || [], perfil, status: "ativo", conta_auth: true, conta_criada_em: serverTimestamp(),
       decidido_em: serverTimestamp(), decidido_por: usuario.email,
       atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
   await sendPasswordResetEmail(auth, email).catch(() => {});
@@ -589,7 +557,7 @@ async function aprovarAcesso(x, perfil) {
   if (x.secretaria && [...$("#nuSec").options].some(o => o.value === x.secretaria)) $("#nuSec").value = x.secretaria;
   $("#nuPerfil").value = perfil; $("#nuSenha").value = senha; $("#nuSenha").type = "text";
   $("#nuMsg").textContent = aviso;
-  cadSolicitacoes(); cadUsuarios(); sincronizarPessoas({ silencioso: true });
+  cadSolicitacoes(); cadUsuarios(); conferirPessoas({ silencioso: true });
   return aviso;
 }
 async function recusarAcesso(email) {
@@ -597,7 +565,7 @@ async function recusarAcesso(email) {
     { perfil: null, status: "recusado", decidido_em: serverTimestamp(), decidido_por: usuario.email });
   log(`Solicitação de ${email} recusada.`);
   avisar("Solicitação de acesso recusada", email, { email: usuario.email });
-  cadSolicitacoes(); cadUsuarios(); sincronizarPessoas({ silencioso: true });
+  cadSolicitacoes(); cadUsuarios(); conferirPessoas({ silencioso: true });
 }
 
 // ---------- Solicitações de acesso (em usuarios/, status aguardando_acesso) ----------

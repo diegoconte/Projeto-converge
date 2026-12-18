@@ -49,9 +49,9 @@ service cloud.firestore {
     match /ref_periodicidades/{id} { allow read: if temAcesso(); allow write: if podeGerir(); }
     match /ref_secretarios/{id}     { allow read: if temAcesso(); allow write: if podeGerir(); }
     match /ref_setores/{id}         { allow read: if temAcesso(); allow write: if podeGerir(); }
-    // Catálogo único de pessoas (dado pessoal): leitura só com perfil logado; escrita só admin.
-    // Diego: publicar as regras atualizadas uma vez para esta coleção gravar.
-    match /ref_pessoas/{id}         { allow read: if temAcesso(); allow write: if podeGerir(); }
+    // ref_pessoas: coleção antiga, não é mais lida nem gravada (usuarios/ é a
+    // fonte única). Pode ser apagada no console; regra mantida só p/ limpeza.
+    match /ref_pessoas/{id}         { allow read, delete: if podeGerir(); }
 
     // Valores aceitos no andamento binário. "Concluído" exige evidência registrada (controle).
     function andamentoValido(d) {
@@ -111,7 +111,7 @@ service cloud.firestore {
       let d = request.resource.data;
       return d.keys().hasOnly(["nome", "telefone", "email", "secretaria",
           "responsavel_chefia", "funcao", "termo_aceito", "status", "perfil",
-          "grupos", "termo_versao", "criado_em"])
+          "grupos", "termo_versao", "criado_em", "conta_auth"])
         && d.email == email && d.email.matches('[^@ ]+@[^@ ]+[.][^@ ]+')
         && d.nome is string && d.nome.size() >= 3 && d.nome.size() <= 120
         && d.telefone is string && d.telefone.size() >= 8 && d.telefone.size() <= 30
@@ -120,7 +120,7 @@ service cloud.firestore {
         && d.responsavel_chefia is string && d.responsavel_chefia.size() >= 3 && d.responsavel_chefia.size() <= 120
         && d.funcao is string && d.funcao.size() >= 2 && d.funcao.size() <= 120
         && d.termo_aceito == true && d.status == "aguardando_acesso"
-        && d.perfil == null && d.grupos is list && d.grupos.size() == 0
+        && d.perfil == null && d.grupos is list && d.grupos.size() == 0 && d.conta_auth == false
         && d.criado_em == request.time;
     }
     match /usuarios/{email} {
@@ -144,4 +144,4 @@ service cloud.firestore {
 //    aguardando_acesso, perfil null, grupos [] -> PERMITIDO; com perfil
 //    admin/secretaria/visualizador, sem termo, campo faltando, status
 //    diferente ou e-mail já existente (sobrescrever) -> NEGADO;
-//    ler usuarios de outro ou gravar config/listas/ref_pessoas -> NEGADO.
+//    ler usuarios de outro ou gravar config/listas -> NEGADO.

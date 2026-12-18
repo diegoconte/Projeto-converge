@@ -76,7 +76,7 @@ $("#form-solicitar").addEventListener("submit", async ev => {
   try {
     const { fsM, db } = await firebase();
     await fsM.setDoc(fsM.doc(db, "usuarios", dados.email),
-      { ...dados, status: "aguardando_acesso", perfil: null, grupos: [],
+      { ...dados, status: "aguardando_acesso", perfil: null, grupos: [], conta_auth: false,
         termo_versao: "2026-12-18", criado_em: fsM.serverTimestamp() });
     avisar("Solicitação de acesso", `${dados.nome} (${dados.secretaria}) pediu acesso. Telefone ${dados.telefone}, chefia ${dados.responsavel_chefia}, função ${dados.funcao}.`, dados);
     $("#form-solicitar").hidden = true;
