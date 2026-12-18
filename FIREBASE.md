@@ -9,15 +9,27 @@ Firestore ainda** e nenhuma regra foi publicada automaticamente.
 1. `firebase-config.js` guarda a configuração pública do app Web. Ela
    identifica o projeto; não é chave de serviço nem senha. Segurança vem das
    regras do Firestore e do Auth.
-2. `app.js` tenta ler, com timeout de 4 segundos:
+2. **Cache local — 1 leitura do Firebase por dia, por navegador**
+   (regra pedida por Diego em 2026-12-17, para não gastar leituras):
+   - se já houver cache do dia no navegador (`localStorage`,
+     chave `converge-cache-v1`, data local de quem abre), o site usa o
+     cache e **não lê o Firestore de novo** naquele dia;
+   - sem cache do dia, lê o Firestore (timeout de 4 segundos) e salva o
+     resultado no cache; as próximas aberturas do mesmo dia usam o cache;
+   - `?atualizar=1` no fim da URL força reler o Firestore no mesmo dia
+     (ex.: logo depois de alterar um dado) e regrava o cache.
+3. A leitura do Firestore busca:
    - coleções `compromissos`, `indicadores`, `ppa`, `secretarias`
      (um documento por registro, mesmos campos dos JSON, mais `ordem`
      opcional para preservar a ordenação);
    - documento `config/projeto` (mesmo conteúdo de `data/projeto.json`).
-3. Só usa o Firestore se vier completo e coerente com as métricas
-   (129 compromissos, 99 indicadores, 12 unidades, PPA não vazio).
-   Qualquer erro, coleção vazia, contagem divergente ou timeout cai para os
-   JSON locais, sem quebrar a tela. O rodapé mostra a fonte usada.
+4. Só usa o Firestore (e só guarda no cache) se vier completo e coerente
+   com as métricas (129 compromissos, 99 indicadores, 12 unidades, PPA não
+   vazio); cache inválido ou de outro dia é descartado. Qualquer erro,
+   coleção vazia, contagem divergente ou timeout cai para os JSON locais,
+   sem quebrar a tela e sem gravar JSON no cache (na próxima abertura tenta
+   o Firestore de novo). O rodapé mostra a fonte usada: Firestore, cache
+   local de hoje ou JSON.
 
 Enquanto o banco estiver vazio ou as regras não permitirem leitura, o site
 segue funcionando pelos JSON — que continuam sendo a fonte da verdade até a
@@ -70,9 +82,12 @@ deve ser aberta.
 
    O script (`scripts/importar-firestore.mjs`) confere 129/99/12/23 antes,
    usa IDs determinísticos e `ordem`, e pode rodar de novo sem duplicar.
-6. **Conferir**: abrir o site — rodapé deve mostrar
-   "Fonte dos dados: Firestore (projeto-converge)". Se mostrar JSON, o
-   banco está vazio/incompleto ou as regras de leitura não foram publicadas.
+6. **Conferir**: abrir o site — rodapé deve mostrar "Fonte dos dados:
+   Firestore (projeto-converge), salvo no cache de hoje" na primeira
+   abertura do dia e "cache local da leitura do Firestore de hoje" nas
+   seguintes (para forçar reler, abrir com `?atualizar=1`). Se mostrar
+   JSON, o banco está vazio/incompleto ou as regras de leitura não foram
+   publicadas.
 7. Só depois de conferir, decidir aposentar os JSON ou mantê-los como
    backup versionado. Reforços: restringir a chave de API aos domínios do
    site e avaliar App Check antes de divulgar como painel oficial.

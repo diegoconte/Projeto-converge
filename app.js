@@ -22,9 +22,49 @@ async function carregarJson() {
   return Object.fromEntries(ARQUIVOS.map((nome, i) => [nome, dados[i]]));
 }
 
+// Só aceita dados (do Firestore ou do cache) completos e coerentes com as
+// métricas: 129 compromissos, 99 indicadores, 12 unidades, PPA não vazio.
+function dadosCoerentes(dados) {
+  const m = dados?.projeto?.metricas ?? {};
+  return Array.isArray(dados?.compromissos) && Array.isArray(dados?.indicadores) &&
+    Array.isArray(dados?.ppa) && Array.isArray(dados?.secretarias) &&
+    dados.compromissos.length === m.compromissos_plano_governo &&
+    dados.indicadores.length === m.indicadores_igma &&
+    dados.secretarias.length === m.unidades && dados.ppa.length > 0;
+}
+
+// Cache local: 1 leitura do Firebase por dia, por navegador. Se já houver
+// cache do dia (data local de quem abre), usa o cache e não lê o Firestore
+// de novo — economiza leituras. Sem cache do dia, lê o Firestore e salva.
+// `?atualizar=1` na URL força reler o Firestore no mesmo dia (ex.: logo
+// depois de Diego/Raquel alterarem um dado).
+const CACHE_CHAVE = "converge-cache-v1";
+const diaLocal = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function lerCacheDoDia() {
+  try {
+    if (new URLSearchParams(location.search).has("atualizar")) return null;
+    const cache = JSON.parse(localStorage.getItem(CACHE_CHAVE) ?? "null");
+    if (cache?.dia === diaLocal() && dadosCoerentes(cache.dados)) return cache.dados;
+    if (cache) localStorage.removeItem(CACHE_CHAVE); // cache de outro dia ou inválido
+  } catch (e) {
+    console.info("Cache local indisponível:", e.message);
+  }
+  return null;
+}
+
+function salvarCache(dados) {
+  try {
+    localStorage.setItem(CACHE_CHAVE,
+      JSON.stringify({ dia: diaLocal(), salvoEm: new Date().toISOString(), dados }));
+  } catch (e) {
+    console.info("Não consegui salvar o cache local:", e.message);
+  }
+}
+
 // Leitura do Firestore (somente leitura; escrita exige Auth + admin, ver
-// firestore.rules). Só aceita o banco se vier completo e coerente com as
-// métricas; qualquer erro/vazio/divergência volta para os JSON locais.
+// firestore.rules). Qualquer erro/vazio/divergência volta para os JSON locais.
 async function carregarFirestore() {
   const config = window.CONVERGE_FIREBASE_CONFIG;
   if (!config?.projectId) throw new Error("sem configuração do Firebase");
@@ -47,26 +87,29 @@ async function carregarFirestore() {
     lerColecao("ppa"), lerColecao("secretarias"),
   ]);
   if (!projetoSnap.exists()) throw new Error("config/projeto ausente no Firestore");
-  const projeto = projetoSnap.data();
-  const m = projeto.metricas ?? {};
-  const coerente = compromissos.length === m.compromissos_plano_governo &&
-    indicadores.length === m.indicadores_igma &&
-    secretarias.length === m.unidades && ppa.length > 0;
-  if (!coerente) throw new Error("Firestore incompleto ou divergente das métricas");
-  return { projeto, compromissos, indicadores, ppa, secretarias };
+  const dados = { projeto: projetoSnap.data(), compromissos, indicadores, ppa, secretarias };
+  if (!dadosCoerentes(dados)) throw new Error("Firestore incompleto ou divergente das métricas");
+  return dados;
 }
 
 async function carregar() {
   let fonte = "JSON locais (data/)";
-  try {
-    D = await Promise.race([
-      carregarFirestore(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout Firestore")), 4000)),
-    ]);
-    fonte = "Firestore (projeto-converge)";
-  } catch (e) {
-    console.info("Firestore indisponível, usando JSON locais:", e.message);
-    D = await carregarJson();
+  D = lerCacheDoDia();
+  if (D) {
+    const [ano, mes, dia] = diaLocal().split("-");
+    fonte = `cache local da leitura do Firestore de hoje (${dia}/${mes}/${ano}) — sem nova leitura no Firebase`;
+  } else {
+    try {
+      D = await Promise.race([
+        carregarFirestore(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout Firestore")), 4000)),
+      ]);
+      salvarCache(D); // próximas aberturas hoje usam o cache, sem reler o Firebase
+      fonte = "Firestore (projeto-converge), salvo no cache de hoje";
+    } catch (e) {
+      console.info("Firestore indisponível, usando JSON locais:", e.message);
+      D = await carregarJson(); // JSON não entra no cache: amanhã tenta o Firestore de novo
+    }
   }
   $("#fonte-dados").textContent = `Fonte dos dados: ${fonte}.`;
   $("#titulo").textContent = D.projeto.titulo;
