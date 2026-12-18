@@ -12,7 +12,7 @@ import {
   signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
-  getFirestore, collection, getDocs, addDoc, serverTimestamp,
+  getFirestore, collection, getDocs, addDoc, serverTimestamp, doc, getDoc,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
@@ -32,23 +32,15 @@ function liberarFormulario(liberado) {
     .forEach(campo => { campo.disabled = !liberado; });
 }
 
-// Compromissos e secretarias vêm do Firestore (leitura pública). Enquanto a
-// importação inicial não acontecer, cai para os JSON locais — mesma regra do
-// painel — para a tela já servir de teste.
+// Compromissos e secretarias vêm só do Firestore (leitura pública). Sem JSON
+// de reserva: se o banco estiver vazio, a tela avisa e não lança nada.
 async function carregarOpcoes() {
   const ler = async nome => {
-    try {
-      const snap = await getDocs(collection(db, nome));
-      if (!snap.empty) {
-        return snap.docs.map(d => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
-      }
-    } catch (e) {
-      console.info(`Firestore sem ${nome} ainda, usando JSON local:`, e.message);
-    }
-    const r = await fetch(`data/${nome}.json`);
-    if (!r.ok) throw new Error(`data/${nome}.json: HTTP ${r.status}`);
-    return r.json();
+    const snap = await getDocs(collection(db, nome));
+    if (snap.empty) throw new Error(`a coleção "${nome}" está vazia no Firebase — faça a importação em admin.html`);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) ||
+        String(a.codigo ?? a.id).localeCompare(String(b.codigo ?? b.id), "pt-BR", { numeric: true }));
   };
   const [compromissos, secretarias] = await Promise.all([ler("compromissos"), ler("secretarias")]);
 
@@ -59,7 +51,8 @@ async function carregarOpcoes() {
       `${c.codigo} — ${c.titulo ?? ""}</option>`).join("");
   $("#meta-secretaria").innerHTML =
     `<option value="">Selecione a secretaria…</option>` +
-    secretarias.map(s => `<option value="${s.id}">${s.nome}</option>`).join("");
+    secretarias
+      .map(s => `<option value="${s.codigo ?? s.id}">${s.tipo === "subunidade" ? "Gabinete · " : ""}${s.nome}</option>`).join("");
 }
 
 onAuthStateChanged(auth, async usuario => {
@@ -70,15 +63,22 @@ onAuthStateChanged(auth, async usuario => {
     mostrarAcesso("Você não está logado. Entre com a conta administradora para lançar metas.");
     return;
   }
+  // Admin = custom claim (modelo antigo) OU perfil "admin" em usuarios/{email}
+  // (mesmo perfil do acompanhamento). As regras do Firestore aceitam os dois.
   const token = await usuario.getIdTokenResult(true);
-  if (token.claims.admin === true) {
+  let perfilAdmin = false;
+  try {
+    const p = await getDoc(doc(db, "usuarios", usuario.email.toLowerCase()));
+    perfilAdmin = p.exists() && p.data().perfil === "admin";
+  } catch (e) { console.info("Sem leitura do perfil:", e.message); }
+  if (token.claims.admin === true || perfilAdmin) {
     usuarioAdmin = usuario;
     liberarFormulario(true);
     mostrarAcesso(`Logado como ${usuario.email} (administrador). Formulário liberado.`);
   } else {
     liberarFormulario(false);
     mostrarAcesso(`Logado como ${usuario.email}, mas sem permissão de administrador. ` +
-      "Peça para marcarem sua conta como admin no Firebase (ver FIREBASE.md).");
+      "Peça para criarem o documento usuarios/{seu e-mail} com perfil \"admin\" no Firebase.");
   }
 });
 

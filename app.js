@@ -26,19 +26,55 @@ function corUnidade(nome) {
 const chip = nome => { if (!nome) return "—"; const [c, t] = corUnidade(nome);
   return `<span class="chip-unidade" style="background:${c};color:${t}">${esc(nome)}</span>`; };
 const chips = v => (Array.isArray(v) ? v : (v ? [v] : [])).map(chip).join(" ") || "—";
+
+
+// ODS — classificação proposta, em validação pelo CGGI. Chip neutro na paleta do
+// projeto; a cor oficial da ONU fica desligada por padrão (ver styles.css, .ods-oficial).
+const ODS_NOME = {1:"Erradicação da pobreza",2:"Fome zero e agricultura sustentável",3:"Saúde e bem-estar",4:"Educação de qualidade",5:"Igualdade de gênero",6:"Água potável e saneamento",7:"Energia limpa e acessível",8:"Trabalho decente e crescimento econômico",9:"Indústria, inovação e infraestrutura",10:"Redução das desigualdades",11:"Cidades e comunidades sustentáveis",12:"Consumo e produção responsáveis",13:"Ação contra a mudança global do clima",14:"Vida na água",15:"Vida terrestre",16:"Paz, justiça e instituições eficazes",17:"Parcerias e meios de implementação"};
+const odsChips = v => (v || []).length ? (v || []).map(n => `<span class="ods-chip ods-${n}" title="ODS ${n} · ${esc(ODS_NOME[n])}">ODS ${n}</span>`).join("") : "—";
+
+// Botões "i": explicação curta de cada card (o que é, de onde vem o número, como ler).
+const INFO = {
+  num_pg: "Total de compromissos do Plano de Governo 2025–2028 (Coligação Compromisso com Horizontina), contados item a item no documento original, nas 12 áreas.",
+  num_igma: "Indicadores do IGMA, o índice usado no Prêmio Band Cidades Excelentes 2026, agrupados em 6 pilares. É a régua externa que compara Horizontina com outros municípios.",
+  num_unid: "Unidades que respondem por compromissos e indicadores: as 11 secretarias e o Gabinete do Prefeito. As unidades vinculadas ao Gabinete (CGGI, Controle Interno, Escola de Gestão, Defesa Civil e Departamento da Mulher) somam no Gabinete.",
+  num_conv: "Percentual de compromissos que têm ao menos um indicador do IGMA medindo o resultado. Quanto maior, mais do Plano de Governo é medido pela régua do prêmio; o restante precisa de indicador próprio (IGMA+).",
+  inst_pg: "O que foi prometido: os compromissos do Plano de Governo, cada um com secretaria líder e corresponsáveis.",
+  inst_ppa: "Com que recursos: as funções de governo do PPA 2026–2029 (Lei nº 4.338/2025). Programa e ação de cada compromisso ainda serão vinculados quando o anexo da lei for incorporado.",
+  inst_igma: "Como se mede: os indicadores do IGMA. Cada um tem secretaria líder e nível de governabilidade (gerenciar, articular ou monitorar).",
+  objetivo: "Objetivo do Projeto Converge, conforme o caderno metodológico apresentado ao CGGI.",
+  mvv: "Planejamento estratégico do município de Horizontina. O Converge organiza o trabalho para cumprir esta missão e esta visão.",
+  met_pg: "Compromissos com indicador direto do IGMA divididos pelo total de compromissos. O número de baixo mostra a contagem.",
+  met_igma: "Indicadores do IGMA citados por ao menos um compromisso, divididos pelos 99. Indicador sem compromisso é decisão do CGGI: assumir como meta, articular ou só acompanhar.",
+  met_alta: "Indicadores em que o município controla os meios (governabilidade alta, anel Gerenciar). É onde a meta municipal faz mais diferença.",
+  achado: "Conclusão tirada do cruzamento entre Plano de Governo, IGMA e PPA. Serve de pauta para o CGGI.",
+  produto: "Entregável previsto no Projeto Converge.",
+  area: "Compromissos do Plano de Governo nesta área e quantos têm indicador direto do IGMA. Área com poucos vínculos indica necessidade de indicador próprio (IGMA+).",
+  unidade: "Papel desta instância na governança do Converge.",
+  etapa: "Etapa do método usado para montar a matriz. Se repete a cada revisão anual.",
+  exemplo: "Exemplo de como um compromisso é cruzado com indicador e função do PPA.",
+  anel: "Anel de governabilidade: indica quanto o resultado depende só do município. O número ao lado do título é a quantidade de indicadores neste anel.",
+  sec_lid: "Compromissos do Plano de Governo em que esta unidade é a secretaria líder (responde pela entrega).",
+  sec_cor: "Compromissos liderados por outra unidade em que esta participa como corresponsável.",
+  sec_ind: "Indicadores do IGMA sob responsabilidade desta unidade.",
+  sec_ppa: "Funções de governo do PPA em que esta unidade aparece como líder de compromisso ou indicador.",
+  sec_ger: "Indicadores desta unidade no anel Gerenciar: o município controla os meios e responde pelo resultado.",
+  funcao: "Função de governo do PPA (Portaria MOG nº 42/1999). Mostra quantos compromissos e indicadores caem nela e quais unidades lideram. Programa e ação: a vincular.",
+  fase: "Fase do plano de implantação do Converge, com período previsto.",
+};
+const info = chave => `<button type="button" class="info-btn" data-info="${chave}" aria-label="O que significa este card?" aria-expanded="false">i</button>`;
+document.addEventListener("click", e => {
+  const b = e.target.closest(".info-btn");
+  document.querySelectorAll(".info-pop").forEach(p => { if (!b || p.previousElementSibling !== b) { p.previousElementSibling?.setAttribute("aria-expanded", "false"); p.remove(); } });
+  if (!b) return;
+  if (b.nextElementSibling?.classList.contains("info-pop")) { b.nextElementSibling.remove(); b.setAttribute("aria-expanded", "false"); return; }
+  b.insertAdjacentHTML("afterend", `<div class="info-pop" role="note">${esc(INFO[b.dataset.info] || "")}</div>`);
+  b.setAttribute("aria-expanded", "true");
+});
+
 const AVISO_PRELIMINAR = `<p class="aviso-preliminar">Classificação preliminar (secretaria líder, corresponsáveis, vínculo e governabilidade), proposta pelo CGGI e validada com cada secretaria nas oficinas.</p>`;
 const opcoes = (itens, campo) => [...new Set(itens.map(x => x[campo]).filter(Boolean))].sort();
 
-const ARQUIVOS = ["projeto", "compromissos", "indicadores", "ppa", "secretarias"];
-
-async function carregarJson() {
-  const dados = await Promise.all(ARQUIVOS.map(async nome => {
-    const r = await fetch(`data/${nome}.json`);
-    if (!r.ok) throw new Error(`data/${nome}.json: HTTP ${r.status}`);
-    return r.json();
-  }));
-  return Object.fromEntries(ARQUIVOS.map((nome, i) => [nome, dados[i]]));
-}
 
 // Só aceita dados (do Firestore ou do cache) completos e coerentes com as
 // métricas: 129 compromissos, 99 indicadores, 12 unidades, PPA não vazio.
@@ -56,7 +92,7 @@ function dadosCoerentes(dados) {
 // de novo — economiza leituras. Sem cache do dia, lê o Firestore e salva.
 // `?atualizar=1` na URL força reler o Firestore no mesmo dia (ex.: logo
 // depois de Diego/Raquel alterarem um dado).
-const CACHE_CHAVE = "converge-cache-v1";
+const CACHE_CHAVE = "converge-cache-v2"; // v2: base só no Firebase (lote 016)
 const diaLocal = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -99,19 +135,23 @@ async function carregarFirestore() {
       .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) ||
         String(a.codigo ?? a.id).localeCompare(String(b.codigo ?? b.id), "pt-BR", { numeric: true }));
   };
-  const [projetoSnap, compromissos, indicadores, ppa, secretarias] = await Promise.all([
+  const [projetoSnap, compromissos, indicadores, ppa, todasUnidades] = await Promise.all([
     getDoc(doc(db, "config", "projeto")),
     lerColecao("compromissos"), lerColecao("indicadores"),
     lerColecao("ppa"), lerColecao("secretarias"),
   ]);
   if (!projetoSnap.exists()) throw new Error("config/projeto ausente no Firestore");
+  // Secretarias unificadas (17 = 12 unidades + 5 vinculadas ao Gabinete). A página
+  // principal trabalha com as 12 unidades e mantém o id em slug (campo `slug`).
+  const secretarias = todasUnidades.filter(u => u.tipo === "unidade" && u.slug)
+    .map(u => ({ ...u, id: u.slug }));
   const dados = { projeto: projetoSnap.data(), compromissos, indicadores, ppa, secretarias };
   if (!dadosCoerentes(dados)) throw new Error("Firestore incompleto ou divergente das métricas");
   return dados;
 }
 
 async function carregar() {
-  let fonte = "JSON locais (data/)";
+  let fonte = "";
   D = lerCacheDoDia();
   if (D) {
     const [ano, mes, dia] = diaLocal().split("-");
@@ -125,8 +165,12 @@ async function carregar() {
       salvarCache(D); // próximas aberturas hoje usam o cache, sem reler o Firebase
       fonte = "Firestore (projeto-converge), salvo no cache de hoje";
     } catch (e) {
-      console.info("Firestore indisponível, usando JSON locais:", e.message);
-      D = await carregarJson(); // JSON não entra no cache: amanhã tenta o Firestore de novo
+      // Sem reserva em arquivo: a base oficial é o Firebase.
+      $("#app").innerHTML = `<section class="bloco"><p class="aviso"><strong>Não foi possível ler a base do Projeto Converge no Firebase.</strong>
+        ${esc(e.message)}. Se o banco ainda não foi importado, um administrador deve usar <a href="admin.html">admin.html</a>.
+        Se for falha de conexão, recarregue a página em alguns instantes.</p></section>`;
+      $("#fonte-dados").textContent = "Fonte dos dados: indisponível.";
+      return;
     }
   }
   $("#fonte-dados").textContent = `Fonte dos dados: ${fonte}.`;
@@ -148,7 +192,7 @@ function render() {
 addEventListener("hashchange", render);
 
 function vazio(nome, esperado) {
-  return `<p class="aviso"><strong>Dados ainda não importados:</strong> ${nome} está vazio em <code>data/</code>. Esperado: ${esperado}. Veja <code>README.md</code> — importe a exportação do artifact ou alimente o JSON junto com a colega; a tela passa a mostrar sem mexer no código.</p>`;
+  return `<p class="aviso"><strong>Dados ainda não importados:</strong> ${nome} está vazio no Firebase. Esperado: ${esperado}. Um administrador deve usar <a href="admin.html">admin.html</a>.</p>`;
 }
 function cabeca(eyebrow, titulo, intro = "") {
   return `<div class="secao-cabeca"><span class="eyebrow">${eyebrow}</span><h2>${titulo}</h2>${intro ? `<p>${intro}</p>` : ""}</div>`;
@@ -161,8 +205,9 @@ function heroInterno(classe, selo, titulo, texto) {
 function vProjeto() {
   const m = D.projeto.metricas;
   $("#app").innerHTML = `
-    <section class="hero">
+    <section class="hero hero-com-capa">
       <div class="hero-inner">
+        <div class="hero-texto-col">
         <span class="hero-selo">Prefeitura de Horizontina · Comitê Gestor de Governança e Inovação (CGGI)</span>
         <h1>Projeto<br>Converge</h1>
         <p class="hero-chamada">Um guarda-chuva para o planejamento de Horizontina.</p>
@@ -172,22 +217,30 @@ function vProjeto() {
           dono, orçamento e indicador.</p>
         <div class="hero-acoes">
           <a class="btn btn-amarelo" href="#tpg">Explorar a matriz</a>
-          <a class="btn btn-contorno" href="lancamento.html">Lançar nova meta (administradores)</a>
+          <a class="btn btn-contorno" href="acompanhamento.html">Ver o acompanhamento</a>
         </div>
+        </div>
+        <figure class="hero-capa">
+          <picture>
+            <source type="image/webp" media="(max-width: 700px)" srcset="assets/cabeca-site-960.webp">
+            <source type="image/webp" srcset="assets/cabeca-site.webp 1920w, assets/cabeca-site-960.webp 960w" sizes="(max-width: 980px) 100vw, 640px">
+            <img src="assets/cabeca-site.jpg" width="1920" height="1080" alt="Brasão do Município de Horizontina e logotipo do CGGI sobre vista aérea da cidade, com a faixa Trabalho, Inovação e Progresso" fetchpriority="high">
+          </picture>
+        </figure>
       </div>
     </section>
 
     <div class="faixa-numeros"><div class="faixa-numeros-inner">
-      <div class="numero-item"><div class="regua"></div>
+      <div class="numero-item com-info">${info("num_pg")}<div class="regua"></div>
         <p class="rotulo">Plano de Governo</p><b>${m.compromissos_plano_governo}</b>
         <span>compromissos em ${m.areas_plano_governo} áreas, 2025–2028</span></div>
-      <div class="numero-item verde"><div class="regua"></div>
+      <div class="numero-item verde com-info">${info("num_igma")}<div class="regua"></div>
         <p class="rotulo">IGMA</p><b>${m.indicadores_igma}</b>
         <span>indicadores em ${m.pilares_igma} pilares do Prêmio Band Cidades Excelentes</span></div>
-      <div class="numero-item ambar"><div class="regua"></div>
+      <div class="numero-item ambar com-info">${info("num_unid")}<div class="regua"></div>
         <p class="rotulo">Estrutura</p><b>${m.unidades}</b>
         <span>unidades — 11 secretarias e o Gabinete do Prefeito</span></div>
-      <div class="numero-item roxo"><div class="regua"></div>
+      <div class="numero-item roxo com-info">${info("num_conv")}<div class="regua"></div>
         <p class="rotulo">Convergência</p><b>${m.percentual_compromissos_ligados}<small>%</small></b>
         <span>dos compromissos ligados ao IGMA (${m.compromissos_ligados_igma} de ${m.compromissos_plano_governo})</span></div>
     </div></div>
@@ -209,13 +262,13 @@ function vProjeto() {
           <p class="guarda-legenda">Comitê Gestor de Governança e Inovação — o guarda-chuva sobre os três instrumentos</p>
         </div>
         <div class="instrumentos">
-          <div class="instrumento">
+          <div class="instrumento com-info">${info("inst_pg")}
             <h4>Plano de Governo</h4><div class="numero">${m.compromissos_plano_governo} <small>compromissos</small></div>
             <p>2025–2028, em ${m.areas_plano_governo} áreas, cada um com secretaria líder e corresponsáveis.</p></div>
-          <div class="instrumento">
+          <div class="instrumento com-info">${info("inst_ppa")}
             <h4>PPA 2026–2029</h4><div class="numero">${D.ppa.length} <small>cartões por função</small></div>
             <p>Lei nº 4.338/2025 — a cobertura orçamentária de cada compromisso.</p></div>
-          <div class="instrumento">
+          <div class="instrumento com-info">${info("inst_igma")}
             <h4>IGMA</h4><div class="numero">${m.indicadores_igma} <small>indicadores</small></div>
             <p>Em ${m.pilares_igma} pilares — como o resultado é medido e comparado.</p></div>
         </div>
@@ -226,27 +279,27 @@ function vProjeto() {
       <h3>O que é o Converge</h3>
       <p class="texto-largo">${esc(D.projeto.conteudo.o_que_e)}</p>
       <div class="grade-cartoes">${D.projeto.conteudo.objetivos.map(o => `
-        <div class="cartao-texto"><h4>${esc(o.titulo)}</h4><p>${esc(o.texto)}</p></div>`).join("")}
+        <div class="cartao-texto com-info">${info("objetivo")}<h4>${esc(o.titulo)}</h4><p>${esc(o.texto)}</p></div>`).join("")}
       </div>
 
       <h3>Missão, visão e valores</h3>
       <div class="grade-cartoes">
-        <div class="cartao-texto"><h4>Missão</h4><p>Garantir uma gestão pública com equidade, qualidade e eficácia, investindo no desenvolvimento e na sustentabilidade, por meio de uma governança inovadora.</p></div>
-        <div class="cartao-texto"><h4>Visão</h4><p>Estar entre os melhores municípios do Brasil para viver e empreender.</p></div>
-        <div class="cartao-texto"><h4>Valores</h4><p>Equidade, Eficiência, Transparência, Inovação, Compromisso.</p></div>
+        <div class="cartao-texto com-info">${info("mvv")}<h4>Missão</h4><p>Garantir uma gestão pública com equidade, qualidade e eficácia, investindo no desenvolvimento e na sustentabilidade, por meio de uma governança inovadora.</p></div>
+        <div class="cartao-texto com-info">${info("mvv")}<h4>Visão</h4><p>Estar entre os melhores municípios do Brasil para viver e empreender.</p></div>
+        <div class="cartao-texto com-info">${info("mvv")}<h4>Valores</h4><p>Equidade, Eficiência, Transparência, Inovação, Compromisso.</p></div>
       </div>
       <p class="texto-largo">As Secretarias Municipais de Governo estão alinhadas à nova forma de gestão pública, com foco na governança e na excelência dos serviços públicos. <strong>Horizontina, meu lugar para viver e empreender.</strong></p>
       <h3>A matriz em números</h3>
       <div class="metricas">
-        <div class="metrica"><span class="valor">${m.percentual_compromissos_ligados}%</span>
+        <div class="metrica com-info">${info("met_pg")}<span class="valor">${m.percentual_compromissos_ligados}%</span>
           <span class="descricao">dos compromissos ligados a indicador do IGMA</span>
           <div class="barra"><i style="width:${m.percentual_compromissos_ligados}%"></i></div>
           <p class="detalhe">${m.compromissos_ligados_igma} de ${m.compromissos_plano_governo} compromissos</p></div>
-        <div class="metrica"><span class="valor">${m.percentual_indicadores_citados}%</span>
+        <div class="metrica com-info">${info("met_igma")}<span class="valor">${m.percentual_indicadores_citados}%</span>
           <span class="descricao">dos indicadores citados por algum compromisso</span>
           <div class="barra verde"><i style="width:${m.percentual_indicadores_citados}%"></i></div>
           <p class="detalhe">${m.indicadores_citados} de ${m.indicadores_igma} indicadores</p></div>
-        <div class="metrica"><span class="valor">${m.indicadores_governabilidade_alta}</span>
+        <div class="metrica com-info">${info("met_alta")}<span class="valor">${m.indicadores_governabilidade_alta}</span>
           <span class="descricao">indicadores de governabilidade alta</span>
           <div class="barra ambar"><i style="width:${Math.round(m.indicadores_governabilidade_alta / m.indicadores_igma * 100)}%"></i></div>
           <p class="detalhe">onde a ação municipal mais move o ponteiro</p></div>
@@ -254,12 +307,12 @@ function vProjeto() {
 
       <h3>Achados centrais</h3>
       <div class="achados">${D.projeto.achados.map((a, i) => `
-        <div class="achado"><span class="num">${String(i + 1).padStart(2, "0")}</span><p>${esc(a)}</p></div>`).join("")}
+        <div class="achado com-info">${info("achado")}<span class="num">${String(i + 1).padStart(2, "0")}</span><p>${esc(a)}</p></div>`).join("")}
       </div>
 
       <h3>Produtos</h3>
       <div class="produtos">${D.projeto.conteudo.produtos.map((a, i) => `
-        <div class="produto"><span class="num">ENTREGÁVEL ${String(i + 1).padStart(2, "0")}</span><h4>${esc(a.titulo)}</h4><p>${esc(a.texto)}</p></div>`).join("")}
+        <div class="produto com-info">${info("produto")}<span class="num">ENTREGÁVEL ${String(i + 1).padStart(2, "0")}</span><h4>${esc(a.titulo)}</h4><p>${esc(a.texto)}</p></div>`).join("")}
       </div>
 
       <h3>O Plano de Governo, área a área</h3>
@@ -268,12 +321,12 @@ function vProjeto() {
         const comps = D.compromissos.filter(c => c.area === area);
         const ligados = comps.filter(c => c.vinculo === "direto").length;
         const intro = D.projeto.plano_governo.areas.find(a => a.area === area);
-        return `<div class="cartao-texto area-card"><h4>${esc(area)}</h4>
+        return `<div class="cartao-texto area-card com-info">${info("area")}<h4>${esc(area)}</h4>
           <div class="contagem">${comps.length} <small>compromissos · ${ligados} com indicador direto</small></div>
           ${intro ? `<p>${esc(intro.introducao)}</p>` : ""}</div>`;
       }).join("")}
       </div>
-      ${D.indicadores.length ? "" : vazio("indicadores.json", "99 indicadores do IGMA (extração separada ainda pendente); compromissos, secretarias e cartões PPA por função já importados")}
+      ${D.indicadores.length ? "" : vazio("indicadores", "99 indicadores do IGMA")}
     </section>`;
 }
 function vGovernanca() {
@@ -281,8 +334,8 @@ function vGovernanca() {
   $("#app").innerHTML = heroInterno("gov", "Estrutura de coordenação", "Governança", "O Converge não cria uma estrutura nova: usa o CGGI como instância de coordenação e distribui a responsabilidade pelas secretarias existentes, com um ponto focal em cada uma.") + `<section class="bloco">
     <div class="secao-cabeca"><span class="eyebrow">Governança</span><h2>Quem faz o quê</h2></div>
     <div class="grade-cartoes">${c.governanca_unidades.map(u => `
-      <div class="cartao-texto unidade" style="border-top-color:${esc(u.cor)}">
-        <span class="complemento">${esc(u.complemento)}</span>
+      <div class="cartao-texto unidade com-info" style="border-top-color:${esc(u.cor)}">
+        ${info("unidade")}<span class="complemento">${esc(u.complemento)}</span>
         <h4>${esc(u.nome)}</h4><p>${esc(u.texto)}</p></div>`).join("")}
     </div>
     <h3>Responsabilidades</h3>
@@ -296,17 +349,17 @@ function vMetodologia() {
   $("#app").innerHTML = heroInterno("met", "Como as matrizes foram construídas", "Metodologia", "Quatro movimentos: inventariar os três instrumentos, cruzar compromisso com indicador, classificar a governabilidade e vincular ao orçamento. O método é simples de propósito — para caber na rotina das secretarias.") + `<section class="bloco">
     <div class="secao-cabeca"><span class="eyebrow">Metodologia</span><h2>Etapas</h2></div>
     <div class="grade-cartoes">${c.metodologia_etapas.map((e, i) => `
-      <div class="cartao-texto etapa"><span class="num">${i + 1}</span>
+      <div class="cartao-texto etapa com-info">${info("etapa")}<span class="num">${i + 1}</span>
         <h4>${esc(e.titulo)}</h4><p>${esc(e.texto)}</p></div>`).join("")}
     </div>
     <h3>Exemplo de cruzamento</h3>
     <div class="fluxo">${c.metodologia_exemplo.map(e => `
-      <div class="cartao-texto"><span class="complemento">${esc(e.rotulo)}</span>
+      <div class="cartao-texto com-info">${info("exemplo")}<span class="complemento">${esc(e.rotulo)}</span>
         <h4>${esc(e.titulo)}</h4><p>${esc(e.texto)}</p></div>`).join("")}
     </div>
     <h3>Anéis de governabilidade</h3>
     <div class="grade-cartoes">${c.aneis.map(a => `
-      <div class="cartao-texto anel" style="background:${esc(a.cor)}">
+      <div class="cartao-texto anel com-info" style="background:${esc(a.cor)}">${info("anel")}
         <h4>${esc(a.titulo)} · ${totalAneis(a.titulo)}</h4><p>${esc(a.texto)}</p></div>`).join("")}
     </div>
     <h3>Critérios de classificação</h3>
@@ -335,11 +388,11 @@ function vSecretaria() {
     const cartoes = D.ppa.filter(p => (p.unidades || []).some(u => pertenceUnidade(u, s)));
     $("#sec-detalhe").innerHTML = `
       <div class="cards">
-        <div class="card"><b>${comps.length}</b><span>compromissos liderados</span></div>
-        <div class="card"><b>${corres.length}</b><span>compromissos como corresponsável</span></div>
-        <div class="card"><b>${inds.length}</b><span>indicadores sob responsabilidade${D.indicadores.length ? "" : " (extração pendente)"}</span></div>
-        <div class="card"><b>${cartoes.length}</b><span>cartões PPA por função citando a unidade</span></div>
-        <div class="card"><b>${inds.filter(i => i.governabilidade === "Gerenciar").length}</b><span>indicadores no nível gerenciar</span></div>
+        <div class="card com-info">${info("sec_lid")}<b>${comps.length}</b><span>compromissos liderados</span></div>
+        <div class="card com-info">${info("sec_cor")}<b>${corres.length}</b><span>compromissos como corresponsável</span></div>
+        <div class="card com-info">${info("sec_ind")}<b>${inds.length}</b><span>indicadores sob responsabilidade${D.indicadores.length ? "" : " (extração pendente)"}</span></div>
+        <div class="card com-info">${info("sec_ppa")}<b>${cartoes.length}</b><span>cartões PPA por função citando a unidade</span></div>
+        <div class="card com-info">${info("sec_ger")}<b>${inds.filter(i => i.governabilidade === "Gerenciar").length}</b><span>indicadores no nível gerenciar</span></div>
       </div>
       ${s.observacoes ? `<p>${esc(s.observacoes)}</p>` : ""}
       <h3>Compromissos liderados</h3>
@@ -405,24 +458,24 @@ function vPlano() {
         <span class="fracao">${ligados}/${comps.length}</span></div>`;
     }).join("")}
     <p class="ajuda">Compromissos com indicador direto do IGMA sobre o total da área. Área zerada é pauta do IGMA+.</p></div>
-    ${itens.length ? "" : vazio("compromissos.json", "129 compromissos")}
+    ${itens.length ? "" : vazio("compromissos", "129 compromissos")}
     ${filtrosHTML([["area", "Área", opcoes(itens, "area")], ["vinculo", "Vínculo", opcoes(itens, "vinculo")], ["secretaria", "Secretaria líder", opcoes(itens, "secretaria")], ["funcao_ppa", "Função PPA", [...new Set(itens.flatMap(c => c.funcao_ppa || []))].sort()]])}</section>`;
   ligarFiltros(itens, ["area", "vinculo", "secretaria", "funcao_ppa"], linhas => tabela(
-    ["Código", "Compromisso", "Área", "Secretaria líder", "Corresponsáveis", "Função PPA", "Indicadores vinculados", "Vínculo"],
+    ["Código", "Compromisso", "Área", "Secretaria líder", "Corresponsáveis", "Função PPA", "Indicadores vinculados", "Vínculo", "ODS (proposta)"],
     linhas.map(c => [esc(c.codigo), esc(c.titulo || c.compromisso), esc(c.area), chip(c.secretaria),
-      chips(c.corresponsaveis), esc(lista(c.funcao_ppa)), esc(lista(c.indicadores)), badge(c.vinculo)])));
+      chips(c.corresponsaveis), esc(lista(c.funcao_ppa)), esc(lista(c.indicadores)), badge(c.vinculo), odsChips(c.ods)])));
 }
 function vIgma() {
   const itens = D.indicadores;
   $("#app").innerHTML = heroInterno("tig", "Matriz · 99 indicadores", "IGMA × Secretarias", "Cada indicador, seu pilar, a governabilidade e a secretaria responsável.") + `<section class="bloco">${AVISO_PRELIMINAR}` + `
-    ${itens.length ? "" : vazio("indicadores.json", "99 indicadores")}
+    ${itens.length ? "" : vazio("indicadores", "99 indicadores")}
     <div class="filtros"><label><input id="f-sem" type="checkbox"> só sem compromisso</label></div>
     ${filtrosHTML([["pilar", "Pilar", opcoes(itens, "pilar")], ["governabilidade", "Governabilidade", opcoes(itens, "governabilidade")], ["secretaria", "Secretaria", opcoes(itens, "secretaria")]])}</section>`;
   const desenhar = linhas => tabela(
-    ["Código", "Indicador", "Pilar", "Governabilidade", "Secretaria responsável", "Compromissos que citam", "Leitura gerencial"],
+    ["Código", "Indicador", "Pilar", "Governabilidade", "Secretaria responsável", "Compromissos que citam", "Leitura gerencial", "ODS (proposta)"],
     linhas.filter(i => !$("#f-sem").checked || !(i.compromissos || []).length)
       .map(i => [esc(i.codigo), esc(i.nome || i.indicador), esc(i.pilar), badge(i.governabilidade),
-        chip(i.secretaria), esc(lista(i.compromissos)), esc(i.leitura || i.leitura_gerencial)]));
+        chip(i.secretaria), esc(lista(i.compromissos)), esc(i.leitura || i.leitura_gerencial), odsChips(i.ods)]));
   ligarFiltros(itens, ["pilar", "governabilidade", "secretaria"], desenhar);
   $("#f-sem").addEventListener("change", () => $("#f-busca").dispatchEvent(new Event("input")));
 }
@@ -431,7 +484,7 @@ function vPpa() {
   $("#app").innerHTML = heroInterno("ppa", "Orçamento · Lei nº 4.338/2025", "PPA 2026–2029", "Os cartões por função do orçamento e a cobertura de compromissos e indicadores em cada uma.") + `<section class="bloco">` + `
     <p class="aviso">Formato real extraído do artifact: 23 cartões por função do PPA, sem programa, ação ou valores exibidos — todos com programa e ação <strong>a vincular</strong>. Nenhum valor foi inventado.</p>
     <div class="grade-cartoes">${itens.map(p => `
-      <div class="cartao-texto funcao-card">
+      <div class="cartao-texto funcao-card com-info">${info("funcao")}
         <span class="funcao-rotulo">Função ${esc(p.funcao_codigo)}</span>
         <h4>${esc(p.funcao)}</h4>
         <p class="contagens">${p.compromissos} compromissos · ${p.indicadores_do_igma} indicadores</p>
@@ -439,7 +492,7 @@ function vPpa() {
         ${D.projeto.conteudo.ppa_observacoes[p.funcao_codigo] ? `<p class="observacao">${esc(D.projeto.conteudo.ppa_observacoes[p.funcao_codigo])}</p>` : ""}
       </div>`).join("")}
     </div>
-    ${itens.length ? "" : vazio("ppa.json", "23 cartões por função do PPA")}
+    ${itens.length ? "" : vazio("ppa", "23 cartões por função do PPA")}
     ${filtrosHTML([["funcao", "Função", opcoes(itens, "funcao")], ["programa_e_acao_do_ppa", "Programa e ação", opcoes(itens, "programa_e_acao_do_ppa")]])}</section>`;
   ligarFiltros(itens, ["funcao", "programa_e_acao_do_ppa"], linhas => tabela(
     ["Código", "Função", "Unidades", "Compromissos", "Indicadores do IGMA", "Programa e ação do PPA"],
@@ -451,7 +504,7 @@ function vImplantacao() {
   $("#app").innerHTML = heroInterno("cro", "Do papel à rotina", "Implantação", "Sete fases, do ato de instituição à disseminação regional. As fases 1 a 5 cabem no primeiro semestre de 2027 e usam apenas estruturas que já existem.") + `<section class="bloco">
     <div class="secao-cabeca"><span class="eyebrow">Implantação</span><h2>Fases</h2></div>
     <div class="grade-cartoes">${c.implantacao_fases.map((f, i) => `
-      <div class="cartao-texto fase"><span class="num">${i + 1}</span>
+      <div class="cartao-texto fase com-info">${info("fase")}<span class="num">${i + 1}</span>
         <span class="periodo">${esc(f.periodo)}</span>
         <h4>${esc(f.titulo)}</h4><p>${esc(f.texto)}</p></div>`).join("")}
     </div>

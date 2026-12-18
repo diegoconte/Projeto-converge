@@ -53,3 +53,25 @@ dialog menu{display:flex;gap:8px;justify-content:flex-end;padding:0;margin:12px 
 footer{background:var(--ind);color:#fff;padding:24px 0;font-size:14px;margin-top:40px}footer p{margin:0 0 4px}
 @media (max-width:720px){.bars>div{grid-template-columns:1fr 70px}.bars>div>.bar{grid-column:1/-1;grid-row:2}.cards{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}
  .mx thead{display:none}.mx,.mx tbody,.mx tr,.mx td{display:block;width:100%}.mx tr{border-top:1px solid var(--line);padding:8px 0}.mx td{border:0;padding:3px 12px}.mx td::before{content:attr(data-l);display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--soft)}}
+
+/* Lote 016: ODS (chip neutro; cor oficial só com .ods-oficial no body) e filete CGGI */
+.top{border-top:4px solid transparent;border-image:linear-gradient(90deg,#0058A3 0%,#0095D9 30%,#00A870 68%,#76B82A 100%) 1}
+.ods-chip{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px;background:#eeedf8;color:#262262;border:1px solid #d6d4ea;white-space:nowrap}
+.ods-oficial .ods-1{border-left:5px solid #E5243B}
+.ods-oficial .ods-2{border-left:5px solid #DDA63A}
+.ods-oficial .ods-3{border-left:5px solid #4C9F38}
+.ods-oficial .ods-4{border-left:5px solid #C5192D}
+.ods-oficial .ods-5{border-left:5px solid #FF3A21}
+.ods-oficial .ods-6{border-left:5px solid #26BDE2}
+.ods-oficial .ods-7{border-left:5px solid #FCC30B}
+.ods-oficial .ods-8{border-left:5px solid #A21942}
+.ods-oficial .ods-9{border-left:5px solid #FD6925}
+.ods-oficial .ods-10{border-left:5px solid #DD1367}
+.ods-oficial .ods-11{border-left:5px solid #FD9D24}
+.ods-oficial .ods-12{border-left:5px solid #BF8B2E}
+.ods-oficial .ods-13{border-left:5px solid #3F7E44}
+.ods-oficial .ods-14{border-left:5px solid #0A97D9}
+.ods-oficial .ods-15{border-left:5px solid #56C02B}
+.ods-oficial .ods-16{border-left:5px solid #00689D}
+.ods-oficial .ods-17{border-left:5px solid #19486A}
+@media (max-width:720px){.brand .pn{display:none}}

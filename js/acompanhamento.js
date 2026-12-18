@@ -1,5 +1,5 @@
 // Projeto Converge – acompanhamento (visão pública + restrita)
-// Dados públicos: Firestore coleção `itens` (reserva: data/itens.json).
+// Dados: só Firestore — `itens`, `secretarias`, `compromissos` e `config/acompanhamento` (eixos e ODS). Sem arquivo de reserva.
 // Dados restritos: Firestore coleção `itens_privado/{id}` (responsável, prioridade, evidência, histórico)
 // e perfis em `usuarios/{email}` = { perfil: "admin" | "secretaria", secretaria: "SSA" }.
 // Configuração do Firebase: js/firebase-config.js deve exportar `firebaseConfig` (o mesmo da lancamento.html).
@@ -28,12 +28,12 @@ const uNome = u => { if (!u) return "Sem unidade"; const x = S.sec[u]; return x 
 const uCurto = u => uNome(u).replace("Secretaria de ", "").replace("Secretaria-Geral de Governo", "Secretaria-Geral");
 const chip = u => { const [c, t] = COR[uKey(u)] || ["#546e7a", "#fff"]; return `<span class="ch" style="--c:${c};--ct:${t}">${esc(uCurto(u))}</span>`; };
 const stOf = i => (i.status !== "concluido" && i.status !== "suspenso" && i.prazo && i.prazo < HOJE) ? "atrasado" : (i.status || "nao_iniciado");
+const odsChips = v => (v || []).map(n => { const o = (S.ods || []).find(x => x.numero === n); return `<span class="ods-chip ods-${n}" title="ODS ${n}${o ? " · " + esc(o.nome) : ""}">ODS ${n}</span>`; }).join("");
 const stChip = i => { const s = stOf(i); return `<span class="st st-${s}">${STATUS[s]}</span>`; };
 const diasAtraso = i => Math.max(0, Math.round((new Date(HOJE) - new Date(i.prazo)) / 864e5));
 const fmtData = d => d ? d.split("-").reverse().join("/") : "sem prazo";
 
 // ---------- dados ----------
-async function carregarJSON(p) { const r = await fetch(p, { cache: "no-cache" }); if (!r.ok) throw new Error(p); return r.json(); }
 
 async function initFirebase() {
   try {
@@ -45,23 +45,29 @@ async function initFirebase() {
 }
 
 async function carregarItens() {
-  const base = await carregarJSON("data/itens.json");
-  S.eixos = base.eixos;
-  // cache diário: 1 leitura por dia, ?atualizar=1 força
+  // cache diário: 1 leitura por dia para o público; ?atualizar=1 força; logado sempre lê o atual
   const forcar = new URLSearchParams(location.search).has("atualizar");
-  let cache = null; try { cache = JSON.parse(localStorage.getItem("converge_itens") || "null"); } catch (e) {}
-  if (S.fb && !S.user && cache && cache.dia === HOJE && !forcar) { S.itens = cache.itens; S.fonte = "Firebase (cache de hoje)"; return; }
-  if (S.fb) {
-    try {
-      const snap = await S.fb.fs.getDocs(S.fb.fs.collection(S.fb.db, "itens"));
-      if (!snap.empty) {
-        S.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        try { localStorage.setItem("converge_itens", JSON.stringify({ dia: HOJE, itens: S.itens })); } catch (e) {}
-        S.fonte = "Firebase"; return;
-      }
-    } catch (e) { console.info("Leitura do Firebase falhou; usando JSON.", e.message); }
-  }
-  S.itens = base.itens; S.fonte = "arquivo data/itens.json";
+  let cache = null; try { cache = JSON.parse(localStorage.getItem("converge_itens_v2") || "null"); } catch (e) {}
+  if (!S.user && cache && cache.dia === HOJE && !forcar) { S.itens = cache.itens; S.fonte = "Firebase (cache de hoje)"; return; }
+  const snap = await S.fb.fs.getDocs(S.fb.fs.collection(S.fb.db, "itens"));
+  if (snap.empty) throw new Error("a coleção de metas e ações está vazia");
+  S.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  try { localStorage.setItem("converge_itens_v2", JSON.stringify({ dia: HOJE, itens: S.itens })); } catch (e) {}
+  S.fonte = "Firebase";
+}
+
+// Base de apoio (secretarias, compromissos classificados, eixos, ODS) — também só no Firebase.
+async function carregarBase() {
+  const { fs, db } = S.fb;
+  const [sec, comp, cfg] = await Promise.all([fs.getDocs(fs.collection(db, "secretarias")), fs.getDocs(fs.collection(db, "compromissos")), fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
+  if (sec.empty || comp.empty || !cfg.exists()) throw new Error("a base (secretarias, compromissos ou config/acompanhamento) ainda não foi importada");
+  sec.docs.forEach(d => { const x = d.data(); if (x.codigo) S.sec[x.codigo] = { id: x.codigo, ...x }; });
+  S.comp = comp.docs.map(d => d.data()).map(c => ({ ...c, secretaria: c.secretaria_codigo ?? c.secretaria }))
+    .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }));
+  S.eixos = cfg.data().eixos || []; S.ods = cfg.data().ods || [];
+}
+function falhaBase(e) {
+  document.querySelector("main").insertAdjacentHTML("afterbegin", `<p class="aviso" style="margin-top:18px"><b>Não foi possível ler a base no Firebase:</b> ${esc(e.message)}. Se ainda não foi importada, um administrador deve usar <a href="admin.html">admin.html</a>; se for conexão, recarregue em instantes.</p>`);
 }
 
 async function carregarPrivado() {
@@ -87,6 +93,10 @@ function renderPub() {
   const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
   $("#pubSec tbody").innerHTML = us.map(u => { const x = I.filter(i => uKey(i.secretaria) === u); const p = Math.round(x.reduce((a, i) => a + (+i.percentual || 0), 0) / x.length);
     return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Itens">${x.length}</td><td data-l="Concluídos">${x.filter(i => stOf(i) === "concluido").length}</td><td data-l="Andamento médio">${p}%</td></tr>`; }).join("");
+  const cont = {}; I.forEach(i => (i.ods || []).forEach(n => cont[n] = (cont[n] || 0) + 1));
+  const maxO = Math.max(1, ...Object.values(cont));
+  $("#pubOds").innerHTML = (S.ods || []).filter(o => cont[o.numero]).map(o => `<div><span>${odsChips([o.numero])} ${esc(o.nome)}</span><div class="bar"><i style="width:${cont[o.numero] / maxO * 100}%"></i></div><b>${cont[o.numero]}</b></div>`).join("")
+    + `<p class="small">${I.filter(i => !(i.ods || []).length).length} itens sem ODS (sem relação clara; não se força vínculo). Um item pode ter mais de uma ODS.</p>`;
   renderLista();
 }
 function card(i, restrito) {
@@ -96,14 +106,15 @@ function card(i, restrito) {
     <div style="display:flex;gap:10px;align-items:baseline">${restrito && pv.prioridade ? `<span class="pri">#${pv.prioridade}</span>` : ""}<span class="id">${esc(i.id)}</span>${stChip(i)}${i.teste ? '<span class="tag demo">demonstração</span>' : ""}</div>
     <div class="t">${esc(i.titulo)}</div>
     <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}<span class="tag">${i.origem === "plano_governo" ? "Plano de Governo " + esc(i.compromisso) : "Prêmio IGMA"}</span><span class="tag">${i.nivel === "meta" ? "Meta" : "Ação"}</span><span class="tag">${esc(i.eixo)}</span></div>
+    ${(i.ods || []).length ? `<div class="meta">${odsChips(i.ods)}</div>` : ""}
     <div class="meta"><span>Prazo: ${fmtData(i.prazo)}</span>${(i.indicadores || []).length ? `<span>IGMA: ${i.indicadores.map(esc).join(", ")}</span>` : ""}</div>
     <div class="pbar"><i style="width:${+i.percentual || 0}%"></i></div><div class="meta"><span>${+i.percentual || 0}% concluído</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
     ${restrito && podeEditar(i) ? `<button class="btn ghost" data-ed="${esc(i.id)}">Atualizar</button>` : ""}
   </div>`;
 }
 function renderLista() {
-  const f = { e: $("#fEixo").value, s: $("#fSec").value, o: $("#fOrig").value, st: $("#fSt").value };
-  const r = S.itens.filter(i => (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st));
+  const f = { e: $("#fEixo").value, s: $("#fSec").value, o: $("#fOrig").value, st: $("#fSt").value, ods: +$("#fOds").value || 0 };
+  const r = S.itens.filter(i => (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || (i.ods || []).includes(f.ods)));
   $("#pubCount").textContent = `${r.length} itens`;
   $("#pubLista").innerHTML = r.map(i => card(i, !!S.user)).join("") || '<p class="small">Nenhum item com esses filtros.</p>';
 }
@@ -143,33 +154,10 @@ function renderPri() {
 }
 
 
-// ---------- importação pelo navegador (admin) — alternativa ao script Node ----------
-async function importarNoNavegador(arquivo) {
-  const { fs, db } = S.fb; const msg = $("#impMsg");
-  try {
-    const dados = await carregarJSON(arquivo); const itens = Array.isArray(dados) ? dados : dados.itens;
-    for (let k = 0; k < itens.length; k += 200) {
-      const lote = fs.writeBatch(db);
-      for (const it of itens.slice(k, k + 200)) {
-        const { id, ...pub } = it;
-        lote.set(fs.doc(db, "itens", id), { ...pub, tem_evidencia: false, atualizado_em: new Date().toISOString() }, { merge: true });
-        lote.set(fs.doc(db, "itens_privado", id), { prioridade: null, responsavel_nome: null, responsavel_email: null, evidencia: null }, { merge: true });
-      }
-      await lote.commit();
-    }
-    msg.textContent = `${itens.length} itens gravados no Firebase a partir de ${arquivo}.`;
-    try { localStorage.removeItem("converge_itens"); } catch (e) {}
-    await carregarItens(); await carregarPrivado(); renderTudo();
-  } catch (e) { msg.textContent = "Não foi possível importar: " + e.message; }
-}
+// Importação da base: página própria (admin.html), só para administradores.
 function painelImportacao() {
-  if (!isAdmin() || !S.fb) return "";
-  const noFirebase = S.fonte.startsWith("Firebase");
-  return `<div class="aviso" id="impBox"><b>Importação (só administradores).</b> ${noFirebase ? "Os 150 itens já estão no Firebase (não há botão de reimportar, para não apagar status e responsáveis já lançados)." : "Os itens ainda não estão no Firebase: a página está lendo o arquivo."}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-    ${noFirebase ? "" : '<button class="btn" data-imp="data/itens.json">Importar os 150 itens</button>'}
-    <button class="btn ghost" data-imp="data/itens-demo.json">Importar 3 itens de demonstração</button></div>
-    <p id="impMsg" class="small"></p></div>`;
+  if (!isAdmin()) return "";
+  return `<p class="aviso">Administração da base (importar o que falta, conferir contagens): <a href="admin.html">admin.html</a>.</p>`;
 }
 
 // ---------- edição ----------
@@ -208,7 +196,8 @@ async function aoMudarUsuario(u) {
   $("#btnLogin").hidden = !!u; $("#btnSair").hidden = !u; $("#tabRes").hidden = !u;
   $("#quem").textContent = u ? `${u.email}${S.perfil ? " · " + (S.perfil.perfil === "admin" ? "gestão" : uCurto(S.perfil.secretaria)) : " · sem perfil"}` : "";
   if (!u && $("#vRes").classList.contains("on")) mostrar("vPub");
-  await carregarItens(); await carregarPrivado(); renderTudo();
+  try { await carregarItens(); } catch (e) { falhaBase(e); return; }
+  await carregarPrivado(); renderTudo();
 }
 function renderTudo() { $("#fonte").textContent = `Dados: ${S.fonte} · atualizado em ${fmtData(HOJE)}`; renderPub(); renderPlano(); renderRes(); }
 function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.t === id)); document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === id)); try { history.replaceState(null, "", "#" + id + location.search.replace(/^\?/, "?")); } catch (e) {} }
@@ -216,16 +205,15 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
 // ---------- início ----------
 (async function () {
   document.querySelectorAll(".tab").forEach(t => t.onclick = () => mostrar(t.dataset.t));
-  const [sec, comp] = await Promise.all([carregarJSON("data/secretarias-acompanhamento.json"), carregarJSON("data/compromissos-classificados.json").catch(() => [])]);
-  sec.forEach(s => S.sec[s.id] = s); S.comp = comp;
-  $("#fEixo").innerHTML += (await carregarJSON("data/itens.json")).eixos.map(e => `<option value="${e.id}">${e.id} · ${esc(e.nome)}</option>`).join("");
-  $("#fSt").innerHTML += Object.entries(STATUS).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
-  [$("#fEixo"), $("#fSec"), $("#fOrig"), $("#fSt")].forEach(s => s.onchange = renderLista);
-  document.addEventListener("click", e => { const b = e.target.closest("[data-ed]"); if (b) abrirEdicao(b.dataset.ed);
-    const imp = e.target.closest("[data-imp]"); if (imp) { imp.disabled = true; importarNoNavegador(imp.dataset.imp); } });
-  $("#fEdit").addEventListener("submit", salvarEdicao);
   await initFirebase();
-  await carregarItens();
+  if (!S.fb) { falhaBase(new Error("o Firebase não carregou")); return; }
+  try { await carregarBase(); await carregarItens(); } catch (e) { falhaBase(e); return; }
+  $("#fEixo").innerHTML += S.eixos.map(e => `<option value="${e.id}">${e.id} · ${esc(e.nome)}</option>`).join("");
+  $("#fOds").innerHTML += S.ods.map(o => `<option value="${o.numero}">ODS ${o.numero} · ${esc(o.nome)}</option>`).join("");
+  $("#fSt").innerHTML += Object.entries(STATUS).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
+  [$("#fEixo"), $("#fSec"), $("#fOrig"), $("#fSt"), $("#fOds")].forEach(s => s.onchange = renderLista);
+  document.addEventListener("click", e => { const b = e.target.closest("[data-ed]"); if (b) abrirEdicao(b.dataset.ed); });
+  $("#fEdit").addEventListener("submit", salvarEdicao);
   const us = [...new Set(S.itens.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
   $("#fSec").innerHTML += us.map(u => `<option value="${u}">${esc(uNome(u))}</option>`).join("");
   const q = new URLSearchParams(location.search); if (q.get("sec")) { $("#fSec").value = q.get("sec"); }

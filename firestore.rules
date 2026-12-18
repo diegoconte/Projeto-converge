@@ -18,12 +18,15 @@ service cloud.firestore {
     function ehAdminPerfil() { return temPerfil() && perfil().perfil == "admin"; }
     function ehDaSecretaria(sec) { return temPerfil() && perfil().perfil == "secretaria" && sec.split(":")[0] == perfil().secretaria; }
 
-    match /compromissos/{id} { allow read: if true; allow write: if ehAdmin(); }
-    match /indicadores/{id}  { allow read: if true; allow write: if ehAdmin(); }
-    match /ppa/{id}          { allow read: if true; allow write: if ehAdmin(); }
-    match /secretarias/{id}  { allow read: if true; allow write: if ehAdmin(); }
-    match /config/projeto    { allow read: if true; allow write: if ehAdmin(); }
-    match /metas/{id}        { allow read, write: if ehAdmin(); }
+    // Gestão da base: e-mail da lista OU perfil admin em usuarios/{email} (Diego e Raquel).
+    function podeGerir() { return ehAdmin() || ehAdminPerfil(); }
+
+    match /compromissos/{id} { allow read: if true; allow write: if podeGerir(); }
+    match /indicadores/{id}  { allow read: if true; allow write: if podeGerir(); }
+    match /ppa/{id}          { allow read: if true; allow write: if podeGerir(); }
+    match /secretarias/{id}  { allow read: if true; allow write: if podeGerir(); }
+    match /config/{doc}      { allow read: if true; allow write: if podeGerir(); }
+    match /metas/{id}        { allow read, write: if podeGerir(); }
 
     match /itens/{id} {
       allow read: if true;
