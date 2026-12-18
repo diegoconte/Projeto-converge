@@ -375,7 +375,7 @@ async function cadUsuarios() {
       ${sit === "aguardando" ? "<small>Sem conta — aprovar cria a conta no Authentication.</small>" : ""}
       ${sit === "ativo-sem-conta" ? "<small>Marcado ativo, mas a conta NÃO foi criada no Authentication.</small>" : ""}
       ${u.termo_aceito ? "<small>Termo de uso aceito.</small>" : ""}</span>
-      <span class="selo-status ${seloClasse}">${selo}</span></div>
+      <span class="selo-status ${seloClasse}">${selo}</span><span class="selo-status" title="Perfil: ${escC(u.perfil || "sem perfil")}">${{admin:"★ admin",secretaria:"◆ secretaria",visualizador:"● visualizador"}[u.perfil] || "○ sem perfil"}</span></div>
       <div class="usuario-campos">
       <label>Nome <input data-u-nome value="${escC(u.nome || "")}" placeholder="nome completo"></label>
       <label>E-mail <input value="${escC(email)}" readonly title="E-mail é a chave do cadastro"></label>
