@@ -96,6 +96,96 @@ $("#bSubTransparencia").onclick = async () => {
   b.disabled = false;
 };
 
+// Enquadramento aprovado por Diego (18/12/2026): 64 ações do Plano de
+// Governo sem meta_pai entram em meta existente correlata ou em 8 metas
+// novas. Idempotente, eixo alinhado ao da meta, status/percentual intactos.
+const ENQUADRAMENTO_EXISTENTES = {
+  "PR-M1.1": ["PG-1.3", "PG-1.6"],
+  "PR-M1.4": ["PG-1.7", "PG-1.10"],
+  "PR-M2.2": ["PG-4.3", "PG-4.8", "PG-4.15"],
+  "PR-M2.4": ["PG-4.19"],
+  "PR-M3.1": ["PG-6.4", "PG-6.5", "PG-8.10", "PG-8.11"],
+  "PR-M3.4": ["PG-6.6"],
+  "PR-M4.2": ["PG-3.10"],
+  "PR-M4.3": ["PG-7.4", "PG-7.6", "PG-7.7", "PG-8.3", "PG-8.5", "PG-8.6", "PG-8.7", "PG-8.12", "PG-9.8", "PG-9.9", "PG-9.10", "PG-9.11"],
+  "PR-M4.4": ["PG-11.2", "PG-11.3", "PG-11.8"],
+  "PG-8.2": ["PG-8.8", "PG-9.12"],
+  "PG-9.5": ["PG-9.6"],
+  "PR-M5.1": ["PG-3.2", "PG-3.3", "PG-3.4", "PG-3.6", "PG-3.7", "PG-9.2", "PG-12.3"],
+  "PR-M5.3": ["PG-9.7"],
+};
+const ENQUADRAMENTO_NOVAS = [
+  ["PG-M-ENQ1", "Valorizar e capacitar os servidores municipais", "E1", ["PG-1.4", "PG-1.9"]],
+  ["PG-M-ENQ2", "Fortalecer a produção rural e o escoamento das safras", "E5", ["PG-2.1", "PG-2.2", "PG-2.10"]],
+  ["PG-M-ENQ3", "Fortalecer cultura, turismo e eventos do município", "E5", ["PG-3.9", "PG-4.18", "PG-5.4", "PG-5.5", "PG-5.6"]],
+  ["PG-M-ENQ4", "Ampliar tempo, tecnologia e oportunidades de aprendizagem", "E2", ["PG-4.7", "PG-4.12", "PG-4.13", "PG-4.16"]],
+  ["PG-M-ENQ5", "Educação inclusiva, cidadã e sem violência", "E2", ["PG-5.1", "PG-12.4", "PG-12.5"]],
+  ["PG-M-ENQ6", "Promover esporte e vida ativa", "E3", ["PG-10.4", "PG-10.6"]],
+  ["PG-M-ENQ7", "Defesa Civil forte e prevenção de desastres", "E4", ["PG-9.13", "PG-11.11", "PG-11.13"]],
+  ["PG-M-ENQ8", "Autonomia e direitos das mulheres", "E5", ["PG-12.6", "PG-12.7"]],
+];
+$("#bEnquadramento").onclick = async () => {
+  const b = $("#bEnquadramento"); b.disabled = true;
+  try {
+    const snap = await getDocs(collection(db, "itens"));
+    const itens = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const porId = new Map(itens.map(i => [i.id, i]));
+    const agora = new Date().toISOString();
+    const lote = writeBatch(db);
+    let criadas = 0, enquadradas = 0, puladas = 0;
+    const destinos = []; // [metaId, eixo, [acaoId...]]
+    for (const [metaId, acoes] of Object.entries(ENQUADRAMENTO_EXISTENTES)) {
+      const meta = porId.get(metaId);
+      if (!meta) { puladas += acoes.length; log(`Enquadramento: meta ${metaId} não encontrada — ${acoes.length} ação(ões) pulada(s).`); continue; }
+      destinos.push([metaId, meta.eixo, acoes]);
+    }
+    for (const [id, titulo, eixo, acoes] of ENQUADRAMENTO_NOVAS) {
+      const existente = porId.get(id) || itens.find(i => i.nivel === "meta" && normTitulo(i.titulo) === normTitulo(titulo));
+      if (existente) { destinos.push([existente.id, existente.eixo || eixo, acoes]); continue; }
+      const primeira = porId.get(acoes[0]);
+      const nova = { origem: "plano_governo", compromisso: null, titulo, entregavel: null,
+        secretaria: primeira?.secretaria || "GAB", corresponsaveis: [], nivel: "meta",
+        meta_pai: null, eixo, indicadores: [...new Set(acoes.flatMap(a => porId.get(a)?.indicadores || []))],
+        ods: [...new Set(acoes.flatMap(a => porId.get(a)?.ods || []))], ods_status: "proposta",
+        prazo: null, status: "nao_iniciado", percentual: 0, tem_evidencia: false, teste: false,
+        kpis: [], valor_disponibilizado: null, secretario_responsavel: null,
+        visibilidade: "publico", grupos: [],
+        objetivo_publico: gerarObjetivoPublico({ titulo }), criado_em: agora, atualizado_em: agora };
+      lote.set(doc(db, "itens", id), nova);
+      lote.set(doc(db, "itens_privado", id),
+        { responsavel_nome: null, responsavel_email: null, prioridade: null, evidencia: null, responsaveis: [] });
+      lote.set(doc(collection(db, "itens_privado", id, "historico")),
+        { data: serverTimestamp(), quem: usuario.email,
+          mudanca: { criado: true, nivel: "meta", enquadramento: true },
+          nota: "meta criada pelo enquadramento aprovado (admin)" });
+      porId.set(id, { id, ...nova }); criadas++;
+      destinos.push([id, eixo, acoes]);
+    }
+    for (const [metaId, eixo, acoes] of destinos) {
+      for (const acaoId of acoes) {
+        const acao = porId.get(acaoId);
+        if (!acao) { puladas++; log(`Enquadramento: ação ${acaoId} não encontrada — pulada.`); continue; }
+        if (acao.meta_pai === metaId && acao.eixo === eixo) { puladas++; continue; }
+        if (acao.meta_pai && acao.meta_pai !== metaId) {
+          puladas++; log(`Enquadramento: ${acaoId} já está em ${acao.meta_pai} — mantida, não sobrescrita.`); continue;
+        }
+        lote.update(doc(db, "itens", acaoId), { meta_pai: metaId, eixo, atualizado_em: agora });
+        lote.set(doc(collection(db, "itens_privado", acaoId, "historico")),
+          { data: serverTimestamp(), quem: usuario.email,
+            mudanca: { meta_pai: metaId, eixo },
+            nota: "enquadramento aprovado pelo admin" });
+        enquadradas++;
+      }
+    }
+    if (criadas || enquadradas) await lote.commit();
+    if (criadas || enquadradas) avisar("Enquadramento aplicado",
+      `${criadas} meta(s) nova(s), ${enquadradas} ação(ões) enquadrada(s), ${puladas} pulada(s)`, { email: usuario.email });
+    log(`Enquadramento: ${criadas} meta(s) nova(s) criada(s), ${enquadradas} ação(ões) enquadrada(s), ${puladas} pulada(s) (já enquadrada, em outra meta ou não encontrada). Rodar de novo não duplica.`);
+    mensagensAdmin(); metasAdminCarregar();
+  } catch (e) { log("Erro ao aplicar enquadramento: " + (e.code || e.message)); }
+  b.disabled = false;
+};
+
 // ---------- Cadastros (decisão Diego 18/12/2026) ----------
 // Interface gráfica para editar tudo que é selecionável, sem entrar no Firebase.
 // Grava em config/listas (fonte que referencias.js lê) e espelha nas coleções ref_*.
