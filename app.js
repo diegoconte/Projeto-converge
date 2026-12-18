@@ -512,7 +512,8 @@ function vIgma() {
     const x = itens.filter(i => i.pilar === pilar && i.secretaria === sec);
     corpo = `<h3>${esc(pilar)} · ${esc(sec)}</h3>` + tabela(
       ["Código", "Indicador", "Governabilidade", "Compromissos que citam", "Leitura gerencial", "ODS (proposta)"],
-      x.map(i => [esc(i.codigo), esc(i.nome || i.indicador), badge(i.governabilidade),
+      x.map(i => [`<button type="button" class="link-botao" data-indicador="${esc(i.codigo)}" title="Ver gráfico do indicador">${esc(i.codigo)}</button>`,
+        `<button type="button" class="link-botao" data-indicador="${esc(i.codigo)}" title="Ver gráfico do indicador">${esc(i.nome || i.indicador)}</button>`, badge(i.governabilidade),
         esc(lista(i.compromissos)), esc(i.leitura || i.leitura_gerencial), odsChips(i.ods)]));
   }
   $("#app").innerHTML = heroInterno("tig", "Matriz · 99 indicadores", "IGMA × Secretarias", "Escolha um pilar, depois a secretaria, para ver os indicadores. Indicador é régua de medição do KPI — o objetivo de cada meta é o interesse público.")
@@ -687,6 +688,96 @@ const mFolhas = arr => arr.flatMap(i => { const f = mFilhas(i); return f.length 
 const unidadesDe = m => mFolhas(m.semAcoes ? [m.item] : m.acoes);
 const pctDe = arr => arr.length ? Math.round(arr.filter(mFeito).length / arr.length * 100) : 0;
 const barraM = (arr) => { const p = pctDe(arr); return `<div class="barra"><i style="width:${p}%"></i></div><p class="detalhe">${arr.filter(mFeito).length} de ${arr.length} entregas feitas (subações/ações) · ${p}%</p>`; };
+
+// ---------- Gráfico por seleção (Diego 18/12/2026): mesmo desenho da gestão
+// (SVG próprio, índigo/verde/ouro). Ao selecionar meta/ação/subação ou
+// indicador IGMA: total geral + prazo acumulado do item + executado do item,
+// só com dado real — sem prazo, mostra o estado atual e não inventa data.
+const gMesNome = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const gMesDe = d => /^\d{4}-\d{2}/.test(String(d || "")) ? String(d).slice(0, 7) : null;
+const gRotuloMes = m => gMesNome[Number(m.slice(5, 7)) - 1] + "/" + m.slice(2, 4);
+const gSomaMes = (m, d) => { const [y, mm] = m.split("-").map(Number);
+  const t = y * 12 + (mm - 1) + d;
+  return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, "0")}`; };
+function gMesesEntre(a, b) {
+  const out = []; let [y, m] = a.split("-").map(Number); const [yf, mf] = b.split("-").map(Number);
+  while ((y < yf || (y === yf && m <= mf)) && out.length < 60) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`); if (++m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+function graficoLinhaSel(titulo, sub, rotulos, series) {
+  const W = 720, H = 250, L = 46, R = 18, T = 16, B = 32, n = rotulos.length;
+  const ymax = Math.max(1, ...series.flatMap(x => x.pontos));
+  const x = i => L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
+  const y = v => T + (1 - v / ymax) * (H - T - B);
+  const grade = [0, .25, .5, .75, 1].map(f => { const v = Math.round(ymax * f);
+    return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e1f2"/>` +
+      `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#5a5874">${v}</text>`; }).join("");
+  const rotX = [...new Set([0, Math.floor((n - 1) / 2), n - 1])].map(i =>
+    `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="#5a5874">${esc(rotulos[i])}</text>`).join("");
+  const linhas = series.map(ser => {
+    const pts = ser.pontos.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    const area = ser.area ? `<polygon points="${x(0).toFixed(1)},${y(0)} ${pts} ${x(n - 1).toFixed(1)},${y(0)}" fill="${ser.cor}" opacity="0.12"/>` : "";
+    const pontos = n <= 36 ? ser.pontos.map((v, i) =>
+      `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.2" fill="#fff" stroke="${ser.cor}" stroke-width="2"><title>${esc(rotulos[i])}: ${v}</title></circle>`).join("") : "";
+    return area + `<polyline points="${pts}" fill="none" stroke="${ser.cor}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"${ser.tracejado ? ' stroke-dasharray="7 5"' : ""}/>` + pontos +
+      `<text x="${x(n - 1) - 4}" y="${y(ser.pontos[n - 1]) - 9}" text-anchor="end" font-size="14" font-weight="700" fill="${ser.cor}">${ser.pontos[n - 1]}</text>`;
+  }).join("");
+  const legenda = series.map(ser =>
+    `<span><i class="grafico-traco ${ser.classe || ""}"></i>${esc(ser.nome)}</span>`).join("");
+  return `<div class="grafico-cartao"><h3>${esc(titulo)}</h3><p class="grafico-sub">${sub}</p>` +
+    `<svg class="grafico-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">${grade}${linhas}${rotX}</svg>` +
+    `<div class="grafico-legenda">${legenda}</div></div>`;
+}
+function graficoSelecao(folhasItem, prazoFallback) {
+  const folhas = [...new Map((folhasItem || []).map(i => [i.id, i])).values()];
+  const total = [...new Map(mFolhas(M.itens.filter(i => !i.meta_pai && !i.acao_pai)).map(i => [i.id, i])).values()];
+  const feitas = folhas.filter(mFeito).length;
+  const prazoDe = i => gMesDe(i.prazo) || gMesDe(prazoFallback);
+  const comPrazo = folhas.filter(i => prazoDe(i));
+  if (!folhas.length || !comPrazo.length) {
+    return `<div class="grafico-cartao"><h3>Prazo × executado</h3>` +
+      `<p class="grafico-sub">Estado atual: ${feitas} de ${folhas.length} entrega(s)-folha feita(s). ` +
+      `Sem prazo definido nas entregas, a linha de prazo acumulado não é desenhada — data não se inventa.</p></div>`;
+  }
+  const concluidas = comPrazo.filter(mFeito);
+  const semData = concluidas.filter(i => !gMesDe(i.atualizado_em)).length;
+  const mesesItem = [...comPrazo.map(prazoDe),
+    ...concluidas.map(i => gMesDe(i.atualizado_em)).filter(Boolean)].sort();
+  let ini = mesesItem[0], fim = mesesItem[mesesItem.length - 1];
+  if (ini === fim) { ini = gSomaMes(ini, -1); fim = gSomaMes(fim, 1); }
+  const meses = gMesesEntre(ini, fim);
+  const acum = (arr, dataDe) => meses.map(m => arr.filter(i => dataDe(i) && dataDe(i) <= m).length);
+  return graficoLinhaSel("Prazo × executado",
+    `Entregas-folha acumuladas por mês: ${comPrazo.length} de ${folhas.length} deste item com prazo` +
+    (prazoFallback && folhas.some(i => !gMesDe(i.prazo)) ? " (folha sem prazo usa o prazo do item selecionado)" : "") +
+    `; total geral = ${total.length} entregas-folha do sistema. Executado = concluídas pela data de atualização registrada` +
+    (semData ? ` (${semData} concluída(s) sem data fora da linha)` : "") + ".",
+    meses.map(gRotuloMes),
+    [{ nome: "Total geral (prazo acumulado)", cor: "#c9a227", tracejado: true, classe: "meta ouro",
+       pontos: acum(total, i => gMesDe(i.prazo)) },
+     { nome: "Prazo acumulado deste item", cor: "#262262", tracejado: true, classe: "meta",
+       pontos: acum(comPrazo, prazoDe) },
+     { nome: "Executado deste item", cor: "#1f6b3a", area: true, classe: "executado",
+       pontos: acum(concluidas, i => gMesDe(i.atualizado_em)) }]);
+}
+const codIndicador = c => String(c || "").split(" ")[0];
+function indicadorHTML(cod) {
+  const codigo = codIndicador(cod);
+  const ind = (D.indicadores || []).find(i => i.codigo === codigo);
+  const ligados = M.itens.filter(i => (i.indicadores || []).some(c => codIndicador(c) === codigo));
+  const folhas = ligados.flatMap(i => mFolhas([i]));
+  return `<div class="ficha-cab"><span class="tag">Indicador IGMA</span><span class="tag">${esc(codigo)}</span></div>
+    <h3>${esc(ind ? ind.nome || ind.indicador || codigo : codigo)}</h3>
+    <p class="ajuda">Régua de medição (metodologia IGMA), não o objetivo. O gráfico soma as entregas-folha das metas e ações ligadas a este indicador.</p>
+    ${graficoSelecao(folhas, null)}
+    <h4>Metas e ações ligadas (${ligados.length})</h4>
+    ${ligados.length ? `<ul class="ficha-filhas">${ligados.map(f =>
+      `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mStatus(f)[1]}</li>`).join("")}</ul>`
+      : "<p>Nenhuma meta ou ação ligada a este indicador no acompanhamento.</p>"}`;
+}
+
 const enc = encodeURIComponent;
 function migalhasGen(partes) { // [[rótulo, href|null], ...]
   return `<nav class="migalhas" aria-label="Caminho">${partes.map(([r, h]) =>
@@ -878,7 +969,7 @@ function fichaHTML(i) {
   const mae = i.nivel === "subacao" ? M.itens.find(x => x.id === i.acao_pai) : i.meta_pai ? M.itens.find(x => x.id === i.meta_pai) : null;
   const inds = (i.indicadores || []).length ? i.indicadores : (mae?.indicadores || []); // ação herda os indicadores da meta
   const kpis = (i.kpis || []).length ? i.kpis.map(k => `<li><b>${mDef(k.nome)}</b> — base ${mDef(k.linha_base)} · atual ${mDef(k.valor_atual)} · meta ${mDef(k.meta)} ${esc(k.unidade || "")}${k.fonte ? ` · fonte: ${esc(k.fonte)}` : ""}</li>`).join("")
-    : inds.length ? inds.map(c => `<li>${esc(nomeIndicador(c))} <span class="ajuda">(indicador do IGMA${mae && !(i.indicadores || []).length ? " da meta" : ""}; linha de base e meta a definir)</span></li>`).join("") : "<li>KPI a definir</li>";
+    : inds.length ? inds.map(c => `<li><button type="button" class="link-botao" data-indicador="${esc(c)}" title="Ver gráfico do indicador">${esc(nomeIndicador(c))}</button> <span class="ajuda">(indicador do IGMA${mae && !(i.indicadores || []).length ? " da meta" : ""}; linha de base e meta a definir)</span></li>`).join("") : "<li>KPI a definir</li>";
   const odsN = n => { const o = M.ods.find(x => x.numero === n); return o ? `ODS ${n} · ${esc(o.nome)}` : `ODS ${n}`; };
   const odsLista = filhas.length ? odsUniao([i, ...mFolhas(filhas)]) : (i.ods || []);
   return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag">${esc(i.eixo)}</span>` : ""}${seloPlano(i)}</div>
@@ -898,9 +989,25 @@ function fichaHTML(i) {
       <dt>Evidência</dt><dd>${i.tem_evidencia ? "registrada" : "não registrada"}</dd>
       <dt>ODS</dt><dd>${odsLista.length ? odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ") : "sem ODS (sem relação clara)"}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
     </dl>
+    ${graficoSelecao(mFolhas([i]), i.prazo)}
     ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mStatus(f)[1]}</li>`).join("")}</ul>` : ""}
     <p class="ajuda">Dados pessoais (nome e e-mail de quem executa) e evidências ficam na <a href="acompanhamento.html?gestao=1#vRes">área restrita de gestão</a>.</p>`;
 }
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-indicador]"); if (!b) return;
+  try { await carregarMetas(); } catch (e) { return; }
+  let d = document.getElementById("dlgFicha");
+  if (!d) {
+    document.body.insertAdjacentHTML("beforeend", `<dialog id="dlgFicha" class="ficha" aria-labelledby="fichaTit"><div class="ficha-corpo" id="fichaCorpo"></div>
+      <form method="dialog" class="ficha-acoes"><button class="btn btn-amarelo" value="fechar">Fechar</button></form></dialog>`);
+    d = document.getElementById("dlgFicha");
+    d.addEventListener("click", e => { if (e.target === d) d.close(); });
+  }
+  document.getElementById("fichaCorpo").innerHTML = indicadorHTML(b.dataset.indicador);
+  document.querySelector("#fichaCorpo h3")?.setAttribute("id", "fichaTit");
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+});
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-ficha]"); if (!b || !M.itens) return;
   const i = M.itens.find(x => x.id === b.dataset.ficha); if (!i) return;

@@ -96,3 +96,8 @@
   .painel-lateral nav{gap:2px}
   .painel-lateral a{padding-top:7px;padding-bottom:7px}
 }
+
+/* Gráfico por seleção dentro de modal/ficha + indicador clicável */
+.grafico-cartao{margin:14px 0}
+.link-botao{background:none;border:0;padding:0;color:#262262;font:inherit;
+  font-weight:600;text-decoration:underline;cursor:pointer;text-align:left}

@@ -322,6 +322,69 @@ function renderGraficos(I) {
   el.innerHTML = cartao1 + cartao2;
 }
 
+
+// ---------- Gráfico por seleção (Diego 18/12/2026): ao abrir meta/ação/
+// subação ou indicador IGMA, linha do total geral + prazo acumulado do
+// item + executado do item, só com dado real (sem prazo, sem linha).
+const somaMes = (m, d) => { const [y, mm] = m.split("-").map(Number);
+  const t = y * 12 + (mm - 1) + d;
+  return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, "0")}`; };
+function subarvore(i, prof = 0) {
+  return prof > 4 ? [i] : [i, ...filhasDe(i).flatMap(f => subarvore(f, prof + 1))];
+}
+const folhasDoItem = i => unidades(subarvore(i));
+function graficoSelecao(folhasItem, prazoFallback) {
+  const folhas = folhasItem.filter(i => !i.teste);
+  const total = unidades(visiveis(S.itens).filter(i => !i.teste));
+  const feitas = folhas.filter(feito).length;
+  const prazoDe = i => mesDe(i.prazo) || mesDe(prazoFallback);
+  const comPrazo = folhas.filter(i => prazoDe(i));
+  if (!folhas.length || !comPrazo.length) {
+    return `<div class="grafico-cartao"><h3>Prazo × executado</h3>` +
+      `<p class="grafico-sub">Estado atual: ${feitas} de ${folhas.length} entrega(s)-folha feita(s). ` +
+      `Sem prazo definido nas entregas, a linha de prazo acumulado não é desenhada — data não se inventa. ` +
+      `Defina o prazo na edição e o gráfico aparece.</p></div>`;
+  }
+  const concluidas = comPrazo.filter(feito);
+  const semData = concluidas.filter(i => !mesDe(i.atualizado_em)).length;
+  const mesesItem = [...comPrazo.map(prazoDe),
+    ...concluidas.map(i => mesDe(i.atualizado_em)).filter(Boolean)].sort();
+  let ini = mesesItem[0], fim = mesesItem[mesesItem.length - 1];
+  if (ini === fim) { ini = somaMes(ini, -1); fim = somaMes(fim, 1); }
+  const meses = mesesEntre(ini, fim);
+  const acum = (arr, dataDe) => meses.map(m => arr.filter(i => dataDe(i) && dataDe(i) <= m).length);
+  return graficoLinha("Prazo × executado",
+    `Entregas-folha acumuladas por mês: ${comPrazo.length} de ${folhas.length} deste item com prazo` +
+    (prazoFallback && folhas.some(i => !mesDe(i.prazo)) ? " (folha sem prazo usa o prazo do item selecionado)" : "") +
+    `; total geral = ${total.length} entregas-folha do sistema. Executado = concluídas pela data de atualização registrada` +
+    (semData ? ` (${semData} concluída(s) sem data fora da linha)` : "") + ".",
+    meses.map(rotuloMes),
+    [{ nome: "Total geral (prazo acumulado)", cor: "#c9a227", tracejado: true, classe: "meta ouro",
+       pontos: acum(total, i => mesDe(i.prazo)) },
+     { nome: "Prazo acumulado deste item", cor: "#262262", tracejado: true, classe: "meta",
+       pontos: acum(comPrazo, prazoDe) },
+     { nome: "Executado deste item", cor: "#1f6b3a", area: true, classe: "executado",
+       pontos: acum(concluidas, i => mesDe(i.atualizado_em)) }]);
+}
+const codIndicador = c => String(c || "").split(" ")[0];
+function abrirIndicador(cod) {
+  const codigo = codIndicador(cod);
+  const ligados = visiveis(S.itens).filter(i => !i.teste &&
+    (i.indicadores || []).some(c => codIndicador(c) === codigo));
+  const folhas = [...new Map(ligados.flatMap(i => folhasDoItem(i)).map(i => [i.id, i])).values()];
+  detalhando = null;
+  $("#detConteudo").innerHTML = `
+    <div class="meta"><span class="tag">Indicador IGMA</span><span class="id">${esc(codigo)}</span></div>
+    <h3>${esc(codigo)}</h3>
+    <p class="small">Régua de medição (metodologia IGMA), não o objetivo. O gráfico soma as entregas-folha das metas e ações ligadas a este indicador.</p>
+    ${graficoSelecao(folhas, null)}
+    <h4>Metas e ações ligadas (${ligados.length})</h4>
+    ${ligados.length ? `<ul>${ligados.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${pctOf(f)}% ${stChip(f)}</li>`).join("")}</ul>`
+      : "<p>Nenhuma meta ou ação ligada a este indicador no acompanhamento.</p>"}`;
+  $("#detEditar").hidden = true; $("#detSub").hidden = true;
+  if (!$("#dlgDetalhe").open) $("#dlgDetalhe").showModal();
+}
+
 function renderRes() {
   if (!S.user) return;
   const I = visiveis(S.itens), atr = I.filter(i => stOf(i) === "atrasado");
@@ -400,6 +463,7 @@ async function abrirDetalhe(id) {
     ${i.entregavel ? `<p><b>Entregável:</b> ${esc(i.entregavel)}</p>` : ""}
     <div class="pbar"><i style="width:${p}%"></i></div>
     <div class="meta"><span>Andamento: ${filhas.length ? `${filhas.filter(x => pctOf(x) === 100).length} de ${filhas.length} ${i.nivel === "meta" ? "ações" : "subações"} feitas (${p}%)` : feito(i) ? "Feito (100%)" : "Não feito (0%)"}</span></div>
+    ${graficoSelecao(folhasDoItem(i), i.prazo)}
     <h4>KPIs</h4>${(i.kpis || []).length ? i.kpis.map(kpiHTML).join("") : "<p>KPI a definir</p>"}
     <div class="det-grid">
       <span><b>Início/registro:</b> ${ouDef(i.criado_em ? fmtData(String(i.criado_em).slice(0, 10)) : null)}</span>
@@ -411,7 +475,7 @@ async function abrirDetalhe(id) {
       <span><b>Secretário responsável:</b> ${ouDef(i.secretario_responsavel)}</span>
       <span><b>Responsáveis:</b> ${resp.length ? resp.map(esc).join(", ") : "a definir"}</span>
       <span><b>Compromisso:</b> ${ouDef(i.compromisso)}</span>
-      <span><b>Indicadores IGMA:</b> ${(i.indicadores || []).length ? i.indicadores.map(esc).join(", ") : "a definir"}</span>
+      <span><b>Indicadores IGMA:</b> ${(i.indicadores || []).length ? i.indicadores.map(c => `<button type="button" class="link-botao" data-indicador="${esc(c)}" title="Ver gráfico do indicador">${esc(c)}</button>`).join(", ") : "a definir"}</span>
     </div>
     ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${pctOf(f)}% ${stChip(f)}</li>`).join("")}</ul>` : ""}
     ${(i.ods || []).length ? `<h4>ODS</h4><div class="meta">${odsChips(i.ods)}</div>` : ""}
@@ -634,6 +698,8 @@ function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.se
   // e o listener de salvar rodava, prendendo o diálogo aberto).
   $("#eCancel").onclick = () => $("#dlgEdit").close();
   $("#subCancel").onclick = () => $("#dlgSub").close();
+  document.addEventListener("click", e => { const b = e.target.closest("[data-indicador]");
+    if (b) abrirIndicador(b.dataset.indicador); });
   document.addEventListener("click", e => { const a = e.target.closest("[data-det-link]");
     if (a) { e.preventDefault(); $("#dlgDetalhe").close(); abrirDetalhe(a.dataset.detLink); } });
   $("#detSub").onclick = () => { if (!detalhando) return;
