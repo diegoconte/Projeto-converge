@@ -1,10 +1,11 @@
-// Projeto Converge – acompanhamento (visão pública + restrita)
+// Projeto Converge – gestão restrita (a visão pública está compilada em index.html#tmetas;
+// acompanhamento.html sem ?gestao=1 redireciona para lá). Plano de Governo: consumo interno.
 // Dados: só Firestore — `itens`, `secretarias`, `compromissos` e `config/acompanhamento` (eixos e ODS). Sem arquivo de reserva.
 // Dados restritos: Firestore coleção `itens_privado/{id}` (responsável, prioridade, evidência, histórico)
 // e perfis em `usuarios/{email}` = { perfil: "admin" | "secretaria", secretaria: "SSA" }.
 // Configuração do Firebase: js/firebase-config.js deve exportar `firebaseConfig` (o mesmo da lancamento.html).
 
-import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, LISTAS_PADRAO } from "./referencias.js";
+import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, LISTAS_PADRAO, objetivoPublicoDe, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
 const FBV = "https://www.gstatic.com/firebasejs/10.12.2/";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -61,6 +62,8 @@ const unidades = arr => { const ids = new Set(arr.map(i => i.id));
 const pctAcoes = arr => { const a = unidades(arr);
   return a.length ? Math.round(a.filter(feito).length / a.length * 100) : 0; };
 const contFeitas = arr => { const a = unidades(arr); return `${a.filter(feito).length} de ${a.length}`; };
+const seloPlano = i => i && i.origem === "plano_governo"
+  ? `<span class="selo-plano" title="Meta pactuada no Plano de Governo">Pactuada no Plano de Governo</span>` : "";
 const stChip = i => { const s = stOf(i); return `<span class="st st-${s}">${STATUS[s]}</span>`; };
 const diasAtraso = i => Math.max(0, Math.round((new Date(HOJE) - new Date(i.prazo)) / 864e5));
 const fmtData = d => d ? d.split("-").reverse().join("/") : "sem prazo";
@@ -158,10 +161,11 @@ function kpis(el, arr) {
   $(el).innerHTML = arr.map(([v, l, c]) => `<div class="${c || ""}"><b>${v}</b><span>${l}</span></div>`).join("");
 }
 function renderPub() {
+  if (!document.querySelector("#pubKpi")) return; // visão pública mora em index.html#tmetas
   const I = visiveis(S.itens).filter(i => !i.teste || S.user); // demonstração só logado; privado/grupos conforme perfil
   const U = unidades(I), conc = U.filter(feito).length, atrasadas = U.filter(i => stOf(i) === "atrasado").length;
   const med = pctAcoes(I);
-  kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "do prêmio IGMA"], [`${conc}/${U.length}`, "entregas concluídas (folhas: subações, ações e metas sem filhas)", "k-ok"], [med + "%", "andamento (entregas concluídas ÷ total)"], [I.filter(i => !i.prazo).length, "sem prazo definido"]]);
+  kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "metodologia IGMA (indicadores)"], [`${conc}/${U.length}`, "entregas concluídas (folhas: subações, ações e metas sem filhas)", "k-ok"], [med + "%", "andamento (entregas concluídas ÷ total)"], [I.filter(i => !i.prazo).length, "sem prazo definido"]]);
   $("#pubEixos").innerHTML = S.eixos.map(e => { const x = I.filter(i => i.eixo === e.id); const p = pctAcoes(x);
     return `<div><span><b style="text-align:left">${e.id}</b> · ${esc(e.nome)}</span><div class="bar"><i style="width:${p}%"></i></div><b>${p}% · ${x.length}</b></div>`; }).join("");
   const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
@@ -179,7 +183,7 @@ function card(i, restrito) {
   return `<div class="card clicavel" style="--c:${c}" data-det="${esc(i.id)}" role="button" tabindex="0" title="Abrir detalhe">
     <div style="display:flex;gap:10px;align-items:baseline">${restrito && pv.prioridade ? `<span class="pri">#${pv.prioridade}</span>` : ""}<span class="id">${esc(i.id)}</span>${stChip(i)}${i.teste ? '<span class="tag demo">demonstração</span>' : ""}</div>
     <div class="t">${esc(i.titulo)}</div>
-    <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}<span class="tag">${i.origem === "plano_governo" ? "Plano de Governo " + esc(i.compromisso) : "Prêmio IGMA"}</span><span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo)}</span></div>
+    <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}${seloPlano(i)}${i.origem === "premio_igma" ? '<span class="tag">Metodologia IGMA</span>' : ""}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo)}</span></div>
     ${(i.ods || []).length ? `<div class="meta">${odsChips(i.ods)}</div>` : ""}
     <div class="meta"><span>Prazo: ${fmtData(i.prazo)}</span>${(i.indicadores || []).length ? `<span>IGMA: ${i.indicadores.map(esc).join(", ")}</span>` : ""}</div>
     <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${temFilhas(i.id) ? pctOf(i) + "% das " + (i.nivel === "meta" ? "ações" : "subações") + " concluídas" : (feito(i) ? "Feito" : "Não feito")}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
@@ -192,12 +196,13 @@ const normTxt = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u
 function bateBusca(i, q) {
   const termos = normTxt(q).split(/\s+/).filter(Boolean); if (!termos.length) return true;
   const pv = S.priv[i.id] || {};
-  const alvo = normTxt([i.id, i.titulo, i.entregavel, i.compromisso, i.eixo, uNome(uKey(i.secretaria)),
+  const alvo = normTxt([i.id, i.titulo, i.entregavel, objetivoPublicoDe(i), i.compromisso, i.eixo, uNome(uKey(i.secretaria)),
     (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" "),
     pv.responsavel_nome, STATUS[stOf(i)]].join(" "));
   return termos.every(t => alvo.includes(t));
 }
 function renderLista() {
+  if (!document.querySelector("#pubLista")) return;
   const f = { e: $("#fEixo").value, s: $("#fSec").value, o: $("#fOrig").value, st: $("#fSt").value, ods: +$("#fOds").value || 0 };
   const r = visiveis(S.itens).filter(i => bateBusca(i, $("#fBusca").value) && (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || (i.ods || []).includes(f.ods)));
   $("#pubCount").textContent = `${r.length} metas, ações e subações`;
@@ -287,6 +292,8 @@ async function abrirDetalhe(id) {
   $("#detConteudo").innerHTML = `
     <div class="meta"><span class="id">${esc(i.id)}</span>${stChip(i)}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
     <h3>${esc(i.titulo || "sem título")}</h3>
+    <div class="objetivo-publico"><span>Objetivo (interesse público)</span><p>${esc(objetivoPublicoDe(i))}</p></div>
+    ${i.origem === "plano_governo" ? `<p class="small">${seloPlano(i)} Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso ${esc(i.compromisso)})` : ""} — compromisso assumido publicamente com a população.</p>` : ""}
     <p class="small trilha">${trilha}</p>
     ${i.entregavel ? `<p><b>Entregável:</b> ${esc(i.entregavel)}</p>` : ""}
     <div class="pbar"><i style="width:${p}%"></i></div>
@@ -366,6 +373,7 @@ function abrirEdicao(id) {
   $("#eSt").value = ["concluido", "suspenso"].includes(i.status) ? i.status : "nao_iniciado";
   // Meta com ações: o andamento vem das ações; o status da meta não é editado à mão.
   $("#eSt").disabled = temFilhas(i.id); // com filhas, andamento vem de baixo $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
+  $("#eObjetivo").value = objetivoPublicoDe(i);
   $("#eRn").value = pv.responsavel_nome || ""; $("#eRe").value = pv.responsavel_email || ""; $("#eEv").value = pv.evidencia || ""; $("#eNt").value = "";
   $("#eValor").value = i.valor_disponibilizado ?? ""; $("#eSecretario").value = i.secretario_responsavel || "";
   $("#eVis").value = visOf(i);
@@ -391,9 +399,11 @@ async function salvarEdicao(ev) {
   ev.preventDefault();
   if (ev.submitter && ev.submitter.id !== "eOk") { $("#dlgEdit").close(); return; } const i = editando, { fs, db } = S.fb || {};
   if (!fs) { $("#eErro").textContent = "Sem conexão com o Firebase."; $("#eErro").hidden = false; return; }
+  if (finalidadePremio($("#eObjetivo").value)) { $("#eErro").textContent = "O objetivo é o interesse público — nunca garantir prêmio ou índice. Reescreva a finalidade para a população."; $("#eErro").hidden = false; return; }
   if ($("#eSt").value === "concluido" && !$("#eEv").value.trim()) { $("#eErro").textContent = "Para marcar como Feito, registre a evidência (link ou descrição do documento)."; $("#eErro").hidden = false; return; }
   const agora = new Date().toISOString(), pc = $("#eSt").value === "concluido" ? 100 : 0; // binário: percentual calculado
   const pub = { status: $("#eSt").value, percentual: pc, tem_evidencia: !!$("#eEv").value.trim(), atualizado_em: agora,
+    objetivo_publico: $("#eObjetivo").value.trim() || gerarObjetivoPublico(i),
     kpis: lerKpis(), valor_disponibilizado: $("#eValor").value === "" ? null : +$("#eValor").value,
     secretario_responsavel: $("#eSecretario").value.trim() || null };
   if (isAdmin()) { pub.prazo = $("#ePz").value || null; pub.visibilidade = $("#eVis").value;
@@ -434,6 +444,7 @@ async function criarSubacao(ev) {
     prazo: $("#subPrazo").value || null, status: "nao_iniciado", percentual: 0, tem_evidencia: false,
     teste: false, kpis: [], valor_disponibilizado: null, secretario_responsavel: pai.secretario_responsavel || null,
     visibilidade: visOf(pai), grupos: pai.grupos || [], criado_em: agora, atualizado_em: agora };
+  novo.objetivo_publico = gerarObjetivoPublico(novo);
   try {
     const lote = fs.writeBatch(db);
     lote.set(fs.doc(db, "itens", id), novo);
@@ -451,9 +462,10 @@ async function criarSubacao(ev) {
 async function aoMudarUsuario(u) {
   S.user = u; S.perfil = null;
   if (u && S.fb) { try { const d = await S.fb.fs.getDoc(S.fb.fs.doc(S.fb.db, "usuarios", u.email.toLowerCase())); S.perfil = d.exists() ? d.data() : null; } catch (e) {} }
-  $("#btnLogin").hidden = !!u; $("#btnSair").hidden = !u; $("#tabRes").hidden = !u;
+  $("#btnLogin").hidden = !!u; $("#btnSair").hidden = !u; $("#tabRes").hidden = !u; $("#tabPlano").hidden = !u;
+  const aviso = $("#resLoginAviso"); if (aviso) aviso.hidden = !!u;
   $("#quem").textContent = u ? `${u.email}${S.perfil ? " · " + (S.perfil.perfil === "admin" ? "gestão" : uCurto(S.perfil.secretaria)) : " · sem perfil"}` : "";
-  if (!u && $("#vRes").classList.contains("on")) mostrar("vPub");
+  if (!u) mostrar("vRes"); // sem login: só o aviso de área restrita
   while (!S.pronto) await new Promise(r => setTimeout(r, 50));
   try { await S.pronto; } catch (e) { return; } // a carga inicial já mostrou o aviso
   if (u) { try { await carregarItens(); S.fonte = "Firebase"; } catch (e) { falhaBase(e); return; } }
@@ -466,11 +478,11 @@ function renderTudo() {
     try { f(); } catch (e) { console.error(e); falhaBase(new Error(`parte da página não pôde ser montada (${e.message}); recarregue com ?atualizar=1`)); }
   }
 }
-function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.t === id)); document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === id)); try { history.replaceState(null, "", "#" + id + location.search.replace(/^\?/, "?")); } catch (e) {} }
+function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.setAttribute("aria-selected", t.dataset.t === id)); document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === id)); try { history.replaceState(null, "", "#" + id + location.search.replace(/^\?/, "?")); } catch (e) {} }
 
 // ---------- início ----------
 (async function () {
-  document.querySelectorAll(".tab").forEach(t => t.onclick = () => mostrar(t.dataset.t));
+  document.querySelectorAll("button.tab").forEach(t => t.onclick = () => mostrar(t.dataset.t));
   await initFirebase();
   if (!S.fb) {
     // Sem Firebase: tenta a última cópia válida (somente leitura) antes de desistir.
@@ -489,11 +501,7 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
   S.pronto = carregarTudo(false);
   }
   try { await S.pronto; } catch (e) { falhaBase(e); return; }
-  $("#fEixo").innerHTML += S.eixos.map(e => `<option value="${e.id}">${e.id} · ${esc(e.nome)}</option>`).join("");
-  $("#fOds").innerHTML += S.ods.map(o => `<option value="${o.numero}">ODS ${o.numero} · ${esc(o.nome)}</option>`).join("");
-  $("#fSt").innerHTML += Object.entries(STATUS).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
-  [$("#fEixo"), $("#fSec"), $("#fOrig"), $("#fSt"), $("#fOds")].forEach(s => s.onchange = renderLista);
-  $("#fBusca").addEventListener("input", renderLista);
+  // (busca/filtros públicos ficam em index.html#tmetas; aqui só a gestão restrita)
   $("#rBusca").addEventListener("input", renderRes);
   document.addEventListener("click", e => { const b = e.target.closest("[data-ed]");
     if (b) { e.stopPropagation(); abrirEdicao(b.dataset.ed); return; }
@@ -523,10 +531,7 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
   $("#erroAtualizar").onclick = atualizar;
   $("#erroFechar").onclick = () => $("#dlgErro").close();
   $("#fEdit").addEventListener("submit", salvarEdicao);
-  const us = [...new Set(S.itens.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
-  $("#fSec").innerHTML += us.map(u => `<option value="${u}">${esc(uNome(u))}</option>`).join("");
-  const q = new URLSearchParams(location.search); if (q.get("sec")) { $("#fSec").value = q.get("sec"); }
   renderTudo();
-  const h = location.hash.slice(1); if (["vPub", "vPlano"].includes(h)) mostrar(h);
+  const h = location.hash.slice(1); if (["vRes", "vPlano"].includes(h)) mostrar(h);
 
 })();

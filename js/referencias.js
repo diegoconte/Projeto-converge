@@ -44,3 +44,42 @@ export function valorSelecionavel(raiz) {
   if (sel.value === OUTRO) return raiz.querySelector("[data-outro]")?.value.trim() || null;
   return sel.value || null;
 }
+
+// ---------- Objetivo de interesse público (decisão Diego 18/12/2026) ----------
+// Nenhuma meta/ação/subação tem como objetivo garantir prêmio ou índice de prêmio.
+// O objetivo é sempre o interesse público; o IGMA/prêmio entra só como metodologia
+// de medição (KPI) e como origem do acompanhamento, nunca como finalidade.
+// A frase é genérica, derivada do título/entregável, sem inventar fato novo.
+// app.js (script clássico, sem import) mantém cópia idêntica destas funções.
+const normObj = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+export const finalidadePremio = t => /premio|\bband\b|\bigma\b/.test(normObj(t));
+const TEMAS_OBJETIVO = [
+  [/transparen|gasto|despesa|receita|orcament|fiscal|prestacao de contas|portal da transparencia/, "Garantir que a população tenha ciência das despesas e das receitas do município e possa exercer controle público sobre o uso dos recursos."],
+  [/gestao|atendimento|servico publico|digital|processo|servidor/, "Melhorar a qualidade e a eficiência do serviço público prestado à população."],
+  [/educac|ideb|aluno|professor|ensino|creche|merenda|escola municipal|escolas/, "Melhorar a aprendizagem e as condições de ensino das crianças e dos jovens de Horizontina."],
+  [/saude|vacina|hospital|atendimento medico|doenca|mortalidade/, "Proteger e melhorar a saúde da população, com atendimento público acessível e de qualidade."],
+  [/saneamento|agua|esgoto|residuo|lixo/, "Garantir saneamento e água de qualidade para a população, protegendo a saúde e o meio ambiente."],
+  [/seguranca|violencia|crime|defesa civil/, "Proteger a população e reduzir os riscos e a violência no município."],
+  [/assistencia social|vulnerav|pobreza|idoso|crianca e adolescente|protecao social/, "Proteger as famílias em situação de vulnerabilidade e garantir acesso aos direitos sociais."],
+  [/mulher|genero/, "Garantir direitos, proteção e oportunidades para as mulheres de Horizontina."],
+  [/habitac|moradia/, "Garantir moradia digna para as famílias de Horizontina."],
+  [/\bcultura\b|esporte|lazer|juventude/, "Ampliar o acesso da população à cultura, ao esporte e ao lazer."],
+  [/paviment|estrada|via|ponte|infraestrutura|obra|iluminac/, "Melhorar a infraestrutura pública e a mobilidade da população com segurança."],
+  [/transito|mobilidade|transporte/, "Garantir deslocamento seguro e acessível para a população."],
+  [/meio ambiente|ambiental|arboriz|\brio\b|clima/, "Proteger o meio ambiente e a qualidade de vida da população."],
+  [/agricultura|rural|produtor|agro/, "Fortalecer a produção rural e a renda das famílias do campo."],
+  [/emprego|economia|empresa|empreendedor|renda|turismo/, "Gerar emprego, renda e oportunidades para a população de Horizontina."],
+];
+export function gerarObjetivoPublico(i = {}) {
+  const base = [i.titulo, i.entregavel].filter(Boolean).join(" ");
+  const t = normObj(base);
+  for (const [re, frase] of TEMAS_OBJETIVO) if (re.test(t)) return frase;
+  const titulo = String(i.titulo || "").trim().replace(/\.$/, "");
+  if (!titulo || finalidadePremio(titulo))
+    return "Melhorar o serviço público prestado à população de Horizontina nesta área.";
+  return `Promover, no interesse público, ${titulo.charAt(0).toLowerCase()}${titulo.slice(1)}.`;
+}
+// Objetivo exibido: o gravado, se existir e não for finalidade de prêmio; senão, o gerado.
+export const objetivoPublicoDe = i =>
+  (i && typeof i.objetivo_publico === "string" && i.objetivo_publico.trim() && !finalidadePremio(i.objetivo_publico))
+    ? i.objetivo_publico.trim() : gerarObjetivoPublico(i || {});

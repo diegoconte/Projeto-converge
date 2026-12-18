@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Acompanhamento – Projeto Converge · Horizontina</title>
+<title>Gestão (restrito) – Projeto Converge · Horizontina</title>
+<script>
+// A visão pública do acompanhamento está compilada na página principal (decisão Diego
+// 18/12/2026). Esta página é só a área restrita de gestão: sem ?gestao=1 (ou hash
+// interno #vRes/#vPlano), o link antigo redireciona para index.html#tmetas.
+if (!new URLSearchParams(location.search).has("gestao") && !["#vRes", "#vPlano"].includes(location.hash))
+  location.replace("index.html#tmetas");
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/acompanhamento.css">
@@ -12,48 +19,24 @@
 <body>
 <header class="top"><div class="wrap brand">
   <img src="assets/brasao-municipio-horizontina.webp" width="720" height="436" alt="Brasão do Município de Horizontina" style="height:44px;width:auto">
-  <span class="pm">Projeto Converge</span><span class="pn">Acompanhamento</span>
+  <span class="pm">Projeto Converge</span><span class="pn">Gestão (restrito)</span>
   <span class="sp"></span>
   <span id="quem" class="small"></span>
   <img src="assets/logo-cggi.webp" width="640" height="603" alt="CGGI" style="height:40px;width:auto">
   <button id="btnLogin" class="btn">Entrar</button><button id="btnSair" class="btn ghost" hidden>Sair</button>
 </div>
 <nav class="wrap tabs" role="tablist">
-  <button class="tab" data-t="vPub" aria-selected="true">Visão pública</button>
-  <button class="tab" data-t="vPlano">Plano de Governo: o que é cobrável</button>
-  <button class="tab" data-t="vRes" id="tabRes" hidden>Gestão (restrito)</button>
+  <button class="tab" data-t="vRes" id="tabRes" aria-selected="true" hidden>Gestão (restrito)</button>
+  <button class="tab" data-t="vPlano" id="tabPlano" hidden>Plano de Governo (interno)</button>
+  <a class="tab" href="index.html#tmetas" style="text-decoration:none">Visão pública ↗</a>
 </nav></header>
 
 <main class="wrap">
   <p class="small fonte"><span id="fonte"></span> <button id="btnAtualizar" class="btn ghost" type="button">Atualizar</button></p>
 
-  <!-- PÚBLICA -->
-  <section id="vPub" class="panel on">
-    <h1>Andamento das metas e ações</h1>
-    <p class="lead">Metas e ações do Plano de Governo que são cobráveis e ações necessárias ao prêmio IGMA, organizados pelos 5 eixos. Os dados por pessoa ficam só na área restrita.</p>
-    <div id="pubKpi" class="kpis"></div>
-    <h2>Por eixo</h2><div id="pubEixos" class="bars"></div>
-    <h2>Por Objetivo de Desenvolvimento Sustentável (ODS)</h2>
-    <p class="small">Classificação proposta pelo CGGI, em validação. Contagem de metas e ações por ODS.</p>
-    <div id="pubOds" class="bars"></div>
-    <h2>Por secretaria</h2><div class="tw"><table class="mx" id="pubSec"><thead><tr><th>Unidade</th><th>Metas e ações</th><th>Concluídos</th><th>Andamento médio</th></tr></thead><tbody></tbody></table></div>
-    <h2>Metas, ações e subações</h2>
-    <div class="filt">
-      <label>Buscar <input type="search" id="fBusca" placeholder="título, código, secretaria…"></label>
-      <label>Eixo <select id="fEixo"><option value="">Todos</option></select></label>
-      <label>Secretaria <select id="fSec"><option value="">Todas</option></select></label>
-      <label>Origem <select id="fOrig"><option value="">Todas</option><option value="plano_governo">Plano de Governo</option><option value="premio_igma">Prêmio IGMA</option></select></label>
-      <label>ODS <select id="fOds"><option value="">Todas</option></select></label>
-      <label>Status <select id="fSt"><option value="">Todos</option></select></label>
-      <span id="pubCount" class="small"></span>
-    </div>
-    <div id="pubLista" class="cards"></div>
-    <p class="aviso">Classificação proposta pelo CGGI, em validação com as secretarias.</p>
-  </section>
-
-  <!-- PLANO -->
+  <!-- PLANO (consumo interno; só logado) -->
   <section id="vPlano" class="panel">
-    <h1>Plano de Governo: o que entra no acompanhamento</h1>
+    <h1>Plano de Governo (interno): o que entra no acompanhamento</h1>
     <p class="lead">Os 129 compromissos continuam no plano. Só os que pedem uma entrega, um resultado ou um estudo viram meta ou ação cobrável. Os demais têm outro destino e não desaparecem.</p>
     <div id="planoKpi" class="kpis"></div>
     <div id="planoDest" class="dest"></div>
@@ -61,8 +44,9 @@
   </section>
 
   <!-- RESTRITA -->
-  <section id="vRes" class="panel">
+  <section id="vRes" class="panel on">
     <h1>Gestão e acompanhamento</h1>
+    <p class="lead" id="resLoginAviso">Área restrita. Entre com seu e-mail para ver a gestão e o Plano de Governo (consumo interno). A visão pública está na <a href="index.html#tmetas">página principal</a>.</p>
     <div id="resImp"></div>
     <div id="resKpi" class="kpis"></div>
     <h2>Cadastro e ciclo de atualização</h2>
@@ -92,6 +76,7 @@
     <label class="adm">Prioridade na secretaria <input type="number" id="ePr" min="1" step="1"></label>
     <label class="adm full">Responsável (nome) <input type="text" id="eRn"></label>
     <label class="adm full">Responsável (e-mail) <input type="email" id="eRe"></label>
+    <label class="full">Objetivo (interesse público) <input type="text" id="eObjetivo" placeholder="finalidade pública — nunca garantir prêmio ou índice"></label>
     <label class="full">Evidência (link ou descrição) <input type="text" id="eEv"></label>
     <label class="full">Nota desta atualização <input type="text" id="eNt"></label>
     <label>Valor disponibilizado (R$) <input type="number" id="eValor" min="0" step="0.01" placeholder="vazio = a vincular ao PPA"></label>

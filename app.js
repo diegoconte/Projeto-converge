@@ -1,6 +1,6 @@
 const ABAS = [
   ["tproj", "O projeto"], ["tmetas", "Eixos, metas, ações e subações"], ["tgov", "Governança"], ["tmet", "Metodologia"],
-  ["tsec", "Por secretaria"], ["tpg", "Plano de Governo × IGMA"],
+  ["tsec", "Por secretaria"],
   ["tig", "IGMA × Secretarias"], ["tppa", "PPA"], ["tcro", "Implantação"],
 ];
 let D = null;
@@ -38,7 +38,7 @@ const INFO = {
   num_pg: "Total de compromissos do Plano de Governo 2025–2028 (Coligação Compromisso com Horizontina), contados item a item no documento original, nas 12 áreas.",
   num_igma: "Indicadores do IGMA, o índice usado no Prêmio Band Cidades Excelentes 2026, agrupados em 6 pilares. É a régua externa que compara Horizontina com outros municípios.",
   num_unid: "Unidades que respondem por compromissos e indicadores: as 11 secretarias e o Gabinete do Prefeito. As unidades vinculadas ao Gabinete (CGGI, Controle Interno, Escola de Gestão, Defesa Civil e Departamento da Mulher) somam no Gabinete.",
-  num_conv: "Percentual de compromissos que têm ao menos um indicador do IGMA medindo o resultado. Quanto maior, mais do Plano de Governo é medido pela régua do prêmio; o restante precisa de indicador próprio (IGMA+).",
+  num_conv: "Percentual de compromissos que têm ao menos um indicador do IGMA medindo o resultado. Quanto maior, mais do Plano de Governo é medido pela régua externa; o restante precisa de indicador próprio (IGMA+).",
   inst_pg: "O que foi prometido: os compromissos do Plano de Governo, cada um com secretaria líder e corresponsáveis.",
   inst_ppa: "Com que recursos: as funções de governo do PPA 2026–2029 (Lei nº 4.338/2025). Programa e ação de cada compromisso ainda serão vinculados quando o anexo da lei for incorporado.",
   inst_igma: "Como se mede: os indicadores do IGMA. Cada um tem secretaria líder e nível de governabilidade (gerenciar, articular ou monitorar).",
@@ -233,6 +233,7 @@ async function carregar() {
 }
 function abaAtual() {
   const id = location.hash.replace("#", "").split("/")[0]; // tmetas/E1/PR-M1.1 → tmetas
+  if (id === "tpg") return "tmetas"; // seção do Plano saiu do público (interno); link antigo cai nas metas
   return ABAS.some(([a]) => a === id) ? id : "tproj";
 }
 function render() {
@@ -241,7 +242,7 @@ function render() {
   document.querySelectorAll("#abas a").forEach(a => a.classList.toggle("ativa", a.dataset.aba === aba));
   try {
     ({tproj: vProjeto, tmetas: vMetas, tgov: vGovernanca, tmet: vMetodologia, tsec: vSecretaria,
-      tpg: vPlano, tig: vIgma, tppa: vPpa, tcro: vImplantacao}[aba])();
+      tig: vIgma, tppa: vPpa, tcro: vImplantacao}[aba])();
   } catch (e) {
     console.error(e);
     // Autocorreção: cache com forma antiga/parcial — apaga e relê o Firebase uma vez.
@@ -302,8 +303,8 @@ function vProjeto() {
           liga os três numa única matriz, por secretaria, para que cada compromisso tenha
           dono, orçamento e indicador.</p>
         <div class="hero-acoes">
-          <a class="btn btn-amarelo" href="#tpg">Explorar a matriz</a>
-          <a class="btn btn-contorno" href="acompanhamento.html">Ver o acompanhamento</a>
+          <a class="btn btn-amarelo" href="#tmetas">Eixos, metas e ações</a>
+          <a class="btn btn-contorno" href="#tmetas">Ver o acompanhamento</a>
         </div>
         </div>
       </div>
@@ -394,17 +395,6 @@ function vProjeto() {
         <div class="produto com-info">${info("produto")}<span class="num">ENTREGÁVEL ${String(i + 1).padStart(2, "0")}</span><h4>${esc(a.titulo)}</h4><p>${esc(a.texto)}</p></div>`).join("")}
       </div>
 
-      <h3>O Plano de Governo, área a área</h3>
-      <p class="texto-largo">${esc(D.projeto.plano_governo.apresentacao[0])}</p>
-      <div class="grade-cartoes">${[...new Set(D.compromissos.map(c => c.area))].map(area => {
-        const comps = D.compromissos.filter(c => c.area === area);
-        const ligados = comps.filter(c => c.vinculo === "direto").length;
-        const intro = D.projeto.plano_governo.areas.find(a => a.area === area);
-        return `<div class="cartao-texto area-card com-info">${info("area")}<h4>${esc(area)}</h4>
-          <div class="contagem">${comps.length} <small>compromissos · ${ligados} com indicador direto</small></div>
-          ${intro ? `<p>${esc(intro.introducao)}</p>` : ""}</div>`;
-      }).join("")}
-      </div>
       ${D.indicadores.length ? "" : vazio("indicadores", "99 indicadores do IGMA")}
     </section>`;
 }
@@ -525,25 +515,6 @@ function ligarFiltros(itens, camposFiltro, desenhar) {
   });
   aplicar();
 }
-function vPlano() {
-  const itens = D.compromissos;
-  $("#app").innerHTML = heroInterno("tpg", "Matriz · 129 compromissos", "Plano de Governo × IGMA", "Cada compromisso, sua secretaria líder, a função do PPA e os indicadores vinculados. Busque ou filtre por área, vínculo e secretaria.") + `<section class="bloco">${AVISO_PRELIMINAR}` + `
-    <h3>Cobertura por área</h3>
-    <div class="cobertura">${[...new Set(itens.map(c => c.area))].map(area => {
-      const comps = itens.filter(c => c.area === area);
-      const ligados = comps.filter(c => c.vinculo === "direto").length;
-      return `<div class="cobertura-linha"><span class="area-nome">${esc(area)}</span>
-        <div class="barra"><i style="width:${comps.length ? Math.round(ligados / comps.length * 100) : 0}%"></i></div>
-        <span class="fracao">${ligados}/${comps.length}</span></div>`;
-    }).join("")}
-    <p class="ajuda">Compromissos com indicador direto do IGMA sobre o total da área. Área zerada é pauta do IGMA+.</p></div>
-    ${itens.length ? "" : vazio("compromissos", "129 compromissos")}
-    ${filtrosHTML([["area", "Área", opcoes(itens, "area")], ["vinculo", "Vínculo", opcoes(itens, "vinculo")], ["secretaria", "Secretaria líder", opcoes(itens, "secretaria")], ["funcao_ppa", "Função PPA", [...new Set(itens.flatMap(c => c.funcao_ppa || []))].sort()]])}</section>`;
-  ligarFiltros(itens, ["area", "vinculo", "secretaria", "funcao_ppa"], linhas => tabela(
-    ["Código", "Compromisso", "Área", "Secretaria líder", "Corresponsáveis", "Função PPA", "Indicadores vinculados", "Vínculo", "ODS (proposta)"],
-    linhas.map(c => [esc(c.codigo), esc(c.titulo || c.compromisso), esc(c.area), chip(c.secretaria),
-      chips(c.corresponsaveis), esc(lista(c.funcao_ppa)), esc(lista(c.indicadores)), badge(c.vinculo), odsChips(c.ods)])));
-}
 function vIgma() {
   const itens = D.indicadores;
   $("#app").innerHTML = heroInterno("tig", "Matriz · 99 indicadores", "IGMA × Secretarias", "Cada indicador, seu pilar, a governabilidade e a secretaria responsável.") + `<section class="bloco">${AVISO_PRELIMINAR}` + `
@@ -603,6 +574,43 @@ function vImplantacao() {
 // e, ao clicar numa ação ou na ficha da meta, uma janela com todos os dados.
 // Dados: coleção `itens` do Firebase (só os públicos) + config/acompanhamento (eixos, ODS).
 // ODS: a ação tem as suas; a meta soma as das ações; o eixo soma as das metas e ações.
+
+// Objetivo de interesse público (decisão Diego 18/12/2026): nenhuma meta/ação/subação
+// tem como objetivo garantir prêmio ou índice de prêmio. O IGMA/prêmio é só metodologia
+// de medição (KPI) e origem do acompanhamento. Cópia idêntica de js/referencias.js.
+const finalidadePremio = t => /premio|\bband\b|\bigma\b/.test(norm(t));
+const TEMAS_OBJETIVO = [
+  [/transparen|gasto|despesa|receita|orcament|fiscal|prestacao de contas|portal da transparencia/, "Garantir que a população tenha ciência das despesas e das receitas do município e possa exercer controle público sobre o uso dos recursos."],
+  [/gestao|atendimento|servico publico|digital|processo|servidor/, "Melhorar a qualidade e a eficiência do serviço público prestado à população."],
+  [/educac|ideb|aluno|professor|ensino|creche|merenda|escola municipal|escolas/, "Melhorar a aprendizagem e as condições de ensino das crianças e dos jovens de Horizontina."],
+  [/saude|vacina|hospital|atendimento medico|doenca|mortalidade/, "Proteger e melhorar a saúde da população, com atendimento público acessível e de qualidade."],
+  [/saneamento|agua|esgoto|residuo|lixo/, "Garantir saneamento e água de qualidade para a população, protegendo a saúde e o meio ambiente."],
+  [/seguranca|violencia|crime|defesa civil/, "Proteger a população e reduzir os riscos e a violência no município."],
+  [/assistencia social|vulnerav|pobreza|idoso|crianca e adolescente|protecao social/, "Proteger as famílias em situação de vulnerabilidade e garantir acesso aos direitos sociais."],
+  [/mulher|genero/, "Garantir direitos, proteção e oportunidades para as mulheres de Horizontina."],
+  [/habitac|moradia/, "Garantir moradia digna para as famílias de Horizontina."],
+  [/\bcultura\b|esporte|lazer|juventude/, "Ampliar o acesso da população à cultura, ao esporte e ao lazer."],
+  [/paviment|estrada|via|ponte|infraestrutura|obra|iluminac/, "Melhorar a infraestrutura pública e a mobilidade da população com segurança."],
+  [/transito|mobilidade|transporte/, "Garantir deslocamento seguro e acessível para a população."],
+  [/meio ambiente|ambiental|arboriz|\brio\b|clima/, "Proteger o meio ambiente e a qualidade de vida da população."],
+  [/agricultura|rural|produtor|agro/, "Fortalecer a produção rural e a renda das famílias do campo."],
+  [/emprego|economia|empresa|empreendedor|renda|turismo/, "Gerar emprego, renda e oportunidades para a população de Horizontina."],
+];
+function gerarObjetivoPublico(i = {}) {
+  const t = norm([i.titulo, i.entregavel].filter(Boolean).join(" "));
+  for (const [re, frase] of TEMAS_OBJETIVO) if (re.test(t)) return frase;
+  const titulo = String(i.titulo || "").trim().replace(/\.$/, "");
+  if (!titulo || finalidadePremio(titulo))
+    return "Melhorar o serviço público prestado à população de Horizontina nesta área.";
+  return `Promover, no interesse público, ${titulo.charAt(0).toLowerCase()}${titulo.slice(1)}.`;
+}
+const objetivoPublicoDe = i =>
+  (i && typeof i.objetivo_publico === "string" && i.objetivo_publico.trim() && !finalidadePremio(i.objetivo_publico))
+    ? i.objetivo_publico.trim() : gerarObjetivoPublico(i || {});
+// Selo pequeno: a meta/ação foi pactuada no Plano de Governo (sem seção pública do plano).
+const seloPlano = i => i && i.origem === "plano_governo"
+  ? `<span class="selo-plano" title="Meta pactuada no Plano de Governo">Pactuada no Plano de Governo</span>` : "";
+
 const M = { itens: null, eixos: [], ods: [], lido: null, erro: null };
 const CACHE_METAS = "converge-metas-v1", TTL_METAS = 15 * 60 * 1000;
 async function carregarMetas() {
@@ -651,7 +659,7 @@ function arvore() {
     soltos.forEach(i => { const k = i.compromisso ? "PG-AREA-" + String(i.compromisso).split(".")[0] : "OUTROS"; (grupos[k] = grupos[k] || []).push(i); });
     Object.entries(grupos).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })).forEach(([k, acoes]) => metas.push({
       id: k, tipo: "grupo", item: null, acoes,
-      titulo: k === "OUTROS" ? "Outras ações" : `Plano de Governo · ${nomeArea(acoes[0].compromisso)}` }));
+      titulo: k === "OUTROS" ? "Outras ações" : nomeArea(acoes[0].compromisso) }));
     // meta do Plano de Governo sem ações (tipo "meta/resultado"): vira meta com a própria entrega
     metas.forEach(m => { if (m.tipo === "meta" && !m.acoes.length) m.semAcoes = true; });
     return { ...e, metas };
@@ -672,6 +680,80 @@ function migalhas(e, m) {
   return `<nav class="migalhas" aria-label="Caminho">${partes.join(' <span aria-hidden="true">›</span> ')}</nav>`;
 }
 
+
+// Acompanhamento público compilado na página principal (decisão Diego 18/12/2026):
+// andamento, ODS, secretaria, busca e filtros aqui; a gestão restrita fica logada em
+// acompanhamento.html?gestao=1. Só metas/ações públicas (M.itens já vem filtrado).
+function acompanhamentoPublicoHTML(A) {
+  const I = M.itens, U = mFolhas(I.filter(i => !i.meta_pai && !i.acao_pai));
+  const folhas = [...new Set(U)], conc = folhas.filter(mFeito).length;
+  const p = folhas.length ? Math.round(conc / folhas.length * 100) : 0;
+  const contOds = {}; I.forEach(i => (i.ods || []).forEach(n => contOds[n] = (contOds[n] || 0) + 1));
+  const maxO = Math.max(1, ...Object.values(contOds));
+  const secs = [...new Set(I.map(i => String(i.secretaria || "").split(":")[0]).filter(Boolean))]
+    .sort((a, b) => nomeUnidade(a).localeCompare(nomeUnidade(b)));
+  return `<h3>Andamento das metas e ações</h3>
+    <p class="texto-largo">Cada meta e ação existe pelo interesse público — nunca para garantir prêmio. Indicadores externos (IGMA) entram só como régua de medição do KPI. Clique numa meta ou ação para ver objetivo, andamento, KPI, orçamento, datas e responsável.</p>
+    <div class="grade-cartoes">
+      <div class="cartao-texto"><div class="contagem">${I.length}</div><p>metas, ações e subações acompanhadas</p></div>
+      <div class="cartao-texto"><div class="contagem">${conc}/${folhas.length}</div><p>entregas feitas (subações, ações e metas sem filhas)</p></div>
+      <div class="cartao-texto"><div class="contagem">${p}%</div><p>andamento geral</p></div>
+      <div class="cartao-texto"><div class="contagem">${I.filter(i => !i.prazo).length}</div><p>sem prazo definido</p></div>
+    </div>
+    <h4>Por Objetivo de Desenvolvimento Sustentável (ODS)</h4>
+    <div class="cobertura">${Object.entries(contOds).sort((a, b) => a[0] - b[0]).map(([n, c]) =>
+      `<div class="cobertura-linha"><span class="area-nome">ODS ${n} · ${esc(ODS_NOME[n] || "")}</span>
+        <div class="barra"><i style="width:${Math.round(c / maxO * 100)}%"></i></div><span class="fracao">${c}</span></div>`).join("")}
+      <p class="ajuda">${I.filter(i => !(i.ods || []).length).length} metas e ações sem ODS (sem relação clara; não se força vínculo).</p></div>
+    <h4>Por secretaria</h4>
+    <div class="cobertura">${secs.map(u => { const x = I.filter(i => String(i.secretaria || "").split(":")[0] === u);
+      const f = [...new Set(mFolhas(x.filter(i => !i.meta_pai && !i.acao_pai)))];
+      const pp = f.length ? Math.round(f.filter(mFeito).length / f.length * 100) : 0;
+      return `<div class="cobertura-linha"><span class="area-nome">${chip(nomeUnidade(u))}</span>
+        <div class="barra"><i style="width:${pp}%"></i></div><span class="fracao">${f.filter(mFeito).length}/${f.length} · ${pp}%</span></div>`; }).join("")}</div>
+    <h4>Buscar metas, ações e subações</h4>
+    <div class="filtros">
+      <input id="ap-busca" type="search" placeholder="Buscar por título, código, secretaria, objetivo…">
+      <select id="ap-eixo"><option value="">Eixo: todos</option>${M.eixos.map(e => `<option value="${esc(e.id)}">${esc(e.id)} · ${esc(e.nome)}</option>`).join("")}</select>
+      <select id="ap-sec"><option value="">Secretaria: todas</option>${secs.map(u => `<option value="${esc(u)}">${esc(nomeUnidade(u))}</option>`).join("")}</select>
+      <select id="ap-origem"><option value="">Origem: todas</option>
+        <option value="plano_governo">Pactuada no Plano de Governo</option>
+        <option value="premio_igma">Metodologia IGMA (indicadores)</option></select>
+      <select id="ap-ods"><option value="">ODS: todas</option>${Object.keys(contOds).sort((a, b) => a - b).map(n => `<option value="${n}">ODS ${n}</option>`).join("")}</select>
+      <select id="ap-status"><option value="">Status: todos</option>
+        <option value="feito">Feito</option><option value="nao">Não feito</option>
+        <option value="atraso">Prazo vencido</option><option value="susp">Suspenso</option></select>
+      <span id="ap-contador"></span>
+    </div>
+    <div id="ap-lista" class="lista-acoes"></div>
+    <h4>Por eixo</h4>`;
+}
+function ligarAcompanhamentoPublico() {
+  const desenhar = () => {
+    const q = norm($("#ap-busca").value).split(/\s+/).filter(Boolean);
+    const f = { e: $("#ap-eixo").value, s: $("#ap-sec").value, o: $("#ap-origem").value,
+      ods: +$("#ap-ods").value || 0, st: $("#ap-status").value };
+    const r = M.itens.filter(i => {
+      const alvo = norm([i.id, i.titulo, i.entregavel, objetivoPublicoDe(i), nomeUnidade(i.secretaria),
+        i.eixo, (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" ")].join(" "));
+      return q.every(t => alvo.includes(t)) && (!f.e || i.eixo === f.e)
+        && (!f.s || String(i.secretaria || "").split(":")[0] === f.s)
+        && (!f.o || i.origem === f.o) && (!f.ods || (i.ods || []).includes(f.ods))
+        && (!f.st || mStatus(i)[0] === f.st);
+    });
+    $("#ap-contador").textContent = `${r.length} de ${M.itens.length}`;
+    $("#ap-lista").innerHTML = r.map(a => { const [cl, st] = mStatus(a);
+      return `<button type="button" class="acao-linha" data-ficha="${esc(a.id)}"><span class="st-m st-${cl}">${st}</span>
+        <span class="acao-tit"><b>${esc(a.id)}</b> ${esc(a.titulo)} ${seloPlano(a)}</span>
+        <span class="acao-meta">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[a.nivel] || "Ação"} · ${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mPct(a)}%</span>
+        <span class="ods-linha">${odsChips(a.ods)}</span></button>`; }).join("")
+      || `<p class="ajuda">Nenhuma meta, ação ou subação com esses filtros.</p>`;
+  };
+  ["ap-busca", "ap-eixo", "ap-sec", "ap-origem", "ap-ods", "ap-status"].forEach(id =>
+    document.getElementById(id)?.addEventListener("input", desenhar));
+  desenhar();
+}
+
 async function vMetas() {
   $("#app").innerHTML = heroInterno("met", "Do eixo à subação", "Eixos, metas, ações e subações", "Escolha um eixo para ver as metas; escolha uma meta para ver as ações; escolha uma ação para ver suas subações e a ficha completa: o que é, para que serve, KPI, orçamento, datas e responsável.")
     + `<section class="bloco" id="metasBloco"><p class="aviso">Carregando metas e ações…</p></section>`;
@@ -682,29 +764,30 @@ async function vMetas() {
   const A = arvore(), e = A.find(x => x.id === eId), m = e && e.metas.find(x => x.id === mId);
   if (eId) requestAnimationFrame(() => document.getElementById("metasBloco")?.scrollIntoView({ block: "start" }));
   const rodape = `<p class="ajuda">Classificação de eixo e ODS proposta pelo CGGI, em validação. Andamento binário: cada subação/ação é feita ou não feita; a ação mostra a fração das subações e a meta, a das ações. Dados lidos em ${mData(M.lido)} ${String(M.lido).slice(11, 16)}.</p>`;
-  if (!e) { // nível 1: eixos
-    $("#metasBloco").innerHTML = migalhas() + `<div class="grade-cartoes eixos-grade">${A.map(x => { const u = x.metas.flatMap(unidadesDe);
+  if (!e) { // nível 1: eixos + acompanhamento público compilado (busca, filtros, andamento)
+    $("#metasBloco").innerHTML = migalhas() + acompanhamentoPublicoHTML(A) + `<div class="grade-cartoes eixos-grade">${A.map(x => { const u = x.metas.flatMap(unidadesDe);
       return `<a class="cartao-texto nav-card" href="#tmetas/${encodeURIComponent(x.id)}"><span class="complemento">${esc(x.id === "SEM" ? "—" : "Eixo " + x.id.replace("E", ""))}</span>
         <h4>${esc(x.nome)}</h4><p>${x.metas.length} metas · ${u.length} ações</p>${barraM(u)}
         <div class="ods-linha">${odsChips(odsUniao(x.metas.flatMap(mm => [mm.item, ...mm.acoes].filter(Boolean))))}</div><span class="nav-seta" aria-hidden="true">→</span></a>`; }).join("")}</div>` + rodape;
+    ligarAcompanhamentoPublico();
     return;
   }
   if (!m) { // nível 2: metas do eixo
     $("#metasBloco").innerHTML = migalhas(e) + `<h3>${esc(e.nome)}</h3>${e.pilares ? `<p class="texto-largo">Pilares do IGMA: ${esc(e.pilares)}</p>` : ""}
       <div class="grade-cartoes">${e.metas.map(x => { const u = unidadesDe(x);
         return `<a class="cartao-texto nav-card" href="#tmetas/${encodeURIComponent(e.id)}/${encodeURIComponent(x.id)}"><span class="complemento">${x.tipo === "grupo" ? "Compromissos agrupados por área" : "Meta " + esc(x.id.replace(/^PR-|^PG-/, ""))}</span>
-          <h4>${esc(x.titulo)}</h4><p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " ações"}</p>${barraM(u)}
+          <h4>${esc(x.titulo)}</h4>${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " ações"}</p>${barraM(u)}
           <div class="ods-linha">${odsChips(odsUniao([x.item, ...x.acoes].filter(Boolean)))}</div><span class="nav-seta" aria-hidden="true">→</span></a>`; }).join("") || "<p>Nenhuma meta pública neste eixo.</p>"}</div>` + rodape;
     return;
   }
   // nível 3: ações da meta
   const lista = m.semAcoes ? [m.item] : m.acoes;
   $("#metasBloco").innerHTML = migalhas(e, m) + `<h3>${esc(m.titulo)}</h3>
-    ${m.item ? `<p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(m.item.id)}">Ver a ficha da meta</button></p>` : `<p class="ajuda">Estas ações do Plano de Governo não têm meta-mãe; estão agrupados pela área do Plano dentro do eixo.</p>`}
+    ${m.item ? `<p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(m.item.id)}">Ver a ficha da meta</button></p>` : `<p class="ajuda">Estas ações não têm meta-mãe; estão agrupadas por área dentro do eixo. O selo indica as pactuadas no Plano de Governo.</p>`}
     <p class="texto-largo"><b>ODS da meta</b> (soma das ODS das ações): ${odsChips(odsUniao([m.item, ...m.acoes].filter(Boolean)))}</p>
     <div class="lista-acoes">${lista.map(a => { const [cl, st] = mStatus(a);
       return `<button type="button" class="acao-linha" data-ficha="${esc(a.id)}"><span class="st-m st-${cl}">${st}</span>
-        <span class="acao-tit"><b>${esc(a.id)}</b> ${esc(a.titulo)}</span><span class="acao-meta">${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)}</span>
+        <span class="acao-tit"><b>${esc(a.id)}</b> ${esc(a.titulo)} ${seloPlano(a)}</span><span class="acao-meta">${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)}</span>
         <span class="ods-linha">${odsChips(a.ods)}</span></button>`; }).join("")}</div>` + rodape;
 }
 const nomeUnidade = cod => { const u = (D.secretarias || []).find(s => s.codigo === String(cod || "").split(":")[0]); return u ? u.nome.replace(/^Secretaria de /, "").replace("Secretaria-Geral de Governo", "Secretaria-Geral") : (cod || "—"); };
@@ -719,11 +802,12 @@ function fichaHTML(i) {
     : inds.length ? inds.map(c => `<li>${esc(nomeIndicador(c))} <span class="ajuda">(indicador do IGMA${mae && !(i.indicadores || []).length ? " da meta" : ""}; linha de base e meta a definir)</span></li>`).join("") : "<li>KPI a definir</li>";
   const odsN = n => { const o = M.ods.find(x => x.numero === n); return o ? `ODS ${n} · ${esc(o.nome)}` : `ODS ${n}`; };
   const odsLista = filhas.length ? odsUniao([i, ...mFolhas(filhas)]) : (i.ods || []);
-  return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag">${esc(i.eixo)}</span>` : ""}</div>
+  return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag">${esc(i.eixo)}</span>` : ""}${seloPlano(i)}</div>
     <h3>${esc(i.titulo)}</h3>
+    <div class="objetivo-publico"><span>Objetivo (interesse público)</span><p>${esc(objetivoPublicoDe(i))}</p></div>
     <dl class="ficha-dl">
       <dt>O que é</dt><dd>${esc(i.titulo)}${i.entregavel ? `<br><span class="ajuda">Entregável: ${esc(i.entregavel)}</span>` : ""}</dd>
-      <dt>Para que serve</dt><dd>${comp ? `Cumpre o compromisso <b>${esc(comp.codigo)}</b> do Plano de Governo: ${esc(comp.titulo)}.` : mae ? `Contribui para a meta <button type="button" class="link-botao" data-ficha="${esc(mae.id)}">${esc(mae.id)} · ${esc(mae.titulo)}</button>, necessária ao prêmio IGMA (Prêmio Band Cidades Excelentes); move os indicadores abaixo.` : i.origem === "premio_igma" ? "Meta necessária ao prêmio IGMA (Prêmio Band Cidades Excelentes): move os indicadores abaixo." : mDef(i.observacao)}${i.observacao && comp ? `<br><span class="ajuda">${esc(i.observacao)}</span>` : ""}</dd>
+      <dt>Para que serve</dt><dd>${i.origem === "plano_governo" ? `Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso <b>${esc(i.compromisso)}</b>)` : ""}: compromisso assumido publicamente com a população, acompanhado aqui pelo seu resultado.` : mae ? `Contribui para a meta <button type="button" class="link-botao" data-ficha="${esc(mae.id)}">${esc(mae.id)} · ${esc(mae.titulo)}</button>. Os indicadores abaixo são a régua de medição (metodologia IGMA), não o objetivo.` : i.origem === "premio_igma" ? "Acompanhada com indicadores de metodologia externa (IGMA) como régua de medição; o objetivo é o interesse público acima." : mDef(i.observacao)}${i.observacao && i.origem === "plano_governo" ? `<br><span class="ajuda">${esc(i.observacao)}</span>` : ""}</dd>
       <dt>KPI</dt><dd><ul class="ficha-kpi">${kpis}</ul></dd>
       <dt>Andamento</dt><dd>${filhas.length ? `${filhas.filter(f => mPct(f) === 100).length} de ${filhas.length} ${i.nivel === "meta" ? "ações" : "subações"} feitas (${mPct(i)}%)` : st}</dd>
       <dt>Orçamento</dt><dd>${mValor(i.valor_disponibilizado)}</dd>
@@ -736,7 +820,7 @@ function fichaHTML(i) {
       <dt>ODS</dt><dd>${odsLista.length ? odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ") : "sem ODS (sem relação clara)"}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
     </dl>
     ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mStatus(f)[1]}</li>`).join("")}</ul>` : ""}
-    <p class="ajuda">Dados pessoais (nome e e-mail de quem executa) e evidências ficam na área restrita do <a href="acompanhamento.html">acompanhamento</a>.</p>`;
+    <p class="ajuda">Dados pessoais (nome e e-mail de quem executa) e evidências ficam na <a href="acompanhamento.html?gestao=1#vRes">área restrita de gestão</a>.</p>`;
 }
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-ficha]"); if (!b || !M.itens) return;

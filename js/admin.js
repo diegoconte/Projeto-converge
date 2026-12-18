@@ -1,7 +1,7 @@
 // Importação da base para o Firebase — Projeto Converge (lote 016).
 // Regra de ouro: só CRIA documentos que não existem e só PREENCHE campos ausentes.
 // Nunca apaga, nunca sobrescreve campo existente. Pode rodar mais de uma vez.
-import { LISTAS_PADRAO } from "./referencias.js";
+import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -182,5 +182,25 @@ $("#bListas").onclick = async () => {
     await lote.commit();
     log("Listas de referência semeadas: config/listas + ref_unidades_medida, ref_indicadores_kpi, ref_grupos, ref_fontes.");
   } catch (e) { log("Erro ao semear listas: " + (e.code || e.message)); }
+  b.disabled = false;
+};
+
+// Objetivos de interesse público (decisão Diego 18/12/2026): grava objetivo_publico
+// só onde estiver vazio ou contiver prêmio/Band/IGMA como finalidade. Não apaga o
+// vínculo com IGMA/prêmio como origem/metodologia — só troca a finalidade.
+$("#bObjetivos").onclick = async () => {
+  const b = $("#bObjetivos"); b.disabled = true;
+  try {
+    const snap = await getDocs(collection(db, "itens"));
+    const alvo = snap.docs.filter(d => { const x = d.data();
+      return !x.objetivo_publico || finalidadePremio(x.objetivo_publico); });
+    for (let i = 0; i < alvo.length; i += 400) {
+      const lote = writeBatch(db);
+      alvo.slice(i, i + 400).forEach(d => lote.update(doc(db, "itens", d.id),
+        { objetivo_publico: gerarObjetivoPublico(d.data()) }));
+      await lote.commit();
+    }
+    log(`Objetivos de interesse público: ${alvo.length} meta(s)/ação(ões) atualizada(s); ${snap.size - alvo.length} já tinham objetivo válido.`);
+  } catch (e) { log("Erro ao aplicar objetivos: " + (e.code || e.message)); }
   b.disabled = false;
 };

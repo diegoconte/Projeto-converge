@@ -6,7 +6,7 @@
 // 2. quem decide de verdade são as regras do Firestore (firestore.rules):
 //    coleção `metas` só aceita leitura/escrita de admin. Sem claim, a
 //    gravação é recusada pelo servidor, mesmo chamando a API direto.
-import { carregarListas, selectHTML, ligarOutro, valorSelecionavel } from "./js/referencias.js";
+import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, gerarObjetivoPublico } from "./js/referencias.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword,
@@ -171,6 +171,7 @@ $("#form-meta").addEventListener("submit", async evento => {
         valor_atual: null, fonte: valorSelecionavel($("#rot-kpi-fonte")),
         periodicidade: valorSelecionavel($("#rot-kpi-periodicidade")) }] : [],
     };
+    item.objetivo_publico = gerarObjetivoPublico(item); // finalidade pública, nunca o prêmio
     const lote = writeBatch(db);
     lote.set(doc(db, "itens", id), item);
     lote.set(doc(db, "itens_privado", id), { responsavel_nome: $("#meta-responsavel").value.trim() || null, responsavel_email: null, prioridade: null, evidencia: evidencia || null });

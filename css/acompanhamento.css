@@ -89,3 +89,8 @@ footer{background:var(--ind);color:#fff;padding:24px 0;font-size:14px;margin-top
 .ods-checks,.resp-lista{display:flex;flex-wrap:wrap;gap:6px 14px;max-height:150px;overflow:auto}
 .trilha{color:#455a64;font-weight:500}
 .kpi-linha select{max-width:100%}
+/* Objetivo de interesse público + selo do Plano de Governo (decisão Diego 18/12/2026) */
+.selo-plano{display:inline-block;font-size:11px;font-weight:700;background:#262262;color:#f7b500;border-radius:99px;padding:2px 9px;white-space:nowrap}
+.objetivo-publico{background:#f0eff8;border-left:5px solid #262262;border-radius:12px;padding:12px 16px;margin:0 0 14px}
+.objetivo-publico span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#262262}
+.objetivo-publico p{margin:4px 0 0;font-size:17px;font-weight:500;color:#1d1b3a}
