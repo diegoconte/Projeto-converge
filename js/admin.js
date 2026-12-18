@@ -39,7 +39,9 @@ async function montarFontes() {
     ppa: { esperado: 23, docs: pp },
     secretarias: { esperado: 17, docs: sec },
     config: { esperado: 2, docs: [
-      ["projeto", projeto],
+      // Firestore não aceita array dentro de array (conteudo.responsabilidades/criterios):
+      // o conteudo vai como texto JSON e o app.js reconstrói ao ler.
+      ["projeto", (() => { const { conteudo, ...resto } = projeto; return { ...resto, conteudo_json: JSON.stringify(conteudo ?? {}) }; })()],
       ["acompanhamento", { eixos: S.EIXOS, ods: S.ODS, ods_status: "proposta, em validação pelo CGGI", versao: "2026-12-18" }]] },
     itens: { esperado: 150, docs: Object.entries(S.ODS_ITENS).map(([id, ods]) => [id, { ods, ods_status: "proposta" }]), soCampos: true },
   };

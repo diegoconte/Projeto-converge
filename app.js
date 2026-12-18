@@ -145,7 +145,9 @@ async function carregarFirestore() {
   // principal trabalha com as 12 unidades e mantém o id em slug (campo `slug`).
   const secretarias = todasUnidades.filter(u => u.tipo === "unidade" && u.slug)
     .map(u => ({ ...u, id: u.slug }));
-  const dados = { projeto: projetoSnap.data(), compromissos, indicadores, ppa, secretarias };
+  const projetoDoc = projetoSnap.data();
+  if (!projetoDoc.conteudo && projetoDoc.conteudo_json) { try { projetoDoc.conteudo = JSON.parse(projetoDoc.conteudo_json); } catch (e) {} }
+  const dados = { projeto: projetoDoc, compromissos, indicadores, ppa, secretarias };
   if (!dadosCoerentes(dados)) throw new Error("Firestore incompleto ou divergente das métricas");
   return dados;
 }
