@@ -78,6 +78,15 @@
   .meta-barra i{background:var(--eixo,#1f6b3a)}
   .meta-pct{color:var(--eixo,#262262)}
   .meta-acerto{outline:3px solid #c9a227;outline-offset:1px}
+
+.admin-bloco{border:2px solid #262262;border-radius:16px;padding:18px 20px;margin:22px 0;background:#fff}
+.admin-bloco>h2{margin-top:0}
+.bloco-mensagens{border-color:#b8860b}.bloco-mensagens>h2{color:#b8860b}
+.bloco-metas{border-color:#262262}.bloco-metas>h2{color:#262262}
+.bloco-cadastros{border-color:#1f6b3a}.bloco-cadastros>h2{color:#1f6b3a}
+.bloco-solicitacoes{border-color:#0d5876}.bloco-solicitacoes>h2{color:#0d5876}
+.bloco-usuarios{border-color:#455a64}.bloco-usuarios>h2{color:#455a64}
+.bloco-registro{border-color:#607d8b}.bloco-registro>h2{color:#607d8b}
 </style>
 <script>
 // Porta imediata (Diego 18/12/2026): sem marca de sessão com perfil, cai na
@@ -115,11 +124,11 @@ h2{color:#262262}
   <p class="lead" id="adminAviso">Conferindo o acesso… O login é feito na <a href="entrada.html?voltar=admin.html">página de entrada</a>; aqui só entra administrador.</p>
 
   <section id="painel" hidden>
-    <details class="mensagens" id="mensagensAdmin">
+    <div class="admin-bloco bloco-mensagens"><h2>Mensagens</h2><details class="mensagens" id="mensagensAdmin">
       <summary id="mensagensTitulo">Mensagens para resolver (…)</summary>
       <div class="msg-corpo" id="mensagensCorpo"><p class="small">Carregando mensagens…</p></div>
-    </details>
-    <h2 id="metas-admin">Metas, ações e subações</h2>
+    </details></div>
+    <div class="admin-bloco bloco-metas"><h2 id="metas-admin">Metas, ações e subações</h2>
     <p class="lead">Visualize e edite aqui mesmo, sem sair do admin: sanfonas fechadas por eixo (eixo abre metas, meta abre ações, ação abre subações), percentual calculado das filhas, prazo e responsável. Folha é feito/não feito/suspenso — feito exige evidência.</p>
     <div class="filt">
       <label>Buscar <input type="search" id="metasBusca" placeholder="título, código, responsável…"></label>
@@ -129,12 +138,8 @@ h2{color:#262262}
       <button class="btn ghost" id="bMetasAtualizar" type="button">Atualizar lista</button>
     </div>
     <p class="small" id="metasAdminMsg">Carregando metas…</p>
-    <div id="metasAdminLista"></div>
-    <div class="acoes">
-      <button class="btn ghost" id="bEnquadramento" title="Enquadra as 64 ações sem meta nas metas aprovadas, criando as 8 metas novas que faltam, sem duplicar">Aplicar enquadramento das ações sem meta</button>
-      <button class="btn ghost" id="bSubTransparencia" title="Cria as 5 subações de exemplo da ação de revisar o portal da transparência (PNTP), sem duplicar as que já existirem">Criar subações de exemplo (transparência)</button>
-    </div>
-    <h2>Cadastros</h2>
+    <div id="metasAdminLista"></div></div>
+    <div class="admin-bloco bloco-cadastros"><h2>Cadastros</h2>
     <p class="lead">Edite aqui tudo que é selecionável no sistema — KPIs, unidades, fontes, periodicidades, grupos, secretários e setores. Salva direto no Firebase (<code>config/listas</code>); edição e lançamento passam a usar o atualizado. <b>Usuário novo também nasce aqui, sem entrar no Firebase</b> — lá você só entra para mudar regras.</p>
     <div class="filt">
       <label>Lista <select id="cadTipo">
@@ -154,16 +159,17 @@ h2{color:#262262}
     <p class="small"><code>usuarios/</code> é a fonte única de pessoas. <code>ref_pessoas</code> e <code>config/listas.pessoas</code> não são mais lidos nem gravados — a coleção antiga pode ser apagada no console. Ativo só depois de a conta existir no Authentication (<code>conta_auth</code>).</p>
     <div class="acoes"><button class="btn" id="bSincPessoas">Conferir pessoas em usuarios/</button>
     <span class="small" id="sincPessoasRel"></span></div>
-    <h3 id="solicitacoes-acesso">Solicitações de acesso</h3>
+    </div>
+    <div class="admin-bloco bloco-solicitacoes"><h2 id="solicitacoes-acesso">Solicitações de acesso</h2>
     <p class="small">Pedidos vindos da página de entrada, já gravados em <b>usuarios/</b> como “aguardando acesso”. <b>Aprovar</b> escolhe o perfil, cria a conta no Authentication com os dados da solicitação, gera senha temporária e envia e-mail de redefinição.</p>
-    <div id="cadSolicitacoes" class="cad-grid" style="margin:12px 0"></div>
-    <h3>Usuários</h3>
+    <div id="cadSolicitacoes" class="cad-grid" style="margin:12px 0"></div></div>
+    <div class="admin-bloco bloco-usuarios"><h2>Usuários</h2>
     <p class="small"><b>Âmbar:</b> aguardando acesso ou ativo sem conta no Authentication. <b>Verde:</b> ativo com conta. <b>Cinza:</b> desativado/recusado ou sem perfil — sem acesso.</p>
     <p class="small">Crie a conta aqui mesmo, sem entrar no Firebase. <b>Aviso:</b> a criação de contas precisa estar <b>ativada</b> no Authentication (Configurações → Ações do usuário → “Ativar criação (inscrição)”); se estiver desligada, a criação falha com erro claro aqui na tela. A senha temporária nunca é gravada no banco — copie e entregue à pessoa, que troca no primeiro acesso. <b>Revogar</b> tira o perfil e mantém os dados; <b>Excluir acesso</b> apaga <b>usuarios/{e-mail}</b>. A conta do Authentication continua existindo nos dois casos — apagar conta de outro usuário não é possível pelo HTML, só no console — mas sem perfil ela não acessa nada.</p>
     <form id="novoUsuario" class="cad-form"></form>
-    <div id="cadUsuarios" class="cad-grid" style="margin:12px 0"></div>
-    <h2>Registro</h2>
-    <div id="log">Aguardando.</div>
+    <div id="cadUsuarios" class="cad-grid" style="margin:12px 0"></div></div>
+    <div class="admin-bloco bloco-registro"><h2>Registro</h2>
+    <div id="log">Aguardando.</div></div>
   </section>
 </main>
 <script src="js/eixos.js"></script>
