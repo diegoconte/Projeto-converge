@@ -34,7 +34,7 @@ export async function sessao() {
     const d = await fsM.getDoc(fsM.doc(db, "usuarios", (user.email || "").toLowerCase()));
     perfil = d.exists() ? d.data() : null;
   } catch (e) { console.info("Sem leitura do perfil:", e.message); }
-  const adminEmail = user.emailVerified && ADMIN_EMAILS.includes((user.email || "").toLowerCase());
+  const adminEmail = ADMIN_EMAILS.includes((user.email || "").toLowerCase()); // Diego nunca fica fora; regras do Firestore seguem exigindo e-mail verificado para escrita
   const papel = adminEmail || perfil?.perfil === "admin" ? "admin"
     : PAPEIS.includes(perfil?.perfil) ? perfil.perfil : null;
   try { if (papel) localStorage.setItem("converge-sessao", papel);

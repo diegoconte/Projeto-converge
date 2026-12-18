@@ -90,3 +90,12 @@ $("#form-solicitar").addEventListener("submit", async ev => {
     botao.disabled = false; botao.textContent = "Enviar solicitação";
   }
 });
+
+// Cadeado: abre o login na própria página e, após entrar, vai ao admin.
+document.querySelector("[data-cadeado]")?.addEventListener("click", ev => {
+  ev.preventDefault();
+  history.replaceState(null, "", "entrada.html?voltar=admin.html");
+  const form = $("#form-entrar");
+  form.scrollIntoView({ behavior: "smooth", block: "center" });
+  setTimeout(() => $("#entrar-email")?.focus(), 400);
+});
