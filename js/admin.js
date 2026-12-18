@@ -3,6 +3,7 @@
 // Nunca apaga, nunca sobrescreve campo existente. Pode rodar mais de uma vez.
 import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio, mesclarPessoas, emailChave } from "./referencias.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { avisar } from "./alerta.js";
 import { irParaEntrada, ADMIN_EMAILS } from "./acesso.js";
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -462,6 +463,7 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
       msg.textContent += " E-mail de redefinição de senha enviado.";
     }
     log(`Usuário ${email} criado/atualizado pelo site (perfil ${perfil}).`);
+    avisar("Usuário criado/atualizado", `${nome} <${email}> perfil ${perfil}`, { email: usuario.email });
     await sincronizarPessoas({ silencioso: true });
     cadUsuarios();
   } catch (x) {
@@ -491,6 +493,7 @@ async function cadSolicitacoes() {
       await updateDoc(doc(db, "solicitacoes_acesso", box.dataset.sol),
         { status, decidido_em: serverTimestamp(), decidido_por: usuario.email });
       log(`Solicitação de ${box.dataset.sol} marcada como ${status}.`);
+      avisar("Solicitação de acesso " + status, box.dataset.sol, { email: usuario.email });
       cadSolicitacoes(); sincronizarPessoas({ silencioso: true });
     };
     el.querySelectorAll("[data-sol-aprovar]").forEach(b => b.onclick = async () => {

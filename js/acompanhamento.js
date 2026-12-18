@@ -6,6 +6,7 @@
 // Configuração do Firebase: js/firebase-config.js deve exportar `firebaseConfig` (o mesmo da lancamento.html).
 
 import { exigirLogin, sair } from "./acesso.js";
+import { avisar } from "./alerta.js";
 import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, LISTAS_PADRAO, objetivoPublicoDe, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
 const FBV = "https://www.gstatic.com/firebasejs/10.12.2/";
 const $ = s => document.querySelector(s);
@@ -422,6 +423,7 @@ async function salvarEdicao(ev) {
     await fs.setDoc(fs.doc(db, "itens_privado", i.id), priv, { merge: true });
     // Trilha de auditoria só-acréscimo (regras impedem editar/apagar): data do servidor e autor.
     await fs.addDoc(fs.collection(db, "itens_privado", i.id, "historico"), { ...hist, data: fs.serverTimestamp(), quem: S.user.email });
+    avisar("Meta/ação atualizada", `${i.id} — ${i.titulo || ""} (${pub.status || ""})`, { email: S.user.email });
     Object.assign(i, pub); S.priv[i.id] = { ...(S.priv[i.id] || {}), ...priv };
     try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
     $("#dlgEdit").close(); renderTudo();
@@ -453,6 +455,7 @@ async function criarSubacao(ev) {
     await lote.commit();
     await fs.addDoc(fs.collection(db, "itens_privado", id, "historico"),
       { data: fs.serverTimestamp(), quem: S.user.email, mudanca: { criado: true, nivel, pai: pai.id }, nota: nivel === "acao" ? "ação criada a partir da meta" : "subação criada a partir da ação" });
+    avisar(nivel === "acao" ? "Ação criada" : "Subação criada", `${id} — ${titulo} (mãe ${pai.id})`, { email: S.user.email });
     S.itens.push({ id, ...novo }); S.priv[id] = { responsavel_nome: $("#subResp").value.trim() || null };
     try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
     $("#dlgSub").close(); renderTudo(); abrirDetalhe(id);

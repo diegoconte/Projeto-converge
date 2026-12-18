@@ -7,6 +7,7 @@
 //    coleção `metas` só aceita leitura/escrita de admin. Sem claim, a
 //    gravação é recusada pelo servidor, mesmo chamando a API direto.
 import { irParaEntrada, ADMIN_EMAILS } from "./js/acesso.js";
+import { avisar } from "./js/alerta.js";
 import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, gerarObjetivoPublico } from "./js/referencias.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
@@ -160,6 +161,7 @@ $("#form-meta").addEventListener("submit", async evento => {
     lote.set(doc(db, "itens_privado", id), { responsavel_nome: $("#meta-responsavel").value.trim() || null, responsavel_email: null, prioridade: null, evidencia: evidencia || null });
     await lote.commit();
     await addDoc(collection(db, "itens_privado", id, "historico"), { data: serverTimestamp(), quem: usuarioAdmin.email, mudanca: { criado: true, status: item.status }, nota: "lançado por lancamento.html" });
+    avisar("Meta/ação lançada", `${id} ligado ao compromisso ${codigo}`, { email: usuarioAdmin.email });
     estado.textContent = `Lançado no acompanhamento como ${id}, ligado ao compromisso ${codigo}.`;
     evento.target.reset();
   } catch (e) {

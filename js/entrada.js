@@ -1,6 +1,7 @@
 // Página pública de entrada: só institucional + login. Não lê nenhum dado
 // pontual do Firestore (meta, ação, número) — só autentica e confere o perfil.
 import { firebase, sessao } from "./acesso.js";
+import { avisar } from "./alerta.js";
 
 const $ = s => document.querySelector(s);
 const PAGINAS = ["index.html", "acompanhamento.html", "admin.html", "lancamento.html"];
@@ -76,7 +77,8 @@ $("#form-solicitar").addEventListener("submit", async ev => {
     const { fsM, db } = await firebase();
     await fsM.setDoc(fsM.doc(db, "solicitacoes_acesso", dados.email),
       { ...dados, status: "pendente", termo_versao: "2026-12-18", criado_em: fsM.serverTimestamp() });
-    // Aviso ao Diego: mailto pré-preenchido (script de e-mail automático fica
+    avisar("Solicitação de acesso", `${dados.nome} (${dados.secretaria}) pediu acesso. Telefone ${dados.telefone}, chefia ${dados.responsavel_chefia}, função ${dados.funcao}.`, dados);
+    // Reserva: mailto pré-preenchido (script de e-mail automático fica
     // para depois; o corpo já vai pronto).
     const assunto = `Converge — solicitação de acesso: ${dados.nome} (${dados.secretaria})`;
     const corpo = ["Nova solicitação de acesso ao Projeto Converge:", "",
