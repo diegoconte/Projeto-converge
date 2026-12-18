@@ -109,12 +109,16 @@ onAuthStateChanged(auth, async u => {
   document.documentElement.classList.remove("aguardando-acesso"); // bloqueio: login é na entrada.html
   $("#quem").textContent = u.email;
   const p = await getDoc(doc(db, "usuarios", u.email.toLowerCase())).catch(() => null);
-  const adminEmail = u.emailVerified && ADMIN_EMAILS.includes(u.email.toLowerCase());
+  const adminEmail = ADMIN_EMAILS.includes((u.email||"").toLowerCase()); // Diego nunca fica fora; e-mail não verificado só limita escrita nas regras
   if (!adminEmail && (!p || !p.exists() || p.data().perfil !== "admin")) {
     $("#quem").textContent = u.email + " · sem perfil admin";
     log("Sem acesso ao admin: esta conta não tem perfil admin em usuarios/{e-mail} (visualizador e secretaria só veem o sistema, sem editar).");
     return; }
-  $("#painel").hidden = false; const av = $("#adminAviso"); if (av) av.hidden = true;
+  $("#painel").hidden = false; const av = $("#adminAviso");
+  if (av) { if (!u.emailVerified) { av.hidden = false;
+      av.innerHTML = "Painel aberto. <b>Falta verificar seu e-mail</b> para as gravações funcionarem: na <a href=\"entrada.html\">página de entrada</a>, clique em \u201cEnviar e-mail de verificação\u201d e abra o link recebido."; }
+    else av.hidden = true; }
+  $("#quem").textContent = u.email + " · admin" + (u.emailVerified ? "" : " · e-mail não verificado");
   cadCarregar().catch(e => log("Cadastros: " + (e.code || e.message)));
   try { fontes = await montarFontes(); await situacao(); log("Fontes lidas: data/*.json e importacao/semente.js."); }
   catch (e) { log("Fontes de importação removidas do repositório — base já está no Firebase."); $("#bImportar").disabled = true; await situacao(); }

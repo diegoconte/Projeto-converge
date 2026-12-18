@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Importação da base – Projeto Converge</title>
+<title>Administração – Projeto Converge</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/acompanhamento.css">
@@ -46,15 +46,15 @@ catch(e){location.replace("entrada.html");}
 <body>
 <header class="top"><div class="wrap brand">
   <img src="assets/logo-cggi.webp" alt="CGGI" width="40" height="38" style="height:38px;width:auto">
-  <span class="pm">Projeto Converge</span><span class="pn">Importação da base (administradores)</span>
+  <span class="pm">Projeto Converge</span><span class="pn">Administração</span>
   <span class="sp"></span><span id="quem" class="small"></span>
   <button id="btnSair" class="btn ghost" hidden>Sair</button>
 </div></header>
 <main class="wrap">
-  <h1>Base no Firebase</h1>
-  <p class="lead">Esta página copia os dados que ainda estão em <code>data/</code> e em <code>importacao/semente.js</code> para o Firebase. <b>Ela só cria o que falta e só preenche campos vazios: nunca apaga nem sobrescreve o que já está no banco.</b> Pode ser usada mais de uma vez com segurança. Depois de conferida, os arquivos de origem são apagados do repositório.</p>
+  <h1>Administração</h1>
+  <p class="lead">Mensagens para resolver, solicitações de acesso, cadastros e listas selecionáveis, usuários e manutenção da base no Firebase. A importação inicial já foi feita; os botões abaixo só completam o que falta, sem apagar nem sobrescrever.</p>
 
-  <p class="lead" id="adminAviso">Conferindo o acesso… O login é feito na <a href="entrada.html?voltar=admin.html">página de entrada</a>; aqui só entra quem tem perfil admin.</p>
+  <p class="lead" id="adminAviso">Conferindo o acesso… O login é feito na <a href="entrada.html?voltar=admin.html">página de entrada</a>; aqui só entra administrador.</p>
 
   <section id="painel" hidden>
     <details class="mensagens" id="mensagensAdmin">
