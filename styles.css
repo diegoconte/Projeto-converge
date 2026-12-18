@@ -456,3 +456,37 @@ footer{background:#23215c}
   .cobertura-linha .barra{grid-column:1/-1;order:3}
 }
 .produto p{margin:8px 0 0;color:var(--muted);font-size:15px}
+
+/* ===== Identidade visual atual (briefing seção 6) — 18/12/2026 =====
+   Índigo/verde/ouro/ardósia. Sem rosa, vermelho, laranja ou roxo. */
+:root{--navy:#262262;--navy-fundo:#1b1a4d;--amarelo:#c9a227;--amarelo-escuro:#b8860b;
+  --verde:#1f6b3a;--vermelho:#b8860b;--papel:#f5f5fa;--tinta:#1d1b3a;--muted:#546e7a;
+  --linha:#e2e0ee;--linha-suave:#e8e7f2;
+  --condensada:"Bebas Neue","Arial Narrow",sans-serif;
+  --texto:"Roboto","Segoe UI",system-ui,-apple-system,Arial,sans-serif}
+body{font-family:var(--texto)}
+.marca-prefeitura,.marca-projeto{font-weight:400;letter-spacing:.03em}
+.hero h1,.hero-interno h1,.faixa-titulo h1{font-weight:400;letter-spacing:.02em}
+h2,h3{font-weight:400;letter-spacing:.03em}
+.hero,.faixa-titulo{background-image:
+  linear-gradient(90deg,rgba(27,26,77,.92) 0%,rgba(38,34,98,.72) 48%,rgba(38,34,98,.25) 100%),
+  url("assets/horizontina.jpg")}
+.hero-chamada{color:#f7b500}
+.btn-amarelo{background:#c9a227;color:#1b1a4d}.btn-amarelo:hover{background:#d9b23a}
+nav#abas a[data-aba="tgov"].ativa{border-bottom-color:#262262}
+nav#abas a[data-aba="tmet"].ativa{border-bottom-color:#1f6b3a}
+nav#abas a[data-aba="tsec"].ativa{border-bottom-color:#455a64}
+nav#abas a[data-aba="tpg"].ativa{border-bottom-color:#b8860b}
+nav#abas a[data-aba="tig"].ativa{border-bottom-color:#1f6b3a}
+nav#abas a[data-aba="tppa"].ativa{border-bottom-color:#455a64}
+nav#abas a[data-aba="tcro"].ativa{border-bottom-color:#262262}
+.hero-interno.gov{background:#262262}.hero-interno.met{background:#0d4527}
+.hero-interno.sec{background:#37474f}.hero-interno.tpg{background:#8a6400}
+.hero-interno.tig{background:#1f6b3a}.hero-interno.ppa{background:#455a64}
+.hero-interno.cro{background:#1b1a4d}
+.numero-item{background:#262262}.numero-item.verde{background:#1f6b3a}
+.numero-item.ambar{background:#455a64}.numero-item.roxo{background:#8a6400}
+.cobertura .barra i{background:#1f6b3a}
+.badge.baixa,.badge.sem{background:#f7ecd2;color:#8a6400}
+.guarda-cggi{background:#262262;color:#f7b500}
+footer{background:#262262}

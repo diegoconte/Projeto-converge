@@ -178,12 +178,16 @@ function vProjeto() {
       ${cabeca("O projeto", "Matriz de convergência", "Liga Plano de Governo 2025–2028, IGMA e PPA 2026–2029 para cada compromisso ter responsável, cobertura orçamentária e indicador — tudo sob o guarda-chuva do CGGI.")}
       <div class="guarda-chuva" role="img" aria-label="Diagrama: guarda-chuva do CGGI sobre Plano de Governo, PPA e IGMA">
         <div class="guarda-desenho">
-          <svg viewBox="0 0 640 330" aria-hidden="true">
-            <defs>
-              <clipPath id="cupula">
-            <path d="M320 214 L320 288 a26 26 0 0 1 -52 0" fill="none" stroke="#23215f" stroke-width="8" stroke-linecap="round"/>
-          </svg>
-          <span class="guarda-cggi">CGGI</span>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -24 520 494" role="img" aria-label="Guarda-chuva com três partes: Plano de Governo, PPA e IGMA, sustentado pelo CGGI, cobrindo as 12 unidades da Prefeitura">
+<path d="M260,210 L35.0,210.0 A225,225 0 0 1 147.5,15.1 Z" fill="#262262" stroke="#f5f5fa" stroke-width="4"></path><path d="M260,210 L147.5,15.1 A225,225 0 0 1 372.5,15.1 Z" fill="#1f6b3a" stroke="#f5f5fa" stroke-width="4"></path><path d="M260,210 L372.5,15.1 A225,225 0 0 1 485.0,210.0 Z" fill="#c9a227" stroke="#f5f5fa" stroke-width="4"></path>
+<text x="139" y="106" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">Plano de</text><text x="139" y="134" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">Governo</text><text x="139" y="158" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="14" fill="#f0eff8">o que prometemos</text><text x="260" y="65" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">PPA</text><text x="260" y="89" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="14" fill="#f0eff8">com que recursos</text><text x="381" y="134" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="30" fill="#fafaff">IGMA</text><text x="381" y="158" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="14" fill="#f0eff8">como medimos</text>
+<path d="M260,210 L260,400 q0,34 -32,34 q-22,0 -22,-22" fill="none" stroke="#262262" stroke-width="10" stroke-linecap="round"></path>
+<rect x="198" y="268" width="124" height="40" rx="20" fill="#262262"></rect><text x="260" y="295" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="26" fill="#f7b500">CGGI</text>
+<text x="100" y="262" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="15" font-weight="700" fill="#262262">11 secretarias</text>
+<text x="420" y="262" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="15" font-weight="700" fill="#262262">Gabinete do Prefeito</text>
+<text x="100" y="282" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="13" fill="#4f4d68">execução</text>
+<text x="420" y="282" text-anchor="middle" font-family="Roboto, Arial, sans-serif" font-size="13" fill="#4f4d68">coordenação e controle</text>
+</svg>
           <p class="guarda-legenda">Comitê Gestor de Governança e Inovação — o guarda-chuva sobre os três instrumentos</p>
         </div>
         <div class="instrumentos">
@@ -206,6 +210,13 @@ function vProjeto() {
         <div class="cartao-texto"><h4>${esc(o.titulo)}</h4><p>${esc(o.texto)}</p></div>`).join("")}
       </div>
 
+      <h3>Missão, visão e valores</h3>
+      <div class="grade-cartoes">
+        <div class="cartao-texto"><h4>Missão</h4><p>Garantir uma gestão pública com equidade, qualidade e eficácia, investindo no desenvolvimento e na sustentabilidade, por meio de uma governança inovadora.</p></div>
+        <div class="cartao-texto"><h4>Visão</h4><p>Estar entre os melhores municípios do Brasil para viver e empreender.</p></div>
+        <div class="cartao-texto"><h4>Valores</h4><p>Equidade, Eficiência, Transparência, Inovação, Compromisso.</p></div>
+      </div>
+      <p class="texto-largo">As Secretarias Municipais de Governo estão alinhadas à nova forma de gestão pública, com foco na governança e na excelência dos serviços públicos. <strong>Horizontina, meu lugar para viver e empreender.</strong></p>
       <h3>A matriz em números</h3>
       <div class="metricas">
         <div class="metrica"><span class="valor">${m.percentual_compromissos_ligados}%</span>

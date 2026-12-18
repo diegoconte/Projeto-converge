@@ -155,13 +155,13 @@
    {
     "nome": "CGGI",
     "complemento": "Comitê Gestor de Governança e Inovação",
-    "cor": "#23215f",
+    "cor": "#262262",
     "texto": "Coordena o projeto, mantém as matrizes, consolida o painel e conduz a revisão trimestral. É o dono do método."
    },
    {
     "nome": "Planejamento",
     "complemento": "Secretaria de Planejamento",
-    "cor": "#6a4bc0",
+    "cor": "#262262",
     "texto": "Secretaria executiva do Converge: consolida compromissos, indicadores e o vínculo com PPA, LDO e LOA."
    },
    {
@@ -179,19 +179,19 @@
    {
     "nome": "Desenvolvimento Social",
     "complemento": "Secretaria de Desenvolvimento Social",
-    "cor": "#1e7a6e",
+    "cor": "#1f6b3a",
     "texto": "Assistência social, habitação e segurança alimentar; indicadores sociais do IGMA."
    },
    {
     "nome": "Desenvolvimento Rural",
     "complemento": "Secretaria de Desenvolvimento Rural",
-    "cor": "#6e7a2e",
+    "cor": "#1f6b3a",
     "texto": "Agricultura familiar e infraestrutura rural; base do futuro IGMA+ do agro."
    },
    {
     "nome": "Desenvolvimento Econômico",
     "complemento": "Secretaria de Desenvolvimento Econômico",
-    "cor": "#14555e",
+    "cor": "#37474f",
     "texto": "Emprego, indústria, comércio e turismo; indicadores de desenvolvimento econômico."
    },
    {
@@ -203,25 +203,25 @@
    {
     "nome": "Educação",
     "complemento": "Secretaria de Educação",
-    "cor": "#c85a1e",
+    "cor": "#b8860b",
     "texto": "Educação infantil e fundamental; indicadores de aprendizagem e permanência."
    },
    {
     "nome": "Esporte e Cultura",
     "complemento": "Secretaria de Esporte e Cultura",
-    "cor": "#a03a2e",
+    "cor": "#455a64",
     "texto": "Esporte, cultura e lazer; áreas sem cobertura direta no IGMA, candidatas ao IGMA+."
    },
    {
     "nome": "Infraestrutura",
     "complemento": "Secretaria de Infraestrutura",
-    "cor": "#2b4bc0",
+    "cor": "#262262",
     "texto": "Obras, mobilidade, saneamento e meio ambiente; indicadores de infraestrutura urbana."
    },
    {
     "nome": "Gabinete",
     "complemento": "Gabinete do Prefeito",
-    "cor": "#7a5a1e",
+    "cor": "#b8860b",
     "texto": "Articulação institucional e comunicação dos resultados; acompanha os indicadores de imagem e transparência."
    },
    {
@@ -306,7 +306,7 @@
    },
    {
     "titulo": "Articular",
-    "cor": "#2b4bc0",
+    "cor": "#262262",
     "texto": "O resultado depende de Estado, União, consórcios ou da sociedade. O Município influencia, pactua e acompanha — sem prometer o que não controla."
    },
    {
