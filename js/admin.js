@@ -7,7 +7,7 @@ import { avisar } from "./alerta.js";
 import { irParaEntrada, ADMIN_EMAILS } from "./acesso.js";
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
 const app = initializeApp(firebaseConfig);
@@ -381,7 +381,7 @@ async function cadUsuarios() {
       <label>Secretaria <select data-u-sec><option value="">—</option>${codigos.map(c =>
         `<option${c === u.secretaria ? " selected" : ""}>${escC(c)}</option>`).join("")}</select></label>
       <span class="grupos-linha">${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-u-grupo="${escC(g)}"${(u.grupos || []).includes(g) ? " checked" : ""}> ${escC(g)}</label>`).join(" ")}</span>
-      <button class="btn ghost" data-u-salvar>Salvar</button></div>`; }).join("")
+      <button class="btn ghost" data-u-salvar>Salvar</button> <button class="btn ghost" data-u-revogar>Revogar acesso</button> <button class="btn ghost" data-u-excluir>Excluir acesso</button></div>`; }).join("")
       || '<p class="small">Nenhum usuário em usuarios/ ainda.</p>';
     el.querySelectorAll("[data-u-salvar]").forEach(b => b.onclick = async () => {
       const box = b.closest("[data-user]"), email = box.dataset.user;
@@ -397,7 +397,51 @@ async function cadUsuarios() {
         await lote.commit(); log(`Usuário ${email} atualizado.`); sincronizarPessoas({ silencioso: true }); cadSolicitacoes();
       } catch (e) { log("Erro ao salvar usuário: " + (e.code || e.message)); }
     });
+
+    el.querySelectorAll("[data-u-revogar]").forEach(b => b.onclick = async () => {
+      const email = b.closest("[data-user]").dataset.user;
+      if (!confirm(`Revogar o acesso de ${email}? O perfil sai e a pessoa não entra mais; os dados ficam.`)) return;
+      try {
+        await updateDoc(doc(db, "usuarios", email),
+          { perfil: null, status: "recusado", decidido_em: serverTimestamp(), decidido_por: usuario.email });
+        log(`Acesso de ${email} revogado (perfil removido, dados mantidos).`);
+        avisar("Acesso revogado", email, { email: usuario.email });
+        cadUsuarios(); cadSolicitacoes(); sincronizarPessoas({ silencioso: true });
+      } catch (e) { log("Erro ao revogar: " + (e.code || e.message)); }
+    });
+    el.querySelectorAll("[data-u-excluir]").forEach(b => b.onclick = async () => {
+      const email = b.closest("[data-user]").dataset.user;
+      if (!confirm(`Excluir o acesso de ${email}? Apaga usuarios/${email}. A conta do Authentication continua existindo, mas sem perfil não acessa nada.`)) return;
+      try {
+        await deleteDoc(doc(db, "usuarios", email));
+        log(`Acesso de ${email} excluído de usuarios/. Conta do Authentication mantida, sem perfil.`);
+        avisar("Acesso excluído", email, { email: usuario.email });
+        cadUsuarios(); cadSolicitacoes(); sincronizarPessoas({ silencioso: true });
+      } catch (e) { log("Erro ao excluir: " + (e.code || e.message)); }
+    });
   } catch (e) { el.innerHTML = `<p class="small">Não foi possível ler usuários: ${escC(e.code || e.message)}</p>`; }
+}
+
+
+// Cria a conta no Authentication pelo app secundário (admin não desloga).
+// Retorna "criada" ou "ja-existia"; lança erro claro se criação desativada.
+async function criarContaAuth(email, senha, nome) {
+  const secApp = initializeApp(firebaseConfig, "criar-usuario-" + Date.now());
+  try {
+    const secAuth = getAuth(secApp);
+    try {
+      const cred = await createUserWithEmailAndPassword(secAuth, email, senha);
+      if (nome) await updateProfile(cred.user, { displayName: nome }).catch(() => {});
+      await sendEmailVerification(cred.user).catch(() => {});
+      await signOut(secAuth);
+      return "criada";
+    } catch (x) {
+      if (x.code === "auth/email-already-in-use") return "ja-existia";
+      if (x.code === "auth/operation-not-allowed")
+        throw new Error("criação de contas DESATIVADA no Authentication. Ative em Firebase → Authentication → Configurações → Ações do usuário → “Ativar criação (inscrição)” e tente de novo.");
+      throw x;
+    }
+  } finally { await deleteApp(secApp).catch(() => {}); }
 }
 
 // ---------- Novo usuário direto pelo site ----------
@@ -441,23 +485,11 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
     telefone = $("#nuTelefone").value.trim(), funcao = $("#nuFuncao").value.trim(),
     grupos = [...document.querySelectorAll("[data-nu-grupo]:checked")].map(c => c.dataset.nuGrupo);
   btn.disabled = true; msg.textContent = "Criando…";
-  let secApp = null;
   try {
-    secApp = initializeApp(firebaseConfig, "criar-usuario-" + Date.now());
-    const secAuth = getAuth(secApp);
-    try {
-      const cred = await createUserWithEmailAndPassword(secAuth, email, senha);
-      if (nome) await updateProfile(cred.user, { displayName: nome }).catch(() => {});
-      await sendEmailVerification(cred.user).catch(() => {});
-      await signOut(secAuth);
-      msg.textContent = `Conta criada para ${email}; e-mail de verificação enviado. Entregue a senha temporária à pessoa.`;
-    } catch (x) {
-      if (x.code === "auth/email-already-in-use") {
-        msg.textContent = `E-mail ${email} já tinha conta no Authentication — só gravei/atualizei o perfil abaixo.`;
-      } else if (x.code === "auth/operation-not-allowed") {
-        throw new Error("criação de contas DESATIVADA no Authentication. Ative em Firebase → Authentication → Configurações → Ações do usuário → “Ativar criação (inscrição)” e tente de novo.");
-      } else throw x;
-    }
+    const r = await criarContaAuth(email, senha, nome);
+    msg.textContent = r === "criada"
+      ? `Conta criada para ${email}; e-mail de verificação enviado. Entregue a senha temporária à pessoa.`
+      : `E-mail ${email} já tinha conta no Authentication — só gravei/atualizei o perfil abaixo.`;
     await setDoc(doc(db, "usuarios", email),
       { nome, perfil, secretaria, grupos, telefone, funcao, status: "ativo", atualizado_em: serverTimestamp(), por: usuario.email },
       { merge: true });
@@ -472,10 +504,7 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
   } catch (x) {
     msg.textContent = "Erro: " + (x.message || x.code);
     log("Erro ao criar usuário: " + (x.code || x.message));
-  } finally {
-    if (secApp) await deleteApp(secApp).catch(() => {});
-    btn.disabled = false;
-  }
+  } finally { btn.disabled = false; }
 });
 
 // ---------- Solicitações de acesso (em usuarios/, status aguardando_acesso) ----------
@@ -500,20 +529,32 @@ async function cadSolicitacoes() {
     el.querySelectorAll("[data-sol-aprovar]").forEach(b => b.onclick = async () => {
       const box = b.closest("[data-sol]"), x = pend.find(y => y.id === box.dataset.sol); if (!x) return;
       const perfil = box.querySelector("[data-sol-perfil]").value;
+      const email = (x.email || x.id).toLowerCase(), senha = gerarSenha();
+      b.disabled = true; b.textContent = "Aprovando…";
       try {
+        const r = await criarContaAuth(email, senha, x.nome || "");
         await updateDoc(doc(db, "usuarios", x.id),
-          { perfil, status: "ativo", decidido_em: serverTimestamp(), decidido_por: usuario.email });
-      } catch (e) { log("Erro ao aprovar: " + (e.code || e.message)); return; }
-      log(`Acesso de ${x.id} aprovado como ${perfil}.`);
-      avisar("Solicitação de acesso aprovada", `${x.nome || x.id} <${x.id}> perfil ${perfil}`, { email: usuario.email });
-      novoUsuarioForm(); // pré-preenche criação da conta no Authentication
-      $("#nuNome").value = x.nome || ""; $("#nuEmail").value = x.email || x.id;
-      $("#nuTelefone").value = x.telefone || ""; $("#nuFuncao").value = x.funcao || "";
-      if (x.secretaria && [...$("#nuSec").options].some(o => o.value === x.secretaria)) $("#nuSec").value = x.secretaria;
-      $("#nuPerfil").value = perfil;
-      cadSolicitacoes(); cadUsuarios(); sincronizarPessoas({ silencioso: true });
-      $("#novoUsuario").scrollIntoView({ behavior: "smooth" });
-      $("#nuMsg").textContent = "Aprovado e perfil gravado em usuarios/. Agora copie a senha temporária e clique em Criar usuário para criar a conta.";
+          { perfil, status: "ativo", decidido_em: serverTimestamp(), decidido_por: usuario.email,
+            atualizado_em: serverTimestamp(), por: usuario.email });
+        await sendPasswordResetEmail(auth, email).catch(() => {});
+        const aviso = r === "criada"
+          ? `Conta criada no Authentication para ${email}. Senha temporária: ${senha} (copie e entregue à pessoa; e-mail de redefinição enviado).`
+          : `${email} já tinha conta no Authentication — perfil atualizado para ${perfil}; e-mail de redefinição enviado.`;
+        log(`Acesso de ${email} aprovado como ${perfil}. ${aviso}`);
+        avisar("Solicitação de acesso aprovada", `${x.nome || email} <${email}> perfil ${perfil}`, { email: usuario.email });
+        novoUsuarioForm();
+        $("#nuNome").value = x.nome || ""; $("#nuEmail").value = email;
+        $("#nuTelefone").value = x.telefone || ""; $("#nuFuncao").value = x.funcao || "";
+        if (x.secretaria && [...$("#nuSec").options].some(o => o.value === x.secretaria)) $("#nuSec").value = x.secretaria;
+        $("#nuPerfil").value = perfil; $("#nuSenha").value = senha; $("#nuSenha").type = "text";
+        $("#nuMsg").textContent = aviso;
+        $("#novoUsuario").scrollIntoView({ behavior: "smooth" });
+        cadSolicitacoes(); cadUsuarios(); sincronizarPessoas({ silencioso: true });
+      } catch (e) {
+        b.disabled = false; b.textContent = "Aprovar";
+        log("Erro ao aprovar: " + (e.code || e.message));
+        alert("Erro ao aprovar: " + (e.message || e.code));
+      }
     });
     el.querySelectorAll("[data-sol-recusar]").forEach(b => b.onclick = async () => {
       const box = b.closest("[data-sol]");
