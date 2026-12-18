@@ -20,6 +20,16 @@
   @media(min-width:720px){.cad-grid{grid-template-columns:1fr 1fr}}
   #log{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-height:320px;overflow:auto}
 </style>
+<script>
+// Porta imediata (Diego 18/12/2026): sem marca de sessão com perfil, cai na
+// entrada ANTES de desenhar qualquer conteúdo; com marca, corpo fica oculto
+// até o Firebase confirmar login+perfil (a marca sozinha não libera dado).
+try{var __p=location.pathname.split("/").pop()||"index.html";
+if(!localStorage.getItem("converge-sessao"))location.replace("entrada.html?voltar="+encodeURIComponent(__p+location.search+location.hash));
+else document.documentElement.classList.add("aguardando-acesso");}
+catch(e){location.replace("entrada.html");}
+</script>
+<style>html.aguardando-acesso body{visibility:hidden}</style>
 </head>
 <body>
 <header class="top"><div class="wrap brand">

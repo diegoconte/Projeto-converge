@@ -476,7 +476,27 @@ function renderTudo() {
     try { f(); } catch (e) { console.error(e); falhaBase(new Error(`parte da página não pôde ser montada (${e.message}); recarregue com ?atualizar=1`)); }
   }
 }
-function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.setAttribute("aria-selected", t.dataset.t === id)); document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === id)); try { history.replaceState(null, "", "#" + id + location.search.replace(/^\?/, "?")); } catch (e) {} }
+// Gestão por ampliação: página curta com cards; seção/tabela só após selecionar.
+// Nível vai no hash (#vRes/cadastro) — Voltar do navegador volta um nível.
+const NIVEL_GESTAO = { cadastro: "Cadastro e ciclo de atualização", atrasos: "Atrasos", prioridades: "Prioridades da secretaria" };
+function nivelGestao(n) {
+  document.querySelectorAll("[data-secao-gestao]").forEach(x => x.hidden = x.dataset.secaoGestao !== n);
+  const nav = $("#resNav"); if (nav) nav.hidden = !!n;
+  const mig = $("#resMig");
+  if (mig) mig.innerHTML = n
+    ? `<a href="#vRes">Gestão</a> <span aria-hidden="true">›</span> <span aria-current="page">${NIVEL_GESTAO[n] || n}</span>`
+    : `<span aria-current="page">Gestão</span>`;
+}
+addEventListener("hashchange", () => {
+  const m = location.hash.match(/^#vRes\/(\w+)$/);
+  if (m && NIVEL_GESTAO[m[1]]) { mostrar("vRes"); nivelGestao(m[1]); }
+  else if (location.hash === "#vRes") nivelGestao(null);
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-nivel-gestao]"); if (!b) return;
+  location.hash = "vRes/" + b.dataset.nivelGestao;
+});
+function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.setAttribute("aria-selected", t.dataset.t === id)); document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === id)); try { if (!location.hash.startsWith("#" + id + "/")) history.replaceState(null, "", "#" + id + location.search.replace(/^\?/, "?")); } catch (e) {} }
 
 // ---------- início ----------
 (async function () {
@@ -529,6 +549,9 @@ function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.se
   $("#erroFechar").onclick = () => $("#dlgErro").close();
   $("#fEdit").addEventListener("submit", salvarEdicao);
   renderTudo();
-  const h = location.hash.slice(1); if (["vRes", "vPlano"].includes(h)) mostrar(h);
+  const h = location.hash.slice(1);
+  if (["vRes", "vPlano"].includes(h)) mostrar(h);
+  const mg = location.hash.match(/^#vRes\/(\w+)$/);
+  if (mg && NIVEL_GESTAO[mg[1]]) { mostrar("vRes"); nivelGestao(mg[1]); } else nivelGestao(null);
 
 })();

@@ -87,7 +87,8 @@ async function carregarOpcoes() {
 onAuthStateChanged(auth, async usuario => {
   usuarioAdmin = null;
   $("#sair").hidden = !usuario;
-  if (!usuario) { liberarFormulario(false); irParaEntrada("lancamento.html"); return; }
+  if (!usuario) { try{localStorage.removeItem("converge-sessao")}catch(e){} liberarFormulario(false); irParaEntrada("lancamento.html"); return; }
+  document.documentElement.classList.remove("aguardando-acesso");
   // Admin = custom claim (modelo antigo) OU perfil "admin" em usuarios/{email}
   // (mesmo perfil do acompanhamento). As regras do Firestore aceitam os dois.
   const token = await usuario.getIdTokenResult(true);

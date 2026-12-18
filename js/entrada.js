@@ -16,6 +16,7 @@ sessao().then(s => {
   if (!s.user) return;
   const el = $("#entrada-sessao");
   if (s.papel) {
+    if (new URLSearchParams(location.search).has("voltar")) { location.replace(destino()); return; }
     el.innerHTML = `Você já entrou como <b>${s.user.email}</b>. <a href="${destino()}">Continuar para o sistema</a>.`;
   } else {
     el.textContent = `Você entrou como ${s.user.email}, mas este e-mail ainda não tem acesso ao sistema. Peça a liberação ao CGGI.`;

@@ -15,6 +15,16 @@ if (!new URLSearchParams(location.search).has("gestao") && !["#vRes", "#vPlano"]
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/acompanhamento.css">
 <link rel="icon" href="assets/logo-cggi.webp" type="image/webp">
+<script>
+// Porta imediata (Diego 18/12/2026): sem marca de sessão com perfil, cai na
+// entrada ANTES de desenhar qualquer conteúdo; com marca, corpo fica oculto
+// até o Firebase confirmar login+perfil (a marca sozinha não libera dado).
+try{var __p=location.pathname.split("/").pop()||"index.html";
+if(!localStorage.getItem("converge-sessao"))location.replace("entrada.html?voltar="+encodeURIComponent(__p+location.search+location.hash));
+else document.documentElement.classList.add("aguardando-acesso");}
+catch(e){location.replace("entrada.html");}
+</script>
+<style>html.aguardando-acesso body{visibility:hidden}</style>
 </head>
 <body>
 <header class="top"><div class="wrap brand">
@@ -49,14 +59,24 @@ if (!new URLSearchParams(location.search).has("gestao") && !["#vRes", "#vPlano"]
     <p class="lead" id="resLoginAviso">Área restrita. Conferindo o acesso…</p>
     <div id="resImp"></div>
     <div id="resKpi" class="kpis"></div>
+    <nav class="migalhas" id="resMig" aria-label="Caminho"></nav>
+    <div id="resNav" class="cards">
+      <button type="button" class="card clicavel" data-nivel-gestao="cadastro"><div class="t">Cadastro e ciclo de atualização</div><div class="meta">o que falta para cobrar, por secretaria</div></button>
+      <button type="button" class="card clicavel" data-nivel-gestao="atrasos"><div class="t">Atrasos</div><div class="meta">por secretaria e ação/meta atrasada</div></button>
+      <button type="button" class="card clicavel" data-nivel-gestao="prioridades"><div class="t">Prioridades da secretaria</div><div class="meta">secretaria → metas e ações, em ordem de prioridade</div></button>
+      <a class="card clicavel" href="index.html#tmetas/sec" style="text-decoration:none;color:inherit"><div class="t">Por secretaria → eixo → meta → ação</div><div class="meta">navegação por ampliação na página principal</div></a>
+    </div>
+    <section data-secao-gestao="cadastro" hidden>
     <h2>Cadastro e ciclo de atualização</h2>
     <p class="small">Sem responsável, prazo e prioridade não há como cobrar. Destaque: unidade sem atualização há mais de 30 dias.</p>
-    <div class="tw"><table class="mx" id="resCadT"><thead><tr><th>Unidade</th><th>Metas e ações</th><th>Sem responsável</th><th>Sem prazo</th><th>Sem prioridade</th><th>Última atualização</th></tr></thead><tbody id="resCad"></tbody></table></div>
+    <div class="tw"><table class="mx" id="resCadT"><thead><tr><th>Unidade</th><th>Metas e ações</th><th>Sem responsável</th><th>Sem prazo</th><th>Sem prioridade</th><th>Última atualização</th></tr></thead><tbody id="resCad"></tbody></table></div></section>
+    <section data-secao-gestao="atrasos" hidden>
     <h2>Atrasos por secretaria</h2><div id="resAtrSec" class="bars"></div>
-    <h2>Ações e metas atrasadas</h2><div class="tw"><table class="mx" id="resAtr"><thead><tr><th>Ação / meta</th><th>Secretaria</th><th>Responsável</th><th>Prazo</th><th>Dias de atraso</th><th>Atualizado</th></tr></thead><tbody></tbody></table></div>
+    <h2>Ações e metas atrasadas</h2><div class="tw"><table class="mx" id="resAtr"><thead><tr><th>Ação / meta</th><th>Secretaria</th><th>Responsável</th><th>Prazo</th><th>Dias de atraso</th><th>Atualizado</th></tr></thead><tbody></tbody></table></div></section>
+    <section data-secao-gestao="prioridades" hidden>
     <h2>Prioridades da secretaria</h2>
     <div class="filt"><label>Buscar <input type="search" id="rBusca" placeholder="título, código, responsável…"></label><label>Secretaria <select id="rSec"></select></label></div>
-    <div id="resPri" class="cards"></div>
+    <div id="resPri" class="cards"></div></section>
   </section>
 </main>
 

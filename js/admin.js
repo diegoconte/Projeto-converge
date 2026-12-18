@@ -104,7 +104,8 @@ async function importar() {
 
 onAuthStateChanged(auth, async u => {
   usuario = u; $("#btnSair").hidden = !u; $("#painel").hidden = true;
-  if (!u) { irParaEntrada("admin.html"); return; } // bloqueio: login é na entrada.html
+  if (!u) { try{localStorage.removeItem("converge-sessao")}catch(e){} irParaEntrada("admin.html"); return; }
+  document.documentElement.classList.remove("aguardando-acesso"); // bloqueio: login é na entrada.html
   $("#quem").textContent = u.email;
   const p = await getDoc(doc(db, "usuarios", u.email.toLowerCase())).catch(() => null);
   const adminEmail = u.emailVerified && ADMIN_EMAILS.includes(u.email.toLowerCase());

@@ -94,3 +94,8 @@ footer{background:var(--ind);color:#fff;padding:24px 0;font-size:14px;margin-top
 .objetivo-publico{background:#f0eff8;border-left:5px solid #262262;border-radius:12px;padding:12px 16px;margin:0 0 14px}
 .objetivo-publico span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#262262}
 .objetivo-publico p{margin:4px 0 0;font-size:17px;font-weight:500;color:#1d1b3a}
+
+/* Gestão por ampliação */
+.migalhas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;margin:12px 0;color:#555}
+.migalhas a{color:#262262;font-weight:600}
+#resNav .card{text-align:left;font:inherit;cursor:pointer}

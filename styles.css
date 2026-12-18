@@ -630,3 +630,8 @@ dialog.ficha::backdrop{background:rgba(17,28,42,.6)}
 .cabecalho-quem{font-size:13.5px;color:var(--muted);white-space:nowrap}
 button.cabecalho-acao{background:none;border:0;cursor:pointer;font:inherit}
 @media (max-width:720px){.cabecalho-quem{display:none}}
+
+/* Navegação por ampliação (18/12/2026) */
+.detalhe-nivel{margin:16px 0;background:#fff;border:1px solid var(--linha,#d8d6ea);border-radius:14px;padding:14px 16px}
+.detalhe-nivel summary{cursor:pointer;font-weight:700;color:#262262}
+a.acao-linha{text-decoration:none}

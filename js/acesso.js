@@ -27,7 +27,8 @@ export async function sessao() {
   const user = await new Promise(res => {
     const parar = authM.onAuthStateChanged(au, u => { parar(); res(u); });
   });
-  if (!user) return { user: null, perfil: null, papel: null };
+  if (!user) { try { localStorage.removeItem("converge-sessao"); } catch (e) {}
+    return { user: null, perfil: null, papel: null }; }
   let perfil = null;
   try {
     const d = await fsM.getDoc(fsM.doc(db, "usuarios", (user.email || "").toLowerCase()));
@@ -36,6 +37,8 @@ export async function sessao() {
   const adminEmail = user.emailVerified && ADMIN_EMAILS.includes((user.email || "").toLowerCase());
   const papel = adminEmail || perfil?.perfil === "admin" ? "admin"
     : PAPEIS.includes(perfil?.perfil) ? perfil.perfil : null;
+  try { if (papel) localStorage.setItem("converge-sessao", papel);
+        else localStorage.removeItem("converge-sessao"); } catch (e) {}
   return { user, perfil, papel };
 }
 
@@ -49,6 +52,7 @@ export function irParaEntrada(voltar) {
 export async function exigirLogin() {
   const s = await sessao();
   if (!s.user) { irParaEntrada(); return null; }
+  document.documentElement.classList.remove("aguardando-acesso");
   return s;
 }
 
@@ -56,6 +60,7 @@ export async function sair() {
   const { authM, au } = await firebase();
   // Não deixa dado restrito em cache para o próximo usuário do mesmo navegador.
   try {
+    localStorage.removeItem("converge-sessao");
     localStorage.removeItem("converge-cache-v4");
     localStorage.removeItem("converge-acomp-v4");
     Object.keys(sessionStorage).filter(k => k.startsWith("converge-metas")).forEach(k => sessionStorage.removeItem(k));
