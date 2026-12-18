@@ -12,7 +12,7 @@
  *    Ela cria o gatilho de tempo (a cada 10 minutos).
  */
 const PROJETO = 'projeto-converge';
-const DESTINO = 'diegoconte@horizontina.rs.gov.br';
+const DESTINO = 'diegoconte@horizontina.rs.gov.br,raquelcallegaro@horizontina.rs.gov.br';
 const COLECOES = ['solicitacoes_acesso', 'itens', 'usuarios'];
 // Chave web pública do Firebase (identificador, não é segredo).
 const API_KEY = 'AIzaSyBiWOXmmetV6XL961qadKq6IG4E2aRB3Vs';
