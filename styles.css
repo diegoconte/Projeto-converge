@@ -650,3 +650,5 @@ button.btn{font:inherit;cursor:pointer}
 .btn-contorno:hover{background:#1d1b3a;color:#fff}
 .hero .btn-contorno{background:#f7b500;color:#1d1b3a;border-color:#f7b500}
 .hero .btn-contorno:hover{background:#ffd25c;color:#1d1b3a}
+
+[hidden]{display:none !important}
