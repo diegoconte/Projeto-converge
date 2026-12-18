@@ -76,7 +76,7 @@ service cloud.firestore {
       allow update: if (ehAdminTotal() && (andamentoValido(request.resource.data)
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["objetivo_publico"])))
         || (ehDaSecretaria(resource.data.secretaria)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em", "kpis", "valor_disponibilizado", "secretario_responsavel"])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em", "kpis", "valor_disponibilizado", "secretario_responsavel", "lat", "lng", "objetivo_publico"])
             && andamentoValido(request.resource.data));
     }
     match /itens_privado/{id} {

@@ -101,3 +101,48 @@
 .grafico-cartao{margin:14px 0}
 .link-botao{background:none;border:0;padding:0;color:#262262;font:inherit;
   font-weight:600;text-decoration:underline;cursor:pointer;text-align:left}
+
+/* Painel visual estilo Power BI + mapa (Diego 18/12/2026) */
+.bi-grade{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;margin:18px 0}
+.bi-cartao{background:#fff;border:1px solid #dcdbe8;border-radius:16px;padding:16px 18px;box-shadow:0 3px 12px rgba(29,27,58,.06);min-width:0}
+.bi-cartao h3{margin:0 0 4px;font-size:24px}
+.bi-sub{font-size:13px;color:#5a5874;margin:0 0 12px;line-height:1.45}
+.bi-kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.bi-kpi{border-top:7px solid var(--cor,#262262);border-radius:16px;background:#fff;padding:16px 18px;box-shadow:0 3px 12px rgba(29,27,58,.07);border-left:1px solid #dcdbe8;border-right:1px solid #dcdbe8;border-bottom:1px solid #dcdbe8}
+.bi-kpi b{display:block;font:400 58px/1 "Bebas Neue",Impact,sans-serif;color:var(--cor,#262262)}
+.bi-kpi span{display:block;font-weight:700;color:#1d1b3a}
+.bi-kpi small{color:#5a5874}
+.bi-linha{grid-column:span 8}.bi-rosca{grid-column:span 4}
+.bi-barras{grid-column:span 6}.bi-ranking{grid-column:span 6}
+.bi-semaforo{grid-column:1/-1}
+.bi-mapa{grid-column:1/-1}
+.bi-barra-linha{display:grid;grid-template-columns:minmax(120px,220px) 1fr 92px;gap:12px;align-items:center;margin:10px 0;font-size:14px}
+.bi-barra{height:18px;background:#eceaf5;border-radius:99px;overflow:hidden}
+.bi-barra i{display:block;height:100%;border-radius:99px;background:var(--cor,#262262);min-width:0}
+.bi-barra-linha b{text-align:right}
+.bi-rosca-flex{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.bi-rosca-svg{width:168px;height:168px;flex:none}
+.bi-legenda{display:grid;gap:6px;font-size:13px;min-width:150px;flex:1}
+.bi-legenda span{display:flex;align-items:center;gap:8px}
+.bi-legenda i{width:13px;height:13px;border-radius:4px;background:var(--cor);flex:none}
+.bi-legenda b{margin-left:auto}
+.bi-semaforos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.bi-semaforo-item{border:1px solid #dcdbe8;border-left:7px solid var(--eixo,#607d8b);border-radius:14px;padding:13px 14px;background:#fff}
+.bi-luz{display:inline-block;width:17px;height:17px;border-radius:50%;vertical-align:-3px;margin-right:8px;box-shadow:inset 0 -3px 6px rgba(0,0,0,.18)}
+.bi-luz-verde{background:#1f6b3a}.bi-luz-ambar{background:#c9a227}.bi-luz-vermelho{background:#b42318}
+.bi-semaforo-item b{font-size:16px}.bi-semaforo-item .pct{display:block;font:400 38px/1.05 "Bebas Neue",Impact,sans-serif;color:var(--eixo,#262262)}
+.bi-semaforo-item small{color:#5a5874}
+.mapa-caixa{height:430px;border-radius:14px;overflow:hidden;border:1px solid #dcdbe8;background:#e8e7f2;z-index:0}
+.mapa-caixa.pequeno{height:260px;margin-top:8px}
+.mapa-filtros{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.mapa-filtros label{font-size:14px;font-weight:700;color:#262262;display:flex;gap:8px;align-items:center}
+.mapa-filtros select{font:inherit;font-size:14px;padding:7px 9px;border-radius:8px;border:1px solid #dcdbe8;background:#fff}
+.mapa-vazio{background:#f0eff8;border-left:6px solid #262262;border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.mapa-pino-wrap{background:none;border:0}
+.mapa-pino{display:block;width:20px;height:20px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 7px rgba(29,27,58,.4)}
+.mapa-popup{font:14px/1.45 Roboto,Arial,sans-serif;color:#1d1b3a}
+.mapa-popup .btn{margin-top:8px}
+.coord-campos{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.coord-acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 10px}
+@media(max-width:1023px){.bi-linha,.bi-rosca,.bi-barras,.bi-ranking{grid-column:1/-1}.bi-kpis{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.bi-kpis{grid-template-columns:1fr}.bi-barra-linha{grid-template-columns:1fr 76px}.bi-barra-linha .bi-barra{grid-column:1/-1;grid-row:2}.mapa-caixa{height:340px}.coord-campos{grid-template-columns:1fr}}

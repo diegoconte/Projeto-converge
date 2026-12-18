@@ -608,6 +608,13 @@ function metasLinhaHTML(i) {
     <label>KPI — unidade <input data-m-kpi-unidade value="${escC(kpi.unidade || "")}"></label>
     <label>KPI — meta <input type="number" step="any" data-m-kpi-meta value="${escC(kpi.meta ?? "")}"></label>
     <label>KPI — valor atual <input type="number" step="any" data-m-kpi-atual value="${escC(kpi.valor_atual ?? "")}"></label>
+    <label>Latitude <input type="number" step="any" data-m-lat value="${escC(i.lat ?? "")}" placeholder="-27.101500"></label>
+    <label>Longitude <input type="number" step="any" data-m-lng value="${escC(i.lng ?? "")}" placeholder="-53.400200"></label>
+    <label class="larga">Colar coordenada <input data-m-coord-colada value="${window.ConvergeMapa?.coordDoItem(i) ? escC(i.lat + ", " + i.lng) : ""}" placeholder="-27.101500, -53.400200"></label>
+    <span class="usuario-acoes"><button class="btn ghost" type="button" data-m-mapa-botao>Marcar no mapa</button>
+    <button class="btn ghost" type="button" data-m-mapa-limpar>Limpar localização</button>
+    <span class="small" data-m-mapa-msg></span></span>
+    <div class="larga mapa-caixa pequeno" data-m-mapa hidden></div>
     <span class="usuario-acoes"><button class="btn" type="submit">Salvar</button>
     <button class="btn ghost" type="button" data-meta-cancelar>Cancelar</button>
     <span class="small" data-meta-msg></span></span>
@@ -688,6 +695,25 @@ function metasAdminRender() {
     form.querySelector("[data-meta-cancelar]").onclick = () => { metasAdmin.editando = null; metasAdminRender(); };
     const bf = form.querySelector("[data-meta-filha]");
     if (bf) bf.onclick = () => metasCriarFilha(form);
+    const aplicarCoordAdmin = c => {
+      form.querySelector("[data-m-lat]").value = c ? c[0] : "";
+      form.querySelector("[data-m-lng]").value = c ? c[1] : "";
+      form.querySelector("[data-m-coord-colada]").value = c ? c[0] + ", " + c[1] : "";
+      form.querySelector("[data-m-mapa-msg]").textContent = c ? "Localização marcada — salve para gravar." : ""; };
+    form.querySelector("[data-m-coord-colada]").addEventListener("change", ev => {
+      const c = window.ConvergeMapa?.lerCoordenada(ev.target.value);
+      if (ev.target.value.trim() && !c) {
+        form.querySelector("[data-m-mapa-msg]").textContent = "Coordenada colada inválida."; return; }
+      aplicarCoordAdmin(c); });
+    form.querySelector("[data-m-mapa-limpar]").onclick = () => aplicarCoordAdmin(null);
+    form.querySelector("[data-m-mapa-botao]").onclick = async () => {
+      const caixa = form.querySelector("[data-m-mapa]"); caixa.hidden = false;
+      form.querySelector("[data-m-mapa-msg]").textContent = "Clique no mapa para marcar o local.";
+      const atual = window.ConvergeMapa?.coordDoItem({
+        lat: form.querySelector("[data-m-lat]").value, lng: form.querySelector("[data-m-lng]").value });
+      try { await window.ConvergeMapa.montarSeletor(caixa, atual, aplicarCoordAdmin); }
+      catch (e) { form.querySelector("[data-m-mapa-msg]").textContent =
+        e.message + " — você ainda pode digitar latitude e longitude."; } };
   });
 }
 
@@ -711,8 +737,12 @@ async function metasSalvar(form) {
     kpis[0] = { ...(kpis[0] || {}), nome: nomeKpi, unidade: v("[data-m-kpi-unidade]") || null,
       meta: num("[data-m-kpi-meta]"), valor_atual: num("[data-m-kpi-atual]") };
   }
+  const latTxt = v("[data-m-lat]"), lngTxt = v("[data-m-lng]");
+  const lat = latTxt === "" ? null : Number(latTxt), lng = lngTxt === "" ? null : Number(lngTxt);
+  if ((lat === null) !== (lng === null) || (lat !== null && !window.ConvergeMapa?.coordValida(lat, lng))) {
+    msg.textContent = "Coordenada incompleta ou inválida: informe latitude e longitude válidas, ou limpe as duas."; return; }
   const agora = new Date().toISOString();
-  const pub = { titulo, prazo: v("[data-m-prazo]") || null, status,
+  const pub = { titulo, prazo: v("[data-m-prazo]") || null, status, lat, lng,
     percentual: status === "concluido" ? 100 : 0,
     tem_evidencia: f.length ? !!(i.tem_evidencia || evidencia) : !!evidencia,
     kpis, atualizado_em: agora };
@@ -748,7 +778,7 @@ async function metasCriarFilha(form) {
     status: "nao_iniciado", percentual: 0, tem_evidencia: false, teste: false, kpis: [],
     valor_disponibilizado: null, secretario_responsavel: pai.secretario_responsavel || null,
     visibilidade: pai.visibilidade || "publico", grupos: pai.grupos || [],
-    objetivo_publico: gerarObjetivoPublico({ titulo }), criado_em: agora, atualizado_em: agora };
+    objetivo_publico: gerarObjetivoPublico({ titulo }), lat: null, lng: null, criado_em: agora, atualizado_em: agora };
   try {
     const lote = writeBatch(db);
     lote.set(doc(db, "itens", id), novo);

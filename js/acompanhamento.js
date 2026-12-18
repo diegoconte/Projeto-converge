@@ -412,11 +412,135 @@ function abrirIndicador(cod) {
   if (!$("#dlgDetalhe").open) $("#dlgDetalhe").showModal();
 }
 
+// ---------- Painel visual + mapa (Diego 18/12/2026) ----------
+// Primeira dobra para leitura rápida (prefeito visual): cartões grandes,
+// linha maior, barras/rosca/ranking/semáforo e mapa. Só dado real:
+// demonstração fora, zero honesto onde ainda não há lançamento.
+function statusEfetivoBI(i) {
+  const p = pctOf(i);
+  if (p === 100) return "concluido";
+  if (p > 0) return "parcial";
+  return stOf(i);
+}
+function renderBI(I) {
+  const el = $("#resBI"); if (!el) return;
+  const reais = I.filter(i => !i.teste), folhas = unidades(reais);
+  const concluidas = folhas.filter(feito).length;
+  const parciais = reais.filter(i => { const p = pctOf(i); return p > 0 && p < 100; }).length;
+  const atrasadas = folhas.filter(i => stOf(i) === "atrasado").length;
+  const pctGeral = folhas.length ? Math.round(concluidas / folhas.length * 100) : 0;
+  const kpi = (valor, rotulo, detalhe, cor) =>
+    `<div class="bi-kpi" style="--cor:${cor}"><b>${valor}</b><span>${rotulo}</span><small>${detalhe}</small></div>`;
+  const eixosBI = [...S.eixos.map(e => ({ id: e.id, nome: e.nome })),
+    ...(reais.some(i => !S.eixos.some(e => e.id === i.eixo)) ? [{ id: "SEM", nome: "Sem eixo" }] : [])];
+  const dadosEixo = eixosBI.map(e => {
+    const x = reais.filter(i => (i.eixo || "SEM") === e.id), f = unidades(x);
+    const ok = f.filter(feito).length, atr = f.filter(i => stOf(i) === "atrasado").length;
+    return { ...e, total: f.length, ok, atr, pct: f.length ? Math.round(ok / f.length * 100) : 0 };
+  });
+  const barrasEixo = dadosEixo.map(e =>
+    `<div class="bi-barra-linha"><span><b style="color:${corEixo(e.id)}">${esc(e.id)}</b> · ${esc(e.nome)}</span>
+     <div class="bi-barra"><i style="width:${e.pct}%;--cor:${corEixo(e.id)}"></i></div>
+     <b>${e.pct}% · ${e.ok}/${e.total}</b></div>`).join("") || '<p class="small">Sem eixos cadastrados.</p>';
+  const porSec = [...new Set(reais.map(i => uKey(i.secretaria)))].filter(Boolean).map(u => {
+    const x = reais.filter(i => uKey(i.secretaria) === u), f = unidades(x), ok = f.filter(feito).length;
+    return { u, nome: uCurto(u), total: f.length, ok, pct: f.length ? Math.round(ok / f.length * 100) : 0,
+      cor: (COR[u] || ["#546e7a"])[0] };
+  }).filter(x => x.total).sort((a, b) => b.total - a.total);
+  const totalSec = porSec.reduce((a, x) => a + x.total, 0);
+  let acumulado = 0;
+  const segmentos = porSec.map(x => {
+    const fracao = totalSec ? x.total / totalSec : 0, ini = acumulado; acumulado += fracao;
+    return `<circle cx="84" cy="84" r="62" fill="none" stroke="${x.cor}" stroke-width="30"
+      stroke-dasharray="${(fracao * 389.6).toFixed(1)} 389.6" stroke-dashoffset="${(-ini * 389.6).toFixed(1)}"
+      transform="rotate(-90 84 84)"><title>${esc(x.nome)}: ${x.total} entregas</title></circle>`;
+  }).join("");
+  const rosca = porSec.length
+    ? `<div class="bi-rosca-flex"><svg class="bi-rosca-svg" viewBox="0 0 168 168" role="img" aria-label="Entregas por secretaria">
+       <circle cx="84" cy="84" r="62" fill="none" stroke="#eceaf5" stroke-width="30"/>${segmentos}
+       <text x="84" y="82" text-anchor="middle" font-family="Bebas Neue,Impact,sans-serif" font-size="38" fill="#262262">${totalSec}</text>
+       <text x="84" y="104" text-anchor="middle" font-size="12" fill="#5a5874">entregas</text></svg>
+       <div class="bi-legenda">${porSec.map(x => `<span><i style="--cor:${x.cor}"></i>${esc(x.nome)}<b>${x.total}</b></span>`).join("")}</div></div>`
+    : '<p class="small">Nenhuma entrega cadastrada ainda.</p>';
+  const ranking = [...porSec].sort((a, b) => b.pct - a.pct || b.ok - a.ok || a.nome.localeCompare(b.nome))
+    .map((x, idx) => `<div class="bi-barra-linha"><span><b>${idx + 1}º</b> ${esc(x.nome)}</span>
+      <div class="bi-barra"><i style="width:${x.pct}%;--cor:${x.cor}"></i></div><b>${x.pct}% · ${x.ok}/${x.total}</b></div>`).join("")
+    || '<p class="small">Nenhuma secretaria com entregas ainda.</p>';
+  const semaforo = dadosEixo.map(e => {
+    const propAtr = e.total ? e.atr / e.total : 0;
+    const luz = e.pct >= 70 && propAtr <= .2 ? ["verde", "No rumo"]
+      : e.pct >= 30 && propAtr <= .2 ? ["ambar", "Atenção"] : ["vermelho", "Cobrar"];
+    return `<div class="bi-semaforo-item" style="--eixo:${corEixo(e.id)}">
+      <span class="bi-luz bi-luz-${luz[0]}" aria-hidden="true"></span><b>${esc(e.id)} · ${luz[1]}</b>
+      <span class="pct">${e.pct}%</span><small>${esc(e.nome)}<br>${e.ok} de ${e.total} entregas feitas · ${e.atr} atrasada(s)</small></div>`;
+  }).join("") || '<p class="small">Sem eixos cadastrados.</p>';
+  const mapaAnterior = $("#mapaGestao"), assinaturaAnterior = el.dataset.mapaAssinatura || "";
+  el.innerHTML = `
+    <div class="bi-kpis">
+      ${kpi(concluidas, "Entregas concluídas", `de ${folhas.length} entregas-folha acompanhadas`, "#1f6b3a")}
+      ${kpi(parciais, "Em andamento / parciais", "metas e ações com percentual entre 1% e 99%", "#262262")}
+      ${kpi(atrasadas, "Atrasadas", "entregas-folha com prazo vencido e não feitas", "#b42318")}
+      ${kpi(pctGeral + "%", "Andamento geral", "concluídas ÷ total de entregas-folha, sem demonstração", "#b8860b")}
+    </div>
+    <div class="bi-cartao bi-linha" id="biLinha"><h3>Meta × executado</h3></div>
+    <div class="bi-cartao bi-rosca"><h3>Entregas por secretaria</h3>
+      <p class="bi-sub">Volume de entregas-folha sob responsabilidade de cada unidade.</p>${rosca}</div>
+    <div class="bi-cartao bi-barras"><h3>Andamento por eixo</h3>
+      <p class="bi-sub">Percentual de entregas-folha concluídas, na cor padrão de cada eixo.</p>${barrasEixo}</div>
+    <div class="bi-cartao bi-ranking"><h3>Ranking por secretaria</h3>
+      <p class="bi-sub">Ordenado pelo percentual concluído; empate pelo número de entregas feitas.</p>${ranking}</div>
+    <div class="bi-cartao bi-semaforo"><h3>Semáforo por eixo</h3>
+      <p class="bi-sub">Verde: 70% ou mais e até 20% atrasadas. Âmbar: 30% a 69%. Vermelho: abaixo de 30% ou mais de 20% atrasadas.</p>
+      <div class="bi-semaforos">${semaforo}</div></div>
+    <div class="bi-cartao bi-mapa"><h3>Mapa de Horizontina</h3>
+      <p class="bi-sub">Pino na cor do eixo para cada meta, ação ou subação com coordenada marcada. Clique no pino para abrir a ficha.</p>
+      <div class="mapa-filtros">
+        <label>Eixo <select id="mapaEixo"><option value="">todos</option>
+          ${eixosBI.map(e => `<option value="${esc(e.id)}">${esc(e.id)} · ${esc(e.nome)}</option>`).join("")}</select></label>
+        <label>Situação <select id="mapaStatus"><option value="">todas</option>
+          <option value="concluido">Feito</option><option value="parcial">Parcial</option>
+          <option value="atrasado">Atrasado</option><option value="nao_iniciado">Não feito</option>
+          <option value="suspenso">Suspenso</option></select></label>
+      </div>
+      <div id="mapaMsg"></div><div id="mapaGestao" class="mapa-caixa" aria-label="Mapa das ações em Horizontina"></div></div>`;
+  const grafico = $("#resGraficos .grafico-cartao"), slot = $("#biLinha");
+  if (grafico && slot) { slot.innerHTML = ""; slot.appendChild(grafico); }
+  S.mapaFiltro = S.mapaFiltro || { eixo: "", status: "" };
+  $("#mapaEixo").value = S.mapaFiltro.eixo; $("#mapaStatus").value = S.mapaFiltro.status;
+  const trocarFiltro = () => { S.mapaFiltro = { eixo: $("#mapaEixo").value, status: $("#mapaStatus").value };
+    el.dataset.mapaAssinatura = ""; renderMapaGestao(I); };
+  $("#mapaEixo").onchange = trocarFiltro; $("#mapaStatus").onchange = trocarFiltro;
+  if (mapaAnterior && assinaturaAnterior) {
+    $("#mapaGestao").replaceWith(mapaAnterior); el.dataset.mapaAssinatura = assinaturaAnterior;
+  }
+  renderMapaGestao(I);
+}
+function renderMapaGestao(I) {
+  const el = $("#resBI"), caixa = $("#mapaGestao"), msg = $("#mapaMsg");
+  if (!el || !caixa || !msg) return;
+  const f = S.mapaFiltro || { eixo: "", status: "" };
+  const comCoord = I.filter(i => !i.teste && window.ConvergeMapa?.coordDoItem(i));
+  const pinos = comCoord.filter(i => (!f.eixo || (i.eixo || "SEM") === f.eixo) &&
+    (!f.status || statusEfetivoBI(i) === f.status));
+  const assinatura = JSON.stringify([f, pinos.map(i => [i.id, i.lat, i.lng, i.eixo, statusEfetivoBI(i), pctOf(i)])]);
+  msg.innerHTML = comCoord.length
+    ? `<p class="small">${pinos.length} pino(s) no filtro, de ${comCoord.length} item(ns) com coordenada.</p>`
+    : `<p class="mapa-vazio"><b>Nenhuma ação marcada no mapa ainda.</b> Abra uma meta, ação ou subação em <b>Atualizar</b> e use <b>Marcar no mapa</b> — o pino nasce aqui, na cor do eixo.</p>`;
+  if (el.dataset.mapaAssinatura === assinatura && caixa._mapaConverge) return;
+  el.dataset.mapaAssinatura = assinatura;
+  if (!window.ConvergeMapa) { msg.innerHTML += '<p class="erro">Mapa indisponível nesta página.</p>'; return; }
+  window.ConvergeMapa.montarMapa(caixa, pinos.map(i => ({ ...i,
+    resumo: `${nivelNome(i)} · ${andamentoTxt(i)} · ${uCurto(uKey(i.secretaria))} · prazo ${fmtData(i.prazo)}` })))
+    .catch(e => { el.dataset.mapaAssinatura = ""; msg.innerHTML += `<p class="erro">${esc(e.message)}. Os demais gráficos continuam valendo.</p>`; });
+}
+
+
 function renderRes() {
   if (!S.user) return;
   const I = visiveis(S.itens), atr = unidades(I).filter(i => stOf(i) === "atrasado"); // folha atrasada; pai parcial aparece pelo percentual no card
   $("#resImp").innerHTML = painelImportacao();
   renderGraficos(I);
+  renderBI(I);
   kpis("#resKpi", [[I.length, "metas, ações e subações"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
   // Qualidade do cadastro e ciclo de atualização, por secretaria (o que falta para cobrar com registro).
   const dias = d => d ? Math.max(0, Math.round((new Date(HOJE) - new Date(String(d).slice(0, 10))) / 864e5)) : null;
@@ -502,6 +626,7 @@ async function abrirDetalhe(id) {
       <span><b>Secretário responsável:</b> ${ouDef(i.secretario_responsavel)}</span>
       <span><b>Responsáveis:</b> ${resp.length ? resp.map(esc).join(", ") : "a definir"}</span>
       <span><b>Compromisso:</b> ${ouDef(i.compromisso)}</span>
+      <span><b>Localização:</b> ${window.ConvergeMapa?.coordDoItem(i) ? esc(i.lat + ", " + i.lng) : "sem coordenada marcada"}</span>
       <span><b>Indicadores IGMA:</b> ${(i.indicadores || []).length ? i.indicadores.map(c => `<button type="button" class="link-botao" data-indicador="${esc(c)}" title="Ver gráfico do indicador">${esc(c)}</button>`).join(", ") : "a definir"}</span>
     </div>
     ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}</li>`).join("")}</ul>` : ""}
@@ -570,6 +695,9 @@ function abrirEdicao(id) {
   $("#eObjetivo").value = objetivoPublicoDe(i);
   $("#eRn").value = pv.responsavel_nome || ""; $("#eRe").value = pv.responsavel_email || ""; $("#eEv").value = pv.evidencia || ""; $("#eNt").value = "";
   $("#eValor").value = i.valor_disponibilizado ?? ""; $("#eSecretario").value = i.secretario_responsavel || "";
+  $("#eLat").value = i.lat ?? ""; $("#eLng").value = i.lng ?? "";
+  $("#eCoordColada").value = window.ConvergeMapa?.coordDoItem(i) ? `${i.lat}, ${i.lng}` : "";
+  $("#eMapa").hidden = true; $("#eMapa").innerHTML = ""; $("#eMapaMsg").textContent = "";
   $("#eVis").value = visOf(i);
   const L = S.listas || LISTAS_PADRAO;
   $("#eGruposLista").innerHTML = (L.grupos || []).map(g =>
@@ -601,12 +729,17 @@ async function salvarEdicao(ev) {
   const statusSalvar = comFilhas
     ? (i.status === "concluido" && i.tem_evidencia ? "concluido" : i.status === "suspenso" ? "suspenso" : "nao_iniciado")
     : $("#eSt").value;
+  const latTxt = $("#eLat").value.trim(), lngTxt = $("#eLng").value.trim();
+  const lat = latTxt === "" ? null : Number(latTxt), lng = lngTxt === "" ? null : Number(lngTxt);
+  if ((lat === null) !== (lng === null) || (lat !== null && !window.ConvergeMapa?.coordValida(lat, lng))) {
+    $("#eErro").textContent = "Coordenada incompleta ou inválida: informe latitude e longitude válidas, ou limpe as duas.";
+    $("#eErro").hidden = false; return; }
   const agora = new Date().toISOString(), pc = statusSalvar === "concluido" ? 100 : 0;
   const pub = { status: statusSalvar, percentual: pc,
     tem_evidencia: comFilhas ? !!(i.tem_evidencia || $("#eEv").value.trim()) : !!$("#eEv").value.trim(), atualizado_em: agora,
     objetivo_publico: $("#eObjetivo").value.trim() || gerarObjetivoPublico(i),
     kpis: lerKpis(), valor_disponibilizado: $("#eValor").value === "" ? null : +$("#eValor").value,
-    secretario_responsavel: $("#eSecretario").value.trim() || null };
+    secretario_responsavel: $("#eSecretario").value.trim() || null, lat, lng };
   if (isAdmin()) { pub.prazo = $("#ePz").value || null; pub.visibilidade = $("#eVis").value;
     pub.eixo = $("#eEixo").value || null; pub.secretaria = $("#eSecretaria").value || i.secretaria;
     pub.ods = [...document.querySelectorAll("[data-ods]:checked")].map(x => +x.dataset.ods);
@@ -645,7 +778,7 @@ async function criarSubacao(ev) {
     eixo: pai.eixo || null, indicadores: pai.indicadores || [], ods: pai.ods || [], ods_status: pai.ods_status || "proposta",
     prazo: $("#subPrazo").value || null, status: "nao_iniciado", percentual: 0, tem_evidencia: false,
     teste: false, kpis: [], valor_disponibilizado: null, secretario_responsavel: pai.secretario_responsavel || null,
-    visibilidade: visOf(pai), grupos: pai.grupos || [], criado_em: agora, atualizado_em: agora };
+    visibilidade: visOf(pai), grupos: pai.grupos || [], lat: null, lng: null, criado_em: agora, atualizado_em: agora };
   novo.objetivo_publico = gerarObjetivoPublico(novo);
   try {
     const lote = fs.writeBatch(db);
@@ -746,6 +879,19 @@ function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.se
   $("#fSub").addEventListener("submit", criarSubacao);
   $("#detEditar").onclick = () => { $("#dlgDetalhe").close(); if (detalhando) abrirEdicao(detalhando.id); };
   $("#eKpiAdd").onclick = () => $("#eKpis").appendChild(kpiLinha());
+  const aplicarCoord = c => { $("#eLat").value = c ? c[0] : ""; $("#eLng").value = c ? c[1] : "";
+    $("#eCoordColada").value = c ? c[0] + ", " + c[1] : "";
+    $("#eMapaMsg").textContent = c ? "Localização marcada — salve para gravar." : ""; };
+  $("#eCoordColada").addEventListener("change", () => {
+    const c = window.ConvergeMapa?.lerCoordenada($("#eCoordColada").value);
+    if ($("#eCoordColada").value.trim() && !c) { $("#eMapaMsg").textContent = "Coordenada colada inválida."; return; }
+    aplicarCoord(c); });
+  $("#eMapaLimpar").onclick = () => aplicarCoord(null);
+  $("#eMapaBotao").onclick = async () => {
+    const caixa = $("#eMapa"); caixa.hidden = false; $("#eMapaMsg").textContent = "Clique no mapa para marcar o local.";
+    const atual = window.ConvergeMapa?.coordDoItem({ lat: $("#eLat").value, lng: $("#eLng").value });
+    try { await window.ConvergeMapa.montarSeletor(caixa, atual, aplicarCoord); }
+    catch (e) { $("#eMapaMsg").textContent = e.message + " — você ainda pode digitar latitude e longitude."; } };
   $("#eRespBusca").addEventListener("input", () => renderResp(S.priv[editando?.id] || {}));
   const atualizar = () => { try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
     location.replace(location.pathname + "?atualizar=1" + location.hash); };
