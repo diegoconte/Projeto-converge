@@ -99,3 +99,5 @@ footer{background:var(--ind);color:#fff;padding:24px 0;font-size:14px;margin-top
 .migalhas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;margin:12px 0;color:#555}
 .migalhas a{color:#262262;font-weight:600}
 #resNav .card{text-align:left;font:inherit;cursor:pointer}
+.cadeado-admin{position:fixed;right:14px;bottom:14px;z-index:50;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:#262262;background:rgba(255,255,255,.72);opacity:.38;text-decoration:none;transition:opacity .15s,background .15s}
+.cadeado-admin:hover,.cadeado-admin:focus-visible{opacity:1;background:#fff;outline:2px solid #262262;outline-offset:2px}
