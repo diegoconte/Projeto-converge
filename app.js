@@ -115,7 +115,8 @@ function dadosCoerentes(dados) {
 // de novo — economiza leituras. Sem cache do dia, lê o Firestore e salva.
 // `?atualizar=1` na URL força reler o Firestore no mesmo dia (ex.: logo
 // depois de Diego/Raquel alterarem um dado).
-const CACHE_CHAVE = "converge-cache-v3"; // v3: exige conteudo (cache v2 podia vir sem)
+const CACHE_CHAVE = "converge-cache-v4"; // v4: cache curto de 1h (decisão Diego 18/12/2026)
+const CACHE_MS = 60 * 60 * 1000;
 const diaLocal = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -128,14 +129,14 @@ function lerCache(soHoje = true) {
     if (cache?.dados) normalizarProjeto(cache.dados.projeto);
     if (cache && !dadosCoerentes(cache.dados)) { localStorage.removeItem(CACHE_CHAVE); return null; } // inválido
     if (!cache) return null;
-    return (!soHoje || cache.dia === diaLocal()) ? cache : null;
+    return (!soHoje || (cache.salvoEm && Date.now() - Date.parse(cache.salvoEm) < CACHE_MS)) ? cache : null;
   } catch (e) {
     console.info("Cache local indisponível:", e.message);
     return null;
   }
 }
 const lerCacheDoDia = () => lerCache(true)?.dados ?? null;
-try { ["converge-cache-v1", "converge-cache-v2"].forEach(k => localStorage.removeItem(k)); } catch (e) {} // versões antigas
+try { ["converge-cache-v1", "converge-cache-v2", "converge-cache-v3"].forEach(k => localStorage.removeItem(k)); } catch (e) {} // versões antigas
 
 function salvarCache(dados) {
   try {
@@ -193,10 +194,11 @@ async function carregarFirestore() {
 
 async function carregar() {
   let fonte = "";
-  D = lerCacheDoDia();
+  const cacheDia = lerCache(true);
+  D = cacheDia?.dados ?? null;
   if (D) {
-    const [ano, mes, dia] = diaLocal().split("-");
-    fonte = `cache local da leitura do Firestore de hoje (${dia}/${mes}/${ano}) — sem nova leitura no Firebase`;
+    const hora = cacheDia.salvoEm ? new Date(cacheDia.salvoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "?";
+    fonte = `cache local (até 1h) da leitura do Firestore — dados de ${hora}`;
   } else {
     try {
       D = await Promise.race([
@@ -204,7 +206,7 @@ async function carregar() {
         new Promise((_, reject) => setTimeout(() => reject(new Error("o Firebase demorou para responder")), 10000)),
       ]);
       salvarCache(D); // próximas aberturas hoje usam o cache, sem reler o Firebase
-      fonte = D._retrato ? `Firestore (retrato público de ${String(D._retrato).slice(0, 16).replace("T", " ")}), salvo no cache de hoje` : "Firestore (projeto-converge), salvo no cache de hoje";
+      fonte = (D._retrato ? `Firestore (retrato público de ${String(D._retrato).slice(0, 16).replace("T", " ")})` : "Firestore (projeto-converge)") + ` — dados de ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
     } catch (e) {
       // Sem reserva em arquivo: a base oficial é o Firebase. Se houver cópia válida
       // de leitura anterior do próprio Firebase, usa e avisa a data.
@@ -219,7 +221,8 @@ async function carregar() {
       }
       $("#app").innerHTML = `<section class="bloco"><p class="aviso"><strong>Não foi possível ler a base do Projeto Converge no Firebase.</strong>
         ${esc(e.message)}. Se o banco ainda não foi importado, um administrador deve usar <a href="admin.html">admin.html</a>.
-        Se for falha de conexão, recarregue a página em alguns instantes.</p></section>`;
+        Se for falha de conexão, aperte Atualizar.</p></section>`;
+      mostrarErro(e);
       $("#fonte-dados").textContent = "Fonte dos dados: indisponível.";
       return;
     }
@@ -604,3 +607,18 @@ function vImplantacao() {
 carregar().catch(e => {
   $("#app").innerHTML = `<p class="aviso"><strong>Não consegui carregar os dados</strong> (${esc(e.message)}). Rode um servidor local na pasta do projeto — ver README — em vez de abrir o arquivo direto.</p>`;
 });
+
+// Cache curto + botão Atualizar + modal de erro com código (decisão Diego 18/12/2026).
+function mostrarErro(e) {
+  const d = document.querySelector("#dlg-erro"); if (!d) return;
+  document.querySelector("#erro-msg").textContent = e.message || String(e);
+  document.querySelector("#erro-codigo").textContent = e.code || "sem-codigo";
+  if (!d.open) d.showModal();
+}
+function atualizarPagina() {
+  try { localStorage.removeItem(CACHE_CHAVE); } catch (e) {}
+  location.replace(`${location.pathname}?atualizar=1${location.hash}`);
+}
+document.querySelector("#btn-atualizar")?.addEventListener("click", atualizarPagina);
+document.querySelector("#erro-atualizar")?.addEventListener("click", atualizarPagina);
+document.querySelector("#erro-fechar")?.addEventListener("click", () => document.querySelector("#dlg-erro").close());

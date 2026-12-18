@@ -4,7 +4,11 @@ rules_version = '2';
 // (Firestore Database > Regras), substituindo tudo.
 // Leitura pública da matriz e dos itens; escrita só de admin.
 // Admin da matriz: e-mail na lista de ehAdmin().
-// Acompanhamento: perfis em usuarios/{email} = { perfil: "admin" | "secretaria", secretaria: "SSA" }.
+// Acompanhamento: perfis em usuarios/{email} = { perfil: "admin" | "secretaria", secretaria: "SSA", grupos: ["gestao"] }.
+// Visibilidade do item (18/12/2026): visibilidade = "publico" | "privado" (só admin) | "grupos"
+// (+ grupos: lista). Documento antigo sem o campo é público.
+// ATENÇÃO antes de publicar: preencher visibilidade="publico" nos itens antigos (admin.html ou console),
+// senão a consulta pública (where visibilidade == "publico") não os encontra.
 service cloud.firestore {
   match /databases/{database}/documents {
     // E-mail verificado: impede que alguém crie conta com um e-mail ainda não cadastrado e herde o perfil.
@@ -37,12 +41,17 @@ service cloud.firestore {
         && (d.status == "concluido") == (d.percentual == 100)
         && (d.status != "concluido" || d.tem_evidencia == true);
     }
+    function podeVerItem(d) {
+      return !("visibilidade" in d) || d.visibilidade == "publico" || ehAdminPerfil()
+        || (d.visibilidade == "grupos" && temPerfil() && "grupos" in perfil()
+            && d.grupos.hasAny(perfil().grupos));
+    }
     match /itens/{id} {
-      allow read: if true;
+      allow read: if podeVerItem(resource.data);
       allow create, delete: if ehAdminPerfil();
       allow update: if (ehAdminPerfil() && andamentoValido(request.resource.data))
         || (ehDaSecretaria(resource.data.secretaria)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em"])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em", "kpis", "valor_disponibilizado", "secretario_responsavel"])
             && andamentoValido(request.resource.data));
     }
     match /itens_privado/{id} {
@@ -52,7 +61,7 @@ service cloud.firestore {
       allow create, delete: if ehAdminPerfil();
       allow update: if ehAdminPerfil()
         || (ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["evidencia"]));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["evidencia", "responsaveis"]));
       // Histórico em subcoleção, só acréscimo: ninguém edita nem apaga registro (trilha de auditoria).
       match /historico/{evento} {
         allow read: if ehAdminPerfil()

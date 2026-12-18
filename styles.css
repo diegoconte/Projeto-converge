@@ -542,3 +542,14 @@ footer{background:#262262}
 .hero-com-capa h1{font-size:clamp(52px,5.6vw,92px)}
 .marca-brasao{height:60px}
 @media (max-width:720px){.info-pop{position:fixed;top:auto;left:16px;right:16px;bottom:16px;font-size:15px;z-index:50}}
+
+/* Decisões Diego 18/12/2026: card-link, detalhe, KPI, ODS selo, busca de responsáveis */
+.card.clicavel{cursor:pointer}.card.clicavel:hover{outline:2px solid #26226233}
+.ods-img{height:18px;width:18px;object-fit:cover;border-radius:3px;vertical-align:-4px;margin-right:4px}
+#dlgDetalhe{max-width:min(720px,94vw);border:1px solid #d6d4ea;border-radius:16px;padding:20px}
+.det-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin:12px 0}
+@media(max-width:640px){.det-grid{grid-template-columns:1fr}}
+.kpi-det{border:1px solid #e3e1f2;border-radius:12px;padding:10px 12px;margin:8px 0}
+.kpi-linha{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;border:1px solid #e3e1f2;border-radius:12px;padding:10px;margin:8px 0}
+.resp-lista{display:grid;gap:4px;max-height:160px;overflow:auto;margin-top:6px}
+.resp-item{display:flex;gap:8px;align-items:baseline}

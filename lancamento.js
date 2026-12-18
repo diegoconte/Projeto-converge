@@ -129,7 +129,16 @@ $("#form-meta").addEventListener("submit", async evento => {
       eixo: pgd.eixo ?? null, indicadores: (cd.indicadores || []).map(x => String(x).split(" ")[0]),
       ods: cd.ods ?? pgd.ods ?? [], ods_status: "proposta", prazo: $("#meta-prazo").value || null,
       status: feito ? "concluido" : "nao_iniciado", percentual: feito ? 100 : 0, tem_evidencia: !!evidencia,
-      teste: false, observacao: $("#meta-observacoes").value.trim() || null, atualizado_em: agora,
+      teste: false, observacao: $("#meta-observacoes").value.trim() || null, atualizado_em: agora, criado_em: agora,
+      valor_disponibilizado: $("#meta-valor").value === "" ? null : +$("#meta-valor").value,
+      secretario_responsavel: $("#meta-secretario").value.trim() || null,
+      visibilidade: $("#meta-visibilidade").value,
+      grupos: $("#meta-visibilidade").value === "grupos" ? $("#meta-grupos").value.split(",").map(x => x.trim()).filter(Boolean) : [],
+      kpis: $("#meta-kpi-nome").value.trim() ? [{ nome: $("#meta-kpi-nome").value.trim(),
+        unidade: $("#meta-kpi-unidade").value.trim() || null,
+        linha_base: $("#meta-kpi-base").value === "" ? null : +$("#meta-kpi-base").value,
+        meta: $("#meta-kpi-meta").value === "" ? null : +$("#meta-kpi-meta").value,
+        valor_atual: null, fonte: $("#meta-kpi-fonte").value.trim() || null }] : [],
     };
     const lote = writeBatch(db);
     lote.set(doc(db, "itens", id), item);

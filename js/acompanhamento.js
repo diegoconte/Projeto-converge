@@ -24,13 +24,22 @@ const DEST = {
   decisao_cggi: ["Decisão do CGGI", "#37474f", "Item a revisar ou retirar, conforme decisão do Comitê."]
 };
 
-const S = { itens: [], eixos: [], sec: {}, comp: [], priv: {}, user: null, perfil: null, fb: null, fonte: "" };
+const S = { itens: [], eixos: [], sec: {}, comp: [], priv: {}, user: null, perfil: null, fb: null, fonte: "", usuarios: [] };
+// Visibilidade (decisão Diego 18/12/2026): publico | privado (só admin) | grupos (lista).
+// Documento antigo sem o campo é público. Admin vê tudo.
+const visOf = i => i.visibilidade || "publico";
+const podeVer = i => visOf(i) === "publico" || (S.perfil && S.perfil.perfil === "admin")
+  || (visOf(i) === "grupos" && (i.grupos || []).some(g => ((S.perfil || {}).grupos || []).includes(g)));
+const visiveis = arr => arr.filter(podeVer);
 const uKey = u => (u || "").split(":")[0];
 const uNome = u => { if (!u) return "Sem unidade"; const x = S.sec[u]; return x ? x.nome : u; };
 const uCurto = u => uNome(u).replace("Secretaria de ", "").replace("Secretaria-Geral de Governo", "Secretaria-Geral");
 const chip = u => { const [c, t] = COR[uKey(u)] || ["#546e7a", "#fff"]; return `<span class="ch" style="--c:${c};--ct:${t}">${esc(uCurto(u))}</span>`; };
 const stOf = i => (i.status !== "concluido" && i.status !== "suspenso" && i.prazo && i.prazo < HOJE) ? "atrasado" : (i.status || "nao_iniciado");
-const odsChips = v => (v || []).map(n => { const o = (S.ods || []).find(x => x.numero === n); return `<span class="ods-chip ods-${n}" title="ODS ${n}${o ? " · " + esc(o.nome) : ""}">ODS ${n}</span>`; }).join("");
+// Selo oficial ODS (ONU, link público) + chip numerado colorido como reserva se a imagem falhar.
+const ODS_IMG = n => `https://sdgs.un.org/sites/default/files/goals/E_SDG_Icons-${String(n).padStart(2, "0")}.jpg`;
+const odsChips = v => (v || []).map(n => { const o = (S.ods || []).find(x => x.numero === n);
+  return `<span class="ods-chip ods-${n}" title="ODS ${n}${o ? " · " + esc(o.nome) : ""}"><img class="ods-img" src="${ODS_IMG(n)}" alt="" loading="lazy" onerror="this.remove()">ODS ${n}</span>`; }).join("");
 // Andamento binário (decisão do Diego, 18/12/2026): ação é feito ou não feito;
 // percentual é calculado de baixo para cima, peso igual, nunca digitado.
 const feito = i => i.status === "concluido";
@@ -61,18 +70,29 @@ async function initFirebase() {
   } catch (e) { S.fb = null; console.info("Firebase indisponível; usando JSON local.", e.message); }
 }
 
-// Cache: 1 leitura por dia para o público (?atualizar=1 força; logado sempre lê o atual).
+// Cache curto: 1 hora (?atualizar=1 ou botão Atualizar força; logado sempre lê o atual).
 // O cache guarda a base de apoio junto com os itens e tem versão: cache de outra versão é descartado.
 // Se o Firebase falhar, usa o último cache válido (de qualquer dia), avisando a data.
-const CACHE_ACOMP = "converge-acomp-v3";
+const CACHE_ACOMP = "converge-acomp-v4";
+const CACHE_MS = 60 * 60 * 1000; // 1 hora
 const itemValido = i => i && typeof i.id === "string" && typeof i.titulo === "string" && i.titulo && typeof i.origem === "string" && typeof i.secretaria === "string";
-function lerCacheAcomp() { try { const c = JSON.parse(localStorage.getItem(CACHE_ACOMP) || "null"); return c && c.versao === 3 && Array.isArray(c.itens) && c.itens.length && c.base ? c : null; } catch (e) { return null; } }
-function salvarCacheAcomp() { try { localStorage.setItem(CACHE_ACOMP, JSON.stringify({ versao: 3, dia: HOJE, itens: S.itens, base: { sec: S.sec, comp: S.comp, eixos: S.eixos, ods: S.ods } })); } catch (e) {} }
-function usarCache(c, motivo) { S.itens = c.itens; Object.assign(S.sec, c.base.sec); S.comp = c.base.comp; S.eixos = c.base.eixos; S.ods = c.base.ods; S.fonte = motivo; }
+function lerCacheAcomp() { try { const c = JSON.parse(localStorage.getItem(CACHE_ACOMP) || "null"); return c && c.versao === 4 && Array.isArray(c.itens) && c.itens.length && c.base ? c : null; } catch (e) { return null; } }
+function salvarCacheAcomp() { try { localStorage.setItem(CACHE_ACOMP, JSON.stringify({ versao: 4, dia: HOJE, salvoEm: Date.now(), itens: S.itens, base: { sec: S.sec, comp: S.comp, eixos: S.eixos, ods: S.ods } })); } catch (e) {} }
+function usarCache(c, motivo) { S.salvoEm = c.salvoEm || null; S.itens = c.itens; Object.assign(S.sec, c.base.sec); S.comp = c.base.comp; S.eixos = c.base.eixos; S.ods = c.base.ods; S.fonte = motivo; }
 try { ["converge_itens", "converge_itens_v2"].forEach(k => localStorage.removeItem(k)); } catch (e) {} // caches antigos
 
 async function carregarItens() {
-  const snap = await S.fb.fs.getDocs(S.fb.fs.collection(S.fb.db, "itens"));
+  const { fs, db } = S.fb;
+  let snap;
+  try { snap = await fs.getDocs(fs.collection(db, "itens")); }
+  catch (e) {
+    // Regras de visibilidade: quem não é admin lê públicos + os dos seus grupos.
+    const partes = [await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("visibilidade", "==", "publico")))];
+    const grupos = ((S.perfil || {}).grupos || []).slice(0, 10);
+    if (grupos.length) partes.push(await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("grupos", "array-contains-any", grupos))));
+    const vistos = new Map(); partes.forEach(p => p.docs.forEach(d => vistos.set(d.id, d)));
+    snap = { empty: !vistos.size, docs: [...vistos.values()] };
+  }
   if (snap.empty) throw new Error("a coleção de metas e ações está vazia");
   const todos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
   S.itens = todos.filter(itemValido);
@@ -97,17 +117,22 @@ async function carregarBase() {
 async function carregarTudo(forcarFirebase) {
   const forcar = forcarFirebase || new URLSearchParams(location.search).has("atualizar");
   const cache = lerCacheAcomp();
-  if (!forcar && cache && cache.dia === HOJE) { usarCache(cache, "Firebase (cache de hoje)"); return; }
+  if (!forcar && cache && cache.salvoEm && Date.now() - cache.salvoEm < CACHE_MS) { usarCache(cache, "Firebase (cache de até 1h)"); return; }
   try {
     await Promise.race([(async () => { await carregarBase(); await carregarItens(); })(),
       new Promise((_, r) => setTimeout(() => r(new Error("o Firebase demorou para responder")), 10000))]);
-    if (!S.user) salvarCacheAcomp();
+    S.salvoEm = Date.now(); if (!S.user) salvarCacheAcomp();
   } catch (e) {
     if (cache) { usarCache(cache, `cópia salva em ${fmtData(cache.dia)} (o Firebase não respondeu agora)`); return; }
     throw e;
   }
 }
-function falhaBase(e) {
+function mostrarErro(e) {
+  $("#erroMsg").textContent = e.message || String(e);
+  $("#erroCodigo").textContent = e.code || "sem-codigo";
+  const d = $("#dlgErro"); if (!d.open) d.showModal();
+}
+function falhaBase(e) { mostrarErro(e);
   document.getElementById("avisoBase")?.remove();
   document.querySelector("main").insertAdjacentHTML("afterbegin", `<p id="avisoBase" class="aviso" style="margin-top:18px"><b>Não foi possível ler a base no Firebase:</b> ${esc(e.message)}. Se ainda não foi importada, um administrador deve usar <a href="admin.html">admin.html</a>; se for conexão, recarregue em instantes.</p>`);
 }
@@ -126,7 +151,7 @@ function kpis(el, arr) {
   $(el).innerHTML = arr.map(([v, l, c]) => `<div class="${c || ""}"><b>${v}</b><span>${l}</span></div>`).join("");
 }
 function renderPub() {
-  const I = S.itens.filter(i => !i.teste || S.user); // itens de demonstração só aparecem logado
+  const I = visiveis(S.itens).filter(i => !i.teste || S.user); // demonstração só logado; privado/grupos conforme perfil
   const U = unidades(I), conc = U.filter(feito).length, atrasadas = U.filter(i => stOf(i) === "atrasado").length;
   const med = pctAcoes(I);
   kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "do prêmio IGMA"], [`${conc}/${U.length}`, "entregas concluídas (ações e metas sem ações)", "k-ok"], [med + "%", "andamento (entregas concluídas ÷ total)"], [I.filter(i => !i.prazo).length, "sem prazo definido"]]);
@@ -144,7 +169,7 @@ function renderPub() {
 function card(i, restrito) {
   const [c] = COR[uKey(i.secretaria)] || ["#546e7a"];
   const pv = S.priv[i.id] || {};
-  return `<div class="card" style="--c:${c}">
+  return `<div class="card clicavel" style="--c:${c}" data-det="${esc(i.id)}" role="button" tabindex="0" title="Abrir detalhe">
     <div style="display:flex;gap:10px;align-items:baseline">${restrito && pv.prioridade ? `<span class="pri">#${pv.prioridade}</span>` : ""}<span class="id">${esc(i.id)}</span>${stChip(i)}${i.teste ? '<span class="tag demo">demonstração</span>' : ""}</div>
     <div class="t">${esc(i.titulo)}</div>
     <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}<span class="tag">${i.origem === "plano_governo" ? "Plano de Governo " + esc(i.compromisso) : "Prêmio IGMA"}</span><span class="tag">${i.nivel === "meta" ? "Meta" : "Ação"}</span><span class="tag">${esc(i.eixo)}</span></div>
@@ -167,7 +192,7 @@ function bateBusca(i, q) {
 }
 function renderLista() {
   const f = { e: $("#fEixo").value, s: $("#fSec").value, o: $("#fOrig").value, st: $("#fSt").value, ods: +$("#fOds").value || 0 };
-  const r = S.itens.filter(i => bateBusca(i, $("#fBusca").value) && (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || (i.ods || []).includes(f.ods)));
+  const r = visiveis(S.itens).filter(i => bateBusca(i, $("#fBusca").value) && (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || (i.ods || []).includes(f.ods)));
   $("#pubCount").textContent = `${r.length} itens`;
   $("#pubLista").innerHTML = r.map(i => card(i, !!S.user)).join("") || '<p class="small">Nenhum item com esses filtros.</p>';
 }
@@ -186,7 +211,7 @@ const isAdmin = () => S.perfil && S.perfil.perfil === "admin";
 const podeEditar = i => isAdmin() || (S.perfil && S.perfil.perfil === "secretaria" && uKey(i.secretaria) === S.perfil.secretaria);
 function renderRes() {
   if (!S.user) return;
-  const I = S.itens, atr = I.filter(i => stOf(i) === "atrasado");
+  const I = visiveis(S.itens), atr = I.filter(i => stOf(i) === "atrasado");
   $("#resImp").innerHTML = painelImportacao();
   kpis("#resKpi", [[I.length, "itens"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
   // Qualidade do cadastro e ciclo de atualização, por secretaria (o que falta para cobrar com registro).
@@ -209,7 +234,7 @@ function renderRes() {
 }
 function renderPri() {
   const u = $("#rSec").value;
-  const x = S.itens.filter(i => uKey(i.secretaria) === u && bateBusca(i, $("#rBusca")?.value)).sort((a, b) => ((S.priv[a.id] || {}).prioridade || 999) - ((S.priv[b.id] || {}).prioridade || 999) || (a.nivel === "meta" ? -1 : 1));
+  const x = visiveis(S.itens).filter(i => uKey(i.secretaria) === u && bateBusca(i, $("#rBusca")?.value)).sort((a, b) => ((S.priv[a.id] || {}).prioridade || 999) - ((S.priv[b.id] || {}).prioridade || 999) || (a.nivel === "meta" ? -1 : 1));
   $("#resPri").innerHTML = x.map(i => card(i, true)).join("");
 }
 
@@ -220,8 +245,93 @@ function painelImportacao() {
   return `<p class="aviso">Administração da base (importar o que falta, conferir contagens): <a href="admin.html">admin.html</a>.</p>`;
 }
 
+
+// ---------- detalhe (card é só link; informação completa mora aqui) ----------
+const fmtValor = v => (v === null || v === undefined || v === "") ? "a vincular ao PPA"
+  : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const ouDef = v => (v === null || v === undefined || v === "") ? "a definir" : esc(v);
+function kpiHTML(k) {
+  const num = x => (x === null || x === undefined || x === "" || isNaN(+x)) ? null : +x;
+  const base = num(k.linha_base), meta = num(k.meta), atual = num(k.valor_atual);
+  let barra = "";
+  if (base !== null && meta !== null && atual !== null && meta !== base) {
+    const p = Math.max(0, Math.min(100, Math.round((atual - base) / (meta - base) * 100)));
+    barra = `<div class="pbar"><i style="width:${p}%"></i></div><div class="meta"><span>base ${base} → atual ${atual} → meta ${meta} ${esc(k.unidade || "")} (${p}% do caminho)</span></div>`;
+  }
+  return `<div class="kpi-det"><b>${ouDef(k.nome)}</b>
+    <div class="meta"><span>Unidade: ${ouDef(k.unidade)}</span><span>Linha de base: ${base ?? "a definir"}</span><span>Meta: ${meta ?? "a definir"}</span><span>Valor atual: ${atual ?? "a definir"}</span><span>Fonte: ${ouDef(k.fonte)}</span></div>${barra}</div>`;
+}
+let detalhando = null;
+async function abrirDetalhe(id) {
+  const i = S.itens.find(x => x.id === id); if (!i || !podeVer(i)) return;
+  detalhando = i;
+  const pv = S.priv[i.id] || {}, restrito = !!S.user, p = pctOf(i);
+  const filhas = S.itens.filter(x => x.meta_pai === i.id);
+  const resp = [...(pv.responsaveis || []), pv.responsavel_nome].filter(Boolean);
+  const prosp = feito(i) ? "Concluída" : i.prazo
+    ? (stOf(i) === "atrasado" ? `Prazo vencido há ${diasAtraso(i)} dia(s) — prospecção a redefinir com a secretaria` : `Conclusão prevista até ${fmtData(i.prazo)}`)
+    : "a definir (sem prazo cadastrado)";
+  $("#detConteudo").innerHTML = `
+    <div class="meta"><span class="id">${esc(i.id)}</span>${stChip(i)}<span class="tag">${i.nivel === "meta" ? "Meta" : "Ação"}</span><span class="tag">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
+    <h3>${esc(i.titulo || "sem título")}</h3>
+    ${i.entregavel ? `<p><b>Entregável:</b> ${esc(i.entregavel)}</p>` : ""}
+    <div class="pbar"><i style="width:${p}%"></i></div>
+    <div class="meta"><span>Andamento: ${i.nivel === "meta" && filhas.length ? `${filhas.filter(feito).length} de ${filhas.length} ações feitas (${p}%)` : feito(i) ? "Feito (100%)" : "Não feito (0%)"}</span></div>
+    <h4>KPIs</h4>${(i.kpis || []).length ? i.kpis.map(kpiHTML).join("") : "<p>KPI a definir</p>"}
+    <div class="det-grid">
+      <span><b>Início/registro:</b> ${ouDef(i.criado_em ? fmtData(String(i.criado_em).slice(0, 10)) : null)}</span>
+      <span><b>Última atualização:</b> ${i.atualizado_em ? fmtData(String(i.atualizado_em).slice(0, 10)) : "a definir"}</span>
+      <span><b>Prazo:</b> ${fmtData(i.prazo)}</span>
+      <span><b>Prospecção de conclusão:</b> ${esc(prosp)}</span>
+      <span><b>Valor disponibilizado:</b> ${fmtValor(i.valor_disponibilizado)}</span>
+      <span><b>Setor responsável:</b> ${esc(uNome(uKey(i.secretaria)))}${(i.corresponsaveis || []).length ? " · corresponsáveis: " + i.corresponsaveis.map(u => esc(uCurto(u))).join(", ") : ""}</span>
+      <span><b>Secretário responsável:</b> ${ouDef(i.secretario_responsavel)}</span>
+      <span><b>Responsáveis:</b> ${resp.length ? resp.map(esc).join(", ") : "a definir"}</span>
+      <span><b>Compromisso:</b> ${ouDef(i.compromisso)}</span>
+      <span><b>Indicadores IGMA:</b> ${(i.indicadores || []).length ? i.indicadores.map(esc).join(", ") : "a definir"}</span>
+    </div>
+    ${(i.ods || []).length ? `<h4>ODS</h4><div class="meta">${odsChips(i.ods)}</div>` : ""}
+    ${restrito ? `<h4>Evidência</h4><p>${ouDef(pv.evidencia)}</p><h4>Histórico</h4><div id="detHist"><p class="small">carregando…</p></div>` : `<p class="meta"><span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span></p>`}`;
+  $("#detEditar").hidden = !(restrito && podeEditar(i));
+  $("#dlgDetalhe").showModal();
+  if (restrito && S.fb) {
+    try {
+      const snap = await S.fb.fs.getDocs(S.fb.fs.collection(S.fb.db, "itens_privado", i.id, "historico"));
+      const evs = snap.docs.map(d => d.data()).sort((a, b) => String(b.data?.toDate?.() || b.data || "").localeCompare(String(a.data?.toDate?.() || a.data || "")));
+      $("#detHist").innerHTML = evs.length ? `<ul>${evs.map(e => `<li>${esc(String(e.data?.toDate?.().toISOString?.() || e.data || "").slice(0, 10))} · ${esc(e.quem || "")}${e.nota ? " — " + esc(e.nota) : ""}</li>`).join("")}</ul>` : "<p class=small>Sem registros.</p>";
+    } catch (e) { const h = $("#detHist"); if (h) h.innerHTML = "<p class=small>Histórico indisponível para o seu perfil.</p>"; }
+  }
+}
+
 // ---------- edição ----------
 let editando = null;
+function kpiLinha(k = {}) {
+  const d = document.createElement("div"); d.className = "kpi-linha";
+  d.innerHTML = ["nome|Nome do KPI", "unidade|Unidade", "linha_base|Linha de base", "meta|Meta", "valor_atual|Valor atual", "fonte|Fonte"]
+    .map(x => { const [c, r] = x.split("|"); return `<label>${r} <input data-kpi="${c}" value="${esc(k[c] ?? "")}"></label>`; }).join("")
+    + `<button type="button" class="btn ghost" data-kpi-del>Remover</button>`;
+  d.querySelector("[data-kpi-del]").onclick = () => d.remove();
+  return d;
+}
+function lerKpis() {
+  return [...document.querySelectorAll("#eKpis .kpi-linha")].map(d => {
+    const o = {}; d.querySelectorAll("[data-kpi]").forEach(inp => { const v = inp.value.trim();
+      o[inp.dataset.kpi] = ["linha_base", "meta", "valor_atual"].includes(inp.dataset.kpi) ? (v === "" ? null : +v) : (v || null); });
+    return o;
+  }).filter(k => k.nome);
+}
+async function carregarUsuarios() {
+  if (S.usuarios.length || !S.fb || !isAdmin()) return; // lista de usuarios: só admin lê (regras)
+  try { const snap = await S.fb.fs.getDocs(S.fb.fs.collection(S.fb.db, "usuarios"));
+    S.usuarios = snap.docs.map(d => ({ email: d.id, ...d.data() })); } catch (e) { S.usuarios = []; }
+}
+function renderResp(pv) {
+  const q = normTxt($("#eRespBusca").value), sel = new Set(pv.responsaveis || []);
+  $("#eRespLista").innerHTML = S.usuarios
+    .filter(u => !q || normTxt([u.nome, u.email, u.secretaria, (u.grupos || []).join(" ")].join(" ")).includes(q))
+    .map(u => `<label class="resp-item"><input type="checkbox" data-resp="${esc(u.email)}" ${sel.has(u.email) ? "checked" : ""}> ${esc(u.nome || u.email)} <span class="small">${esc(u.email)}${u.secretaria ? " · " + esc(u.secretaria) : ""}</span></label>`).join("")
+    || '<p class="small">Nenhum usuário cadastrado encontrado (cadastro completo de pessoas fica para depois; use o campo livre).</p>';
+}
 function abrirEdicao(id) {
   const i = S.itens.find(x => x.id === id), pv = S.priv[id] || {}; editando = i;
   $("#eTit").textContent = `${i.id} · ${i.titulo}`;
@@ -231,6 +341,10 @@ function abrirEdicao(id) {
   // Meta com ações: o andamento vem das ações; o status da meta não é editado à mão.
   $("#eSt").disabled = i.nivel === "meta" && temFilhas(i.id); $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
   $("#eRn").value = pv.responsavel_nome || ""; $("#eRe").value = pv.responsavel_email || ""; $("#eEv").value = pv.evidencia || ""; $("#eNt").value = "";
+  $("#eValor").value = i.valor_disponibilizado ?? ""; $("#eSecretario").value = i.secretario_responsavel || "";
+  $("#eVis").value = visOf(i); $("#eGrupos").value = (i.grupos || []).join(", ");
+  $("#eKpis").innerHTML = ""; (i.kpis || []).forEach(k => $("#eKpis").appendChild(kpiLinha(k)));
+  $("#eRespBusca").value = ""; carregarUsuarios().then(() => renderResp(pv));
   document.querySelectorAll("#dlgEdit .adm").forEach(e => e.hidden = !isAdmin()); $("#eErro").hidden = true;
   $("#dlgEdit").showModal();
 }
@@ -239,9 +353,13 @@ async function salvarEdicao(ev) {
   if (!fs) { $("#eErro").textContent = "Sem conexão com o Firebase."; $("#eErro").hidden = false; return; }
   if ($("#eSt").value === "concluido" && !$("#eEv").value.trim()) { $("#eErro").textContent = "Para marcar como Feito, registre a evidência (link ou descrição do documento)."; $("#eErro").hidden = false; return; }
   const agora = new Date().toISOString(), pc = $("#eSt").value === "concluido" ? 100 : 0; // binário: percentual calculado
-  const pub = { status: $("#eSt").value, percentual: pc, tem_evidencia: !!$("#eEv").value.trim(), atualizado_em: agora };
-  if (isAdmin()) pub.prazo = $("#ePz").value || null;
-  const priv = { evidencia: $("#eEv").value.trim() || null };
+  const pub = { status: $("#eSt").value, percentual: pc, tem_evidencia: !!$("#eEv").value.trim(), atualizado_em: agora,
+    kpis: lerKpis(), valor_disponibilizado: $("#eValor").value === "" ? null : +$("#eValor").value,
+    secretario_responsavel: $("#eSecretario").value.trim() || null };
+  if (isAdmin()) { pub.prazo = $("#ePz").value || null; pub.visibilidade = $("#eVis").value;
+    pub.grupos = $("#eVis").value === "grupos" ? $("#eGrupos").value.split(",").map(x => x.trim()).filter(Boolean) : []; }
+  const priv = { evidencia: $("#eEv").value.trim() || null,
+    responsaveis: [...document.querySelectorAll("[data-resp]:checked")].map(x => x.dataset.resp) };
   if (isAdmin()) Object.assign(priv, { prioridade: +$("#ePr").value || null, responsavel_nome: $("#eRn").value.trim() || null, responsavel_email: $("#eRe").value.trim() || null });
   const hist = { data: agora, quem: S.user.email, mudanca: { ...pub, ...("prioridade" in priv ? { prioridade: priv.prioridade } : {}) }, nota: $("#eNt").value.trim() || null };
   try {
@@ -268,7 +386,8 @@ async function aoMudarUsuario(u) {
   await carregarPrivado(); renderTudo();
 }
 function renderTudo() {
-  $("#fonte").textContent = `Dados: ${S.fonte}${S.parciais ? ` · ${S.parciais} registro(s) incompleto(s) ignorado(s)` : ""}`;
+  const hora = S.salvoEm ? new Date(S.salvoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null;
+  $("#fonte").textContent = `Dados: ${S.fonte}${hora ? ` · dados de ${hora}` : ""}${S.parciais ? ` · ${S.parciais} registro(s) incompleto(s) ignorado(s)` : ""}`;
   for (const f of [renderPub, renderPlano, renderRes]) {
     try { f(); } catch (e) { console.error(e); falhaBase(new Error(`parte da página não pôde ser montada (${e.message}); recarregue com ?atualizar=1`)); }
   }
@@ -302,7 +421,19 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
   [$("#fEixo"), $("#fSec"), $("#fOrig"), $("#fSt"), $("#fOds")].forEach(s => s.onchange = renderLista);
   $("#fBusca").addEventListener("input", renderLista);
   $("#rBusca").addEventListener("input", renderRes);
-  document.addEventListener("click", e => { const b = e.target.closest("[data-ed]"); if (b) abrirEdicao(b.dataset.ed); });
+  document.addEventListener("click", e => { const b = e.target.closest("[data-ed]");
+    if (b) { e.stopPropagation(); abrirEdicao(b.dataset.ed); return; }
+    const c = e.target.closest("[data-det]"); if (c) abrirDetalhe(c.dataset.det); });
+  document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches?.("[data-det]")) abrirDetalhe(e.target.dataset.det); });
+  $("#detFechar").onclick = () => $("#dlgDetalhe").close();
+  $("#detEditar").onclick = () => { $("#dlgDetalhe").close(); if (detalhando) abrirEdicao(detalhando.id); };
+  $("#eKpiAdd").onclick = () => $("#eKpis").appendChild(kpiLinha());
+  $("#eRespBusca").addEventListener("input", () => renderResp(S.priv[editando?.id] || {}));
+  const atualizar = () => { try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
+    location.replace(location.pathname + "?atualizar=1" + location.hash); };
+  $("#btnAtualizar").onclick = atualizar;
+  $("#erroAtualizar").onclick = atualizar;
+  $("#erroFechar").onclick = () => $("#dlgErro").close();
   $("#fEdit").addEventListener("submit", salvarEdicao);
   const us = [...new Set(S.itens.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
   $("#fSec").innerHTML += us.map(u => `<option value="${u}">${esc(uNome(u))}</option>`).join("");

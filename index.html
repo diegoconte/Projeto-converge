@@ -53,11 +53,14 @@
       <p>Fontes: Plano de Governo 2025–2028 (Coligação Compromisso com Horizontina, 12/08/2024); regulamento do Prêmio Band Cidades Excelentes 2026 (IGMA/Instituto Aquila) e estratificação dos indicadores elaborada pelo CGGI; Lei Municipal nº 4.338/2025 (PPA 2026–2029); Portaria MOG nº 42/1999 (funções de governo).</p>
       <p>Produto elaborado pelos servidores Raquel Luciene Sawitzki Callegaro e Diego Conte e apresentado ao CGGI e à gestão.</p>
       <p>Horizontina, meu lugar para viver e empreender · Documento de trabalho · dezembro de 2026</p>
-      <p id="fonte-dados"></p>
+      <p><span id="fonte-dados"></span> <button id="btn-atualizar" type="button">Atualizar</button></p>
     </div>
   </div>
 </footer>
 
+<dialog id="dlg-erro"><h3>Não foi possível carregar</h3><p id="erro-msg"></p>
+<p>Código do erro: <code id="erro-codigo"></code></p>
+<menu><button id="erro-fechar" type="button">Fechar</button><button id="erro-atualizar" type="button">Atualizar</button></menu></dialog>
 <script src="firebase-config.js"></script>
 <script src="app.js"></script>
 </body>

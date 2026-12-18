@@ -25,7 +25,7 @@
 </nav></header>
 
 <main class="wrap">
-  <p id="fonte" class="small fonte"></p>
+  <p class="small fonte"><span id="fonte"></span> <button id="btnAtualizar" class="btn ghost" type="button">Atualizar</button></p>
 
   <!-- PÚBLICA -->
   <section id="vPub" class="panel on">
@@ -94,10 +94,27 @@
     <label class="adm full">Responsável (e-mail) <input type="email" id="eRe"></label>
     <label class="full">Evidência (link ou descrição) <input type="text" id="eEv"></label>
     <label class="full">Nota desta atualização <input type="text" id="eNt"></label>
+    <label>Valor disponibilizado (R$) <input type="number" id="eValor" min="0" step="0.01" placeholder="vazio = a vincular ao PPA"></label>
+    <label>Secretário responsável <input type="text" id="eSecretario" placeholder="a definir"></label>
+    <label class="adm">Visibilidade <select id="eVis"><option value="publico">Público</option><option value="privado">Privado (só admin)</option><option value="grupos">Grupos selecionados</option></select></label>
+    <label class="adm">Grupos (separados por vírgula) <input type="text" id="eGrupos" placeholder="ex.: gestao, saude"></label>
+    <div class="full"><b>Responsáveis cadastrados</b> <span class="small">(busca em usuarios; seleção múltipla)</span>
+      <input type="search" id="eRespBusca" placeholder="buscar nome ou e-mail…" style="width:100%">
+      <div id="eRespLista" class="resp-lista"></div></div>
+    <div class="full"><b>KPIs</b> <span class="small">um ou mais, claros e mensuráveis</span>
+      <div id="eKpis"></div>
+      <button type="button" class="btn ghost" id="eKpiAdd">+ Adicionar KPI</button></div>
   </div>
   <p id="eErro" class="erro" hidden></p>
   <menu><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button id="eOk" class="btn" value="default">Salvar</button></menu>
 </form></dialog>
+
+<dialog id="dlgDetalhe"><div id="detConteudo"></div>
+  <menu><button class="btn ghost" id="detFechar">Fechar</button><button class="btn" id="detEditar" hidden>Atualizar</button></menu></dialog>
+
+<dialog id="dlgErro"><h3>Não foi possível carregar</h3>
+  <p id="erroMsg"></p><p class="small">Código do erro: <code id="erroCodigo"></code></p>
+  <menu><button class="btn ghost" id="erroFechar">Fechar</button><button class="btn" id="erroAtualizar">Atualizar</button></menu></dialog>
 
 <footer><div class="wrap"><p><b>Prefeitura Municipal de Horizontina/RS</b> · Comitê Gestor de Governança e Inovação (CGGI)</p>
 <p>Horizontina, meu lugar para viver e empreender.</p>
