@@ -144,6 +144,7 @@ $("#bListas").onclick = async () => {
   const b = $("#bListas"); b.disabled = true;
   try {
     const listas = structuredClone(LISTAS_PADRAO);
+    listas.status = listas.status.map(([valor, nome]) => ({ valor, nome })); // Firestore não aceita array dentro de array
     const slug = v => String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
     const lote = writeBatch(db);
     lote.set(doc(db, "config", "listas"), { ...listas, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
@@ -379,7 +380,7 @@ async function cadUsuarios() {
       <label>Perfil <select data-u-perfil>${!u.perfil ? '<option value="" selected>aguardando acesso (sem perfil)</option>' : ""}${[["admin","admin (edita tudo)"],["secretaria","secretaria (edita o seu)"],["visualizador","visualizador (só vê, sem editar)"]].map(([v,n]) => `<option value="${v}"${u.perfil === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
       <label>Secretaria <select data-u-sec><option value="">—</option>${codigos.map(c =>
         `<option${c === u.secretaria ? " selected" : ""}>${escC(c)}</option>`).join("")}</select></label>
-      <span>${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-u-grupo="${escC(g)}"${(u.grupos || []).includes(g) ? " checked" : ""}> ${escC(g)}</label>`).join(" ")}</span>
+      <span class="grupos-linha">${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-u-grupo="${escC(g)}"${(u.grupos || []).includes(g) ? " checked" : ""}> ${escC(g)}</label>`).join(" ")}</span>
       <button class="btn ghost" data-u-salvar>Salvar</button></div>`; }).join("")
       || '<p class="small">Nenhum usuário em usuarios/ ainda.</p>';
     el.querySelectorAll("[data-u-salvar]").forEach(b => b.onclick = async () => {
@@ -423,7 +424,7 @@ function novoUsuarioForm() {
     <label>Secretaria <select id="nuSec"><option value="">—</option>${cadCodigosSec.map(c => `<option>${escC(c)}</option>`).join("")}</select></label>
     <label>Telefone <input id="nuTelefone" placeholder="(55) 9…"></label>
     <label>Função <input id="nuFuncao" placeholder="secretário(a), ponto focal…"></label>
-    <span>${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-nu-grupo="${escC(g)}"> ${escC(g)}</label>`).join(" ")}</span>
+    <span class="grupos-linha"><b class="small">Grupos:</b>${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-nu-grupo="${escC(g)}"> ${escC(g)}</label>`).join(" ")}</span>
     <label class="small"><input type="checkbox" id="nuReset"> enviar e-mail de redefinição de senha (a pessoa define a própria)</label>
     <button class="btn" type="submit" id="nuCriar">Criar usuário</button>
     <span class="small" id="nuMsg"></span>`;

@@ -73,7 +73,8 @@ service cloud.firestore {
         || (ehDaSecretaria(request.resource.data.secretaria) && andamentoValido(request.resource.data)
             && request.resource.data.nivel in ["acao", "subacao"]);
       allow delete: if ehAdminTotal();
-      allow update: if (ehAdminTotal() && andamentoValido(request.resource.data))
+      allow update: if (ehAdminTotal() && (andamentoValido(request.resource.data)
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["objetivo_publico"])))
         || (ehDaSecretaria(resource.data.secretaria)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em", "kpis", "valor_disponibilizado", "secretario_responsavel"])
             && andamentoValido(request.resource.data));
