@@ -656,3 +656,6 @@ button.btn{font:inherit;cursor:pointer}
 /* Cadeadinho discreto para o admin (Diego 18/12/2026) */
 .cadeado-admin{position:fixed;right:14px;bottom:14px;z-index:50;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:#262262;background:rgba(255,255,255,.72);opacity:.38;text-decoration:none;transition:opacity .15s,background .15s}
 .cadeado-admin:hover,.cadeado-admin:focus-visible{opacity:1;background:#fff;outline:2px solid #262262;outline-offset:2px}
+/* Diego 18/12/2026: entrada sem estourar no celular */
+html,body{overflow-x:hidden}
+.entrada-login,.entrada-form,.entrada-form label,.entrada-form input,.entrada-form select,.entrada-form textarea{max-width:100%;box-sizing:border-box}
