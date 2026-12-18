@@ -4,25 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Projeto Converge – Horizontina</title>
+<meta name="description" content="Matriz de convergência entre Plano de Governo 2025–2028, IGMA e PPA 2026–2029 de Horizontina, sob o CGGI.">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <div>
-    <h1 id="titulo">Projeto Converge</h1>
-    <p id="subtitulo">IGMA, Plano de Governo e PPA de Horizontina</p>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="hero-topo">
+      <span class="selo"><span class="brasao" aria-hidden="true">🏛️</span> Horizontina · RS</span>
+      <span class="orgao">Comitê Gestor de Governança e Inovação — CGGI</span>
+    </div>
+    <h1 id="titulo">Projeto <span class="destaque">Converge</span></h1>
+    <p class="subtitulo" id="subtitulo">IGMA, Plano de Governo e PPA de Horizontina</p>
+    <div class="hero-acoes">
+      <a class="btn btn-primario" href="#tpg">Explorar a matriz ↓</a>
+      <a class="btn btn-fantasma" href="lancamento.html">🎯 Lançar nova meta <small>(administradores)</small></a>
+    </div>
+    <div class="hero-chips" aria-label="Instrumentos do projeto">
+      <span class="chip">📋 Plano de Governo 2025–2028</span>
+      <span class="chip">📊 IGMA · Prêmio Band Cidades Excelentes</span>
+      <span class="chip">💰 PPA 2026–2029 · Lei nº 4.338/2025</span>
+    </div>
   </div>
-  <nav id="abas" aria-label="Abas do projeto"></nav>
-  <p><a href="lancamento.html" style="color:#bae6fd">Lançar nova meta (administradores)</a></p>
 </header>
+
+<div class="tabbar">
+  <div class="tabbar-inner">
+    <nav id="abas" aria-label="Abas do projeto"></nav>
+    <a class="atalho" href="lancamento.html">🎯 Lançar meta</a>
+  </div>
+</div>
 
 <main id="app" aria-live="polite">
   <p class="aviso">Carregando dados de <code>data/</code>… Se abrir por <code>file://</code> e ficar aqui, rode um servidor local (ver README).</p>
 </main>
 
 <footer>
-  <p>Fontes e autoria: completar a partir do artifact original. Plano de Governo 2025–2028 · IGMA / Prêmio Band Cidades Excelentes 2026 · PPA 2026–2029 (Lei nº 4.338/2025).</p>
-  <p id="fonte-dados"></p>
+  <div class="rodape-caixa">
+    <p><strong>Projeto Converge</strong> · Plano de Governo 2025–2028 · IGMA / Prêmio Band Cidades Excelentes 2026 · PPA 2026–2029 (Lei nº 4.338/2025).</p>
+    <p>Fontes e autoria: completar a partir do artifact original.</p>
+    <p id="fonte-dados"></p>
+  </div>
 </footer>
 
 <script src="firebase-config.js"></script>

@@ -7,20 +7,29 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <div>
-    <h1>Lançamento de metas</h1>
-    <p>Projeto Converge · acesso restrito a administradores</p>
+<header class="hero compacto">
+  <div class="hero-inner">
+    <div class="hero-topo">
+      <span class="selo"><span class="brasao" aria-hidden="true">🏛️</span> Horizontina · RS</span>
+      <span class="orgao">Projeto Converge · CGGI</span>
+    </div>
+    <h1>🎯 Lançamento de metas</h1>
+    <p class="subtitulo">Acesso restrito a administradores — cada meta nasce com responsável, prazo e evidência esperada.</p>
   </div>
-  <nav aria-label="Navegação">
-    <a href="index.html#tproj">Voltar ao painel</a>
-    <a href="lancamento.html" class="ativa">Lançar meta</a>
-  </nav>
 </header>
+
+<div class="tabbar">
+  <div class="tabbar-inner">
+    <nav class="abas" aria-label="Navegação">
+      <a href="index.html#tproj">← Voltar ao painel</a>
+      <a href="lancamento.html" class="ativa">Lançar meta</a>
+    </nav>
+  </div>
+</div>
 
 <main>
   <section class="bloco" aria-labelledby="titulo-acesso">
-    <h2 id="titulo-acesso">Acesso</h2>
+    <div class="secao-cabeca"><span class="eyebrow">Acesso restrito</span><h2 id="titulo-acesso">Acesso</h2></div>
     <p id="estado-acesso" class="aviso">Verificando login…</p>
     <div class="filtros">
       <button id="entrar-google" type="button">Entrar com Google</button>
@@ -41,7 +50,7 @@
   </section>
 
   <section class="bloco" aria-labelledby="titulo-meta">
-    <h2 id="titulo-meta">Nova meta</h2>
+    <div class="secao-cabeca"><span class="eyebrow">Nova meta</span><h2 id="titulo-meta">Registrar meta</h2><p>Compromisso, responsável, prazo e evidência — sem isso, não é meta, é intenção.</p></div>
     <form id="form-meta" class="formulario">
       <label>Compromisso do Plano de Governo *
         <select id="meta-compromisso" required>
@@ -87,11 +96,11 @@
   </section>
 </main>
 
-<footer>
+<footer><div class="rodape-caixa">
   <p>As metas são gravadas na coleção <code>metas</code> do Firestore
     (<code>projeto-converge</code>), com autor e data do lançamento.
     Leitura e escrita dessa coleção: somente administradores.</p>
-</footer>
+</div></footer>
 
 <script src="firebase-config.js"></script>
 <script type="module" src="lancamento.js"></script>
