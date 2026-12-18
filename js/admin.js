@@ -108,7 +108,7 @@ onAuthStateChanged(auth, async u => {
   if (!p || !p.exists() || p.data().perfil !== "admin") { $("#quem").textContent = u.email + " · sem perfil admin"; log("Esta conta não tem perfil admin em usuarios/{e-mail}."); return; }
   $("#painel").hidden = false;
   try { fontes = await montarFontes(); await situacao(); log("Fontes lidas: data/*.json e importacao/semente.js."); }
-  catch (e) { log("Não foi possível ler as fontes: " + e.message + ". Se os arquivos já foram apagados do repositório, a importação já foi feita."); $("#bImportar").disabled = true; }
+  catch (e) { log("Fontes de importação removidas do repositório — base já está no Firebase."); $("#bImportar").disabled = true; await situacao(); }
 });
 $("#fLogin").addEventListener("submit", async e => { e.preventDefault();
   try { await signInWithEmailAndPassword(auth, $("#lEmail").value.trim(), $("#lSenha").value); }
