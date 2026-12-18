@@ -11,6 +11,13 @@
 <style>
   .passos td{vertical-align:middle}.ok{color:#11643a;font-weight:700}.falta{color:#6b4e00;font-weight:700}
   .acoes{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+  .cad-grid{display:grid;grid-template-columns:1fr;gap:12px}
+  .cad-item{display:flex;gap:8px;align-items:center;justify-content:space-between;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;flex-wrap:wrap}
+  .cad-item small{color:#555;display:block}
+  .cad-form{display:flex;gap:8px;flex-wrap:wrap;align-items:end;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+  .cad-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500}
+  .cad-form input,.cad-form select{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit}
+  @media(min-width:720px){.cad-grid{grid-template-columns:1fr 1fr}}
   #log{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-height:320px;overflow:auto}
 </style>
 </head>
@@ -43,6 +50,25 @@
       <a class="btn ghost" href="acompanhamento.html?gestao=1#vPlano">Plano de Governo (interno)</a>
       <button class="btn ghost" id="bRetrato" title="Gerar config/publico com a matriz completa (1 leitura por visitante)">Publicar retrato público</button>
     </div>
+    <h2>Cadastros</h2>
+    <p class="lead">Edite aqui tudo que é selecionável no sistema — KPIs, unidades, fontes, periodicidades, grupos, secretários e setores. Salva direto no Firebase (<code>config/listas</code>); edição e lançamento passam a usar o atualizado. <b>No Firebase você só entra para mudar regras e criar usuários no Authentication.</b></p>
+    <div class="filt">
+      <label>Lista <select id="cadTipo">
+        <option value="indicadores_kpi">KPIs / indicadores</option>
+        <option value="unidades_medida">Unidades de medida</option>
+        <option value="fontes">Fontes</option>
+        <option value="periodicidades">Periodicidades</option>
+        <option value="grupos">Grupos</option>
+        <option value="secretarios">Secretários responsáveis</option>
+        <option value="setores">Setores</option>
+      </select></label>
+      <label>Buscar <input type="search" id="cadBusca" placeholder="filtrar…"></label>
+    </div>
+    <form id="cadForm" class="cad-form"></form>
+    <div id="cadLista" class="cad-grid" style="margin:12px 0"></div>
+    <h3>Usuários</h3>
+    <p class="small">Conta nova só no <b>Authentication</b> do Firebase. Aqui você ajusta perfil, secretaria e grupos de quem já existe.</p>
+    <div id="cadUsuarios" class="cad-grid"></div>
     <h2>Registro</h2>
     <div id="log">Aguardando.</div>
   </section>

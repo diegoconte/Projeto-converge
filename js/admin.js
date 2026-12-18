@@ -108,6 +108,7 @@ onAuthStateChanged(auth, async u => {
   const p = await getDoc(doc(db, "usuarios", u.email.toLowerCase())).catch(() => null);
   if (!p || !p.exists() || p.data().perfil !== "admin") { $("#quem").textContent = u.email + " · sem perfil admin"; log("Esta conta não tem perfil admin em usuarios/{e-mail}."); return; }
   $("#painel").hidden = false;
+  cadCarregar().catch(e => log("Cadastros: " + (e.code || e.message)));
   try { fontes = await montarFontes(); await situacao(); log("Fontes lidas: data/*.json e importacao/semente.js."); }
   catch (e) { log("Fontes de importação removidas do repositório — base já está no Firebase."); $("#bImportar").disabled = true; await situacao(); }
 });
@@ -176,7 +177,7 @@ $("#bListas").onclick = async () => {
     lote.set(doc(db, "config", "listas"), { ...listas, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
     const slug = v => String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
     listas.unidades_medida.forEach((n, i) => lote.set(doc(db, "ref_unidades_medida", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
-    listas.indicadores_kpi.forEach((n, i) => lote.set(doc(db, "ref_indicadores_kpi", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
+    listas.indicadores_kpi.forEach((n, i) => { const k = (n && typeof n === "object") ? n : { nome: n }; lote.set(doc(db, "ref_indicadores_kpi", slug(k.nome)), { ...k, ordem: i + 1 }, { merge: true }); });
     listas.grupos.forEach((n, i) => lote.set(doc(db, "ref_grupos", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
     listas.fontes.forEach((n, i) => lote.set(doc(db, "ref_fontes", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
     await lote.commit();
@@ -204,3 +205,123 @@ $("#bObjetivos").onclick = async () => {
   } catch (e) { log("Erro ao aplicar objetivos: " + (e.code || e.message)); }
   b.disabled = false;
 };
+
+// ---------- Cadastros (decisão Diego 18/12/2026) ----------
+// Interface gráfica para editar tudo que é selecionável, sem entrar no Firebase.
+// Grava em config/listas (fonte que referencias.js lê) e espelha nas coleções ref_*.
+const CAD = {
+  indicadores_kpi: { ref: "ref_indicadores_kpi", kpi: true },
+  unidades_medida: { ref: "ref_unidades_medida" },
+  fontes: { ref: "ref_fontes" },
+  periodicidades: { ref: "ref_periodicidades" },
+  grupos: { ref: "ref_grupos" },
+  secretarios: { ref: "ref_secretarios" },
+  setores: { ref: "ref_setores" },
+};
+let cadListas = null, cadEditando = -1;
+const escC = v => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+const slugC = v => String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
+const nomeDe = v => (v && typeof v === "object") ? (v.nome ?? "") : String(v ?? "");
+
+async function cadCarregar() {
+  const d = await getDoc(doc(db, "config", "listas")).catch(() => null);
+  cadListas = { ...structuredClone(LISTAS_PADRAO), ...(d && d.exists() ? d.data() : {}) };
+  cadListas.indicadores_kpi = (cadListas.indicadores_kpi || []).map(k =>
+    (k && typeof k === "object") ? k : { nome: String(k), unidade: "", fonte: "", periodicidade: "" });
+  for (const k of Object.keys(CAD)) if (!CAD[k].kpi)
+    cadListas[k] = (cadListas[k] || []).map(nomeDe).filter(Boolean);
+  cadRender(); cadUsuarios();
+}
+function cadFormHTML() {
+  const tipo = $("#cadTipo").value, e = cadEditando >= 0 ? cadListas[tipo][cadEditando] : null;
+  const v = f => escC(e ? (CAD[tipo].kpi ? e[f] : e) : "");
+  const sel = (id, ops, atual) => `<select id="${id}"><option value="">—</option>${ops.map(o =>
+    `<option${o === atual ? " selected" : ""}>${escC(o)}</option>`).join("")}</select>`;
+  return `<label>Nome <input id="cadNome" required value="${v("nome")}" placeholder="novo registro"></label>` +
+    (CAD[tipo].kpi ? `<label>Unidade ${sel("cadUnidade", cadListas.unidades_medida, e?.unidade)}</label>
+      <label>Fonte ${sel("cadFonte", cadListas.fontes, e?.fonte)}</label>
+      <label>Periodicidade ${sel("cadPeriod", cadListas.periodicidades, e?.periodicidade)}</label>` : "") +
+    `<button class="btn" type="submit">${cadEditando >= 0 ? "Salvar alteração" : "Adicionar"}</button>` +
+    (cadEditando >= 0 ? `<button class="btn ghost" type="button" id="cadCancelar">Cancelar</button>` : "");
+}
+function cadRender() {
+  if (!cadListas) return;
+  const tipo = $("#cadTipo").value, q = $("#cadBusca").value.trim().toLowerCase();
+  $("#cadForm").innerHTML = cadFormHTML();
+  const canc = $("#cadCancelar"); if (canc) canc.onclick = () => { cadEditando = -1; cadRender(); };
+  const itens = cadListas[tipo].map((x, i) => [x, i])
+    .filter(([x]) => !q || JSON.stringify(x).toLowerCase().includes(q));
+  $("#cadLista").innerHTML = itens.map(([x, i]) => `<div class="cad-item"><span><b>${escC(nomeDe(x))}</b>${
+    CAD[tipo].kpi ? `<small>${escC([x.unidade, x.fonte, x.periodicidade].filter(Boolean).join(" · ") || "sem unidade/fonte/periodicidade")}</small>` : ""}</span>
+    <span><button class="btn ghost" data-cad-ed="${i}">Editar</button>
+    <button class="btn ghost" data-cad-ex="${i}">Excluir</button></span></div>`).join("")
+    || '<p class="small">Nenhum registro. Adicione pelo formulário acima.</p>';
+  document.querySelectorAll("[data-cad-ed]").forEach(b => b.onclick = () => { cadEditando = +b.dataset.cadEd; cadRender(); $("#cadNome").focus(); });
+  document.querySelectorAll("[data-cad-ex]").forEach(b => b.onclick = async () => {
+    const i = +b.dataset.cadEx;
+    if (!confirm(`Excluir "${nomeDe(cadListas[tipo][i])}" da lista?`)) return;
+    cadListas[tipo].splice(i, 1); cadEditando = -1; await cadSalvar(tipo);
+  });
+}
+async function cadSalvar(tipo) {
+  try {
+    const lote = writeBatch(db);
+    lote.set(doc(db, "config", "listas"),
+      { [tipo]: cadListas[tipo], atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
+    const ref = CAD[tipo].ref, existentes = await getDocs(collection(db, ref)).catch(() => ({ docs: [] }));
+    const ids = new Set();
+    cadListas[tipo].forEach((x, i) => {
+      let id = slugC(nomeDe(x)); while (ids.has(id)) id += "-2"; ids.add(id);
+      lote.set(doc(db, ref, id), CAD[tipo].kpi ? { ...x, ordem: i + 1 } : { nome: nomeDe(x), ordem: i + 1 });
+    });
+    existentes.docs.forEach(d => { if (!ids.has(d.id)) lote.delete(doc(db, ref, d.id)); });
+    await lote.commit();
+    log(`Cadastros: lista "${tipo}" salva (${cadListas[tipo].length} registro(s)).`);
+  } catch (e) { log("Erro ao salvar cadastro: " + (e.code || e.message) + " — se for coleção nova (ref_periodicidades/secretarios/setores), publique as regras atualizadas."); }
+  cadRender();
+}
+$("#cadTipo").onchange = () => { cadEditando = -1; cadRender(); };
+$("#cadBusca").addEventListener("input", cadRender);
+$("#cadForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const tipo = $("#cadTipo").value, nome = $("#cadNome").value.trim(); if (!nome) return;
+  const reg = CAD[tipo].kpi
+    ? { nome, unidade: $("#cadUnidade").value, fonte: $("#cadFonte").value, periodicidade: $("#cadPeriod").value }
+    : nome;
+  if (cadListas[tipo].some((x, i) => i !== cadEditando && nomeDe(x).toLowerCase() === nome.toLowerCase())) {
+    log(`Cadastros: "${nome}" já existe na lista.`); return;
+  }
+  if (cadEditando >= 0) cadListas[tipo][cadEditando] = reg; else cadListas[tipo].push(reg);
+  cadEditando = -1; await cadSalvar(tipo);
+});
+
+// Usuários: leitura de usuarios/ + edição de perfil/secretaria/grupos.
+// Criação de conta continua no Authentication (escrito na tela).
+async function cadUsuarios() {
+  const el = $("#cadUsuarios"); if (!el) return;
+  try {
+    const [us, secs] = await Promise.all([getDocs(collection(db, "usuarios")), getDocs(collection(db, "secretarias"))]);
+    const codigos = secs.docs.map(d => d.data().codigo || d.id).sort();
+    el.innerHTML = us.docs.map(d => { const u = d.data(), email = d.id; return `<div class="cad-item" data-user="${escC(email)}">
+      <span><b>${escC(u.nome || email)}</b><small>${escC(email)}</small></span>
+      <label>Perfil <select data-u-perfil><option value="secretaria"${u.perfil !== "admin" ? " selected" : ""}>secretaria</option>
+        <option value="admin"${u.perfil === "admin" ? " selected" : ""}>admin</option></select></label>
+      <label>Secretaria <select data-u-sec><option value="">—</option>${codigos.map(c =>
+        `<option${c === u.secretaria ? " selected" : ""}>${escC(c)}</option>`).join("")}</select></label>
+      <span>${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-u-grupo="${escC(g)}"${(u.grupos || []).includes(g) ? " checked" : ""}> ${escC(g)}</label>`).join(" ")}</span>
+      <button class="btn ghost" data-u-salvar>Salvar</button></div>`; }).join("")
+      || '<p class="small">Nenhum usuário em usuarios/ ainda.</p>';
+    el.querySelectorAll("[data-u-salvar]").forEach(b => b.onclick = async () => {
+      const box = b.closest("[data-user]"), email = box.dataset.user;
+      try {
+        const lote = writeBatch(db);
+        lote.set(doc(db, "usuarios", email), {
+          perfil: box.querySelector("[data-u-perfil]").value,
+          secretaria: box.querySelector("[data-u-sec]").value || null,
+          grupos: [...box.querySelectorAll("[data-u-grupo]:checked")].map(c => c.dataset.uGrupo),
+        }, { merge: true });
+        await lote.commit(); log(`Usuário ${email} atualizado.`);
+      } catch (e) { log("Erro ao salvar usuário: " + (e.code || e.message)); }
+    });
+  } catch (e) { el.innerHTML = `<p class="small">Não foi possível ler usuários: ${escC(e.code || e.message)}</p>`; }
+}

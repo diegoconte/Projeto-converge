@@ -8,7 +8,8 @@ export const LISTAS_PADRAO = {
   periodicidades: ["mensal", "bimestral", "trimestral", "quadrimestral", "semestral", "anual", "bienal", "única (entrega)"],
   status: [["nao_iniciado", "Não feito"], ["concluido", "Feito"], ["suspenso", "Suspenso"]],
   grupos: ["gestao", "cggi", "secretarios", "pontos-focais"],
-  secretarios: [], // preenchido no Firebase (config/listas.secretarios) ou derivado de usuarios
+  secretarios: [],
+  setores: [], // preenchido no Firebase (config/listas.secretarios) ou derivado de usuarios
   indicadores_kpi: ["IDEB — anos iniciais", "IDEB — anos finais", "Taxa de aprovação", "Cobertura vacinal (%)",
     "Tempo médio de espera (dias)", "RCL per capita (R$)", "Despesa com pessoal / RCL (%)",
     "Vias pavimentadas (km)", "Famílias atendidas", "Atendimentos realizados"],
@@ -20,6 +21,13 @@ export async function carregarListas(fs, db) {
     if (d.exists()) for (const [k, v] of Object.entries(d.data()))
       if (Array.isArray(v) && v.length) listas[k] = v;
   } catch (e) { /* sem base semeada: fica a lista padrão */ }
+  // KPI pode ser objeto {nome, unidade, fonte, periodicidade} (cadastro no admin):
+  // selects/datalist usam o nome; o detalhe fica em indicadores_kpi_detalhe.
+  listas.indicadores_kpi_detalhe = (listas.indicadores_kpi || []).map(k =>
+    (k && typeof k === "object") ? k : { nome: String(k) });
+  listas.indicadores_kpi = listas.indicadores_kpi_detalhe.map(k => k.nome).filter(Boolean);
+  for (const k of ["secretarios", "setores", "grupos", "fontes", "periodicidades", "unidades_medida"])
+    listas[k] = (listas[k] || []).map(v => (v && typeof v === "object") ? (v.nome ?? "") : String(v)).filter(Boolean);
   return listas;
 }
 // <select> com opção "outro (digitar)": devolve HTML; ler com valorSelecionavel().

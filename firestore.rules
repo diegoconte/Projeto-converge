@@ -38,6 +38,9 @@ service cloud.firestore {
     match /ref_indicadores_kpi/{id} { allow read: if true; allow write: if podeGerir(); }
     match /ref_grupos/{id}          { allow read: if true; allow write: if podeGerir(); }
     match /ref_fontes/{id}          { allow read: if true; allow write: if podeGerir(); }
+    match /ref_periodicidades/{id} { allow read: if true; allow write: if podeGerir(); }
+    match /ref_secretarios/{id}     { allow read: if true; allow write: if podeGerir(); }
+    match /ref_setores/{id}         { allow read: if true; allow write: if podeGerir(); }
 
     // Valores aceitos no andamento binário. "Concluído" exige evidência registrada (controle).
     function andamentoValido(d) {
