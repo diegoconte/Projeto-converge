@@ -17,7 +17,8 @@ service cloud.firestore {
     // E-mail verificado: impede que alguém crie conta com um e-mail ainda não cadastrado e herde o perfil.
     function verificado() { return request.auth != null && request.auth.token.email_verified == true; }
     function ehAdmin() {
-      return verificado() &&
+      // Dono do sistema: conta já existente no Authentication, nunca fica fora.
+      return request.auth != null &&
         request.auth.token.email in [
           'diegoconte@horizontina.rs.gov.br'
         ];
