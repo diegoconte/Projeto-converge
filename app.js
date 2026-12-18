@@ -303,8 +303,8 @@ function vProjeto() {
           liga os três numa única matriz, por secretaria, para que cada compromisso tenha
           dono, orçamento e indicador.</p>
         <div class="hero-acoes">
-          <a class="btn btn-amarelo" href="#tmetas">Eixos, metas e ações</a>
-          <a class="btn btn-contorno" href="#tmetas">Ver o acompanhamento</a>
+          <a class="btn btn-amarelo" href="#tmetas/eixo">Eixos, metas e ações</a>
+          <a class="btn btn-contorno" href="acompanhamento.html?gestao=1#vRes">Ver o acompanhamento</a>
         </div>
         </div>
       </div>
@@ -740,12 +740,12 @@ function graficoLinhaSel(titulo, sub, rotulos, series) {
       `<text x="${x(n - 1) - 4}" y="${y(ser.pontos[n - 1]) - 9}" text-anchor="end" font-size="14" font-weight="700" fill="${ser.cor}">${ser.pontos[n - 1]}</text>`;
   }).join("");
   const legenda = series.map(ser =>
-    `<span><i class="grafico-traco ${ser.classe || ""}"></i>${esc(ser.nome)}</span>`).join("");
+    `<span><i class="grafico-traco ${ser.classe || ""}" style="border-top-color:${ser.cor}"></i>${esc(ser.nome)}</span>`).join("");
   return `<div class="grafico-cartao"><h3>${esc(titulo)}</h3><p class="grafico-sub">${sub}</p>` +
     `<svg class="grafico-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">${grade}${linhas}${rotX}</svg>` +
     `<div class="grafico-legenda">${legenda}</div></div>`;
 }
-function graficoSelecao(folhasItem, prazoFallback) {
+function graficoSelecao(folhasItem, prazoFallback, eixoId) {
   const folhas = [...new Map((folhasItem || []).map(i => [i.id, i])).values()];
   const total = [...new Map(mFolhas(M.itens.filter(i => !i.meta_pai && !i.acao_pai)).map(i => [i.id, i])).values()];
   const feitas = folhas.filter(mFeito).length;
@@ -774,7 +774,7 @@ function graficoSelecao(folhasItem, prazoFallback) {
        pontos: acum(total, i => gMesDe(i.prazo)) },
      { nome: "Prazo acumulado deste item", cor: "#262262", tracejado: true, classe: "meta",
        pontos: acum(comPrazo, prazoDe) },
-     { nome: "Executado deste item", cor: "#1f6b3a", area: true, classe: "executado",
+     { nome: "Executado deste item", cor: corEixo(eixoId || (folhas[0] || {}).eixo), area: true, classe: "executado",
        pontos: acum(concluidas, i => gMesDe(i.atualizado_em)) }]);
 }
 const codIndicador = c => String(c || "").split(" ")[0];
@@ -798,23 +798,23 @@ function migalhasGen(partes) { // [[rótulo, href|null], ...]
   return `<nav class="migalhas" aria-label="Caminho">${partes.map(([r, h]) =>
     h ? `<a href="${h}">${esc(r)}</a>` : `<span aria-current="page">${esc(r)}</span>`).join(' <span aria-hidden="true">›</span> ')}</nav>`;
 }
-const cardNav = (href, comp, tit, extra = "") =>
-  `<a class="cartao-texto nav-card" href="${href}"><span class="complemento">${esc(comp)}</span><h4>${esc(tit)}</h4>${extra}<span class="nav-seta" aria-hidden="true">→</span></a>`;
+const cardNav = (href, comp, tit, extra = "", estilo = "") =>
+  `<a class="cartao-texto nav-card" href="${href}"${estilo ? ` style="${estilo}"` : ""}><span class="complemento">${esc(comp)}</span><h4>${esc(tit)}</h4>${extra}<span class="nav-seta" aria-hidden="true">→</span></a>`;
 function cardsEixos(A, base) {
   return `<div class="grade-cartoes eixos-grade">${A.map(x => { const u = x.metas.flatMap(unidadesDe);
     return cardNav(`${base}/${enc(x.id)}`, x.id === "SEM" ? "—" : "Eixo " + x.id.replace("E", ""), x.nome,
-      `<p>${x.metas.length} metas · ${u.length} ações</p>${barraM(u)}<div class="ods-linha">${odsChips(odsUniao(x.metas.flatMap(mm => [mm.item, ...mm.acoes].filter(Boolean))))}</div>`); }).join("")
+      `<p>${x.metas.length} metas · ${u.length} ações</p>${barraM(u)}<div class="ods-linha">${odsChips(odsUniao(x.metas.flatMap(mm => [mm.item, ...mm.acoes].filter(Boolean))))}</div>`, estiloEixo(x.id)); }).join("")
     || "<p>Nenhum eixo com metas neste recorte.</p>"}</div>`;
 }
 function cardsMetas(e, base) {
   return `<div class="grade-cartoes">${e.metas.map(x => { const u = unidadesDe(x);
     return cardNav(`${base}/${enc(x.id)}`, x.tipo === "grupo" ? "Compromissos agrupados por área" : "Meta " + x.id.replace(/^PR-|^PG-/, ""), x.titulo,
-      `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " entregas-folha"}</p>${x.item ? `<div class="barra"><i style="width:${mPct(x.item)}%"></i></div><p class="detalhe">${mAndamentoTxt(x.item)}</p>` : barraM(u)}<div class="ods-linha">${odsChips(odsUniao([x.item, ...x.acoes].filter(Boolean)))}</div>`); }).join("")
+      `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " entregas-folha"}</p>${x.item ? `<div class="barra"><i style="width:${mPct(x.item)}%"></i></div><p class="detalhe">${mAndamentoTxt(x.item)}</p>` : barraM(u)}<div class="ods-linha">${odsChips(odsUniao([x.item, ...x.acoes].filter(Boolean)))}</div>`, estiloEixo(e.id)); }).join("")
     || "<p>Nenhuma meta neste eixo neste recorte.</p>"}</div>`;
 }
 function listaAcoes(acoes, base) {
   return `<div class="lista-acoes">${acoes.map(a => { const [cl, st] = mStatusExibicao(a), subs = mFilhas(a);
-    return `<a class="acao-linha" href="${base}/${enc(a.id)}" style="text-decoration:none;color:inherit"><span class="st-m st-${cl}">${st}</span>
+    return `<a class="acao-linha" href="${base}/${enc(a.id)}" style="text-decoration:none;color:inherit;${estiloEixo(a.eixo)}"><span class="st-m st-${cl}">${st}</span>
       <span class="acao-tit"><b>${esc(a.id)}</b> ${esc(a.titulo)} ${seloPlano(a)}</span>
       <span class="acao-meta">${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mAndamentoTxt(a)}</span>
       <span class="ods-linha">${odsChips(a.ods)}</span></a>`; }).join("") || "<p>Nenhuma ação aqui.</p>"}</div>`;
@@ -989,7 +989,7 @@ function fichaHTML(i) {
     : inds.length ? inds.map(c => `<li><button type="button" class="link-botao" data-indicador="${esc(c)}" title="Ver gráfico do indicador">${esc(nomeIndicador(c))}</button> <span class="ajuda">(indicador do IGMA${mae && !(i.indicadores || []).length ? " da meta" : ""}; linha de base e meta a definir)</span></li>`).join("") : "<li>KPI a definir</li>";
   const odsN = n => { const o = M.ods.find(x => x.numero === n); return o ? `ODS ${n} · ${esc(o.nome)}` : `ODS ${n}`; };
   const odsLista = filhas.length ? odsUniao([i, ...mFolhas(filhas)]) : (i.ods || []);
-  return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag">${esc(i.eixo)}</span>` : ""}${seloPlano(i)}</div>
+  return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo)}</span>` : ""}${seloPlano(i)}</div>
     <h3>${esc(i.titulo)}</h3>
     <div class="objetivo-publico"><span>Objetivo (interesse público)</span><p>${esc(objetivoPublicoDe(i))}</p></div>
     <dl class="ficha-dl">
@@ -1006,7 +1006,7 @@ function fichaHTML(i) {
       <dt>Evidência</dt><dd>${i.tem_evidencia ? "registrada" : "não registrada"}</dd>
       <dt>ODS</dt><dd>${odsLista.length ? odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ") : "sem ODS (sem relação clara)"}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
     </dl>
-    ${graficoSelecao(mFolhas([i]), i.prazo)}
+    ${graficoSelecao(mFolhas([i]), i.prazo, i.eixo)}
     ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mAndamentoTxt(f)}</li>`).join("")}</ul>` : ""}
     <p class="ajuda">Dados pessoais (nome e e-mail de quem executa) e evidências ficam na <a href="acompanhamento.html?gestao=1#vRes">área restrita de gestão</a>.</p>`;
 }

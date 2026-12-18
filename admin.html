@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/acompanhamento.css">
 <link rel="stylesheet" href="css/painel.css">
+<link rel="stylesheet" href="css/eixos.css">
 <style>
   .passos td{vertical-align:middle}.ok{color:#11643a;font-weight:700}.falta{color:#6b4e00;font-weight:700}
   .acoes{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
@@ -63,6 +64,20 @@
   .meta-editar input,.meta-editar select,.meta-editar textarea{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;min-width:0;background:#fff}
   .meta-editar .larga{grid-column:1/-1}
   .eixo-titulo{margin:18px 0 4px}
+  /* Sanfonas fechadas (Diego 18/12/2026): eixo abre metas, meta abre
+     ações, ação abre subações. Cor do eixo = padrão do site (js/eixos.js). */
+  .eixo-sanfona{margin:14px 0;border:1px solid var(--line);border-left:6px solid var(--eixo,#607d8b);border-radius:14px;background:#fff;padding:4px 14px 10px}
+  .eixo-sanfona>summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:18px;font-weight:700;color:var(--eixo,#262262)}
+  .eixo-sanfona>summary::-webkit-details-marker,.meta-sanfona>summary::-webkit-details-marker{display:none}
+  .eixo-sanfona>summary::after,.meta-sanfona>summary .meta-topo:first-child::before{content:"▸";color:var(--eixo,#607d8b);font-weight:700}
+  .eixo-sanfona>summary::after{margin-left:auto}
+  .eixo-sanfona[open]>summary::after{content:"▾"}
+  .meta-sanfona>summary{cursor:pointer;list-style:none}
+  .meta-sanfona[open]>summary .meta-topo:first-child::before{content:"▾"}
+  .meta-linha{border-left:5px solid var(--eixo,#607d8b)}
+  .meta-barra i{background:var(--eixo,#1f6b3a)}
+  .meta-pct{color:var(--eixo,#262262)}
+  .meta-acerto{outline:3px solid #c9a227;outline-offset:1px}
 </style>
 <script>
 // Porta imediata (Diego 18/12/2026): sem marca de sessão com perfil, cai na
@@ -105,7 +120,7 @@ h2{color:#262262}
       <div class="msg-corpo" id="mensagensCorpo"><p class="small">Carregando mensagens…</p></div>
     </details>
     <h2 id="metas-admin">Metas, ações e subações</h2>
-    <p class="lead">Visualize e edite aqui mesmo, sem sair do admin: árvore por eixo, percentual calculado das filhas, prazo e responsável. Folha é feito/não feito/suspenso — feito exige evidência.</p>
+    <p class="lead">Visualize e edite aqui mesmo, sem sair do admin: sanfonas fechadas por eixo (eixo abre metas, meta abre ações, ação abre subações), percentual calculado das filhas, prazo e responsável. Folha é feito/não feito/suspenso — feito exige evidência.</p>
     <div class="filt">
       <label>Buscar <input type="search" id="metasBusca" placeholder="título, código, responsável…"></label>
       <label>Nível <select id="metasNivel"><option value="">todos</option><option value="meta">Meta</option><option value="acao">Ação</option><option value="subacao">Subação</option></select></label>
@@ -150,6 +165,7 @@ h2{color:#262262}
     <div id="log">Aguardando.</div>
   </section>
 </main>
+<script src="js/eixos.js"></script>
 <script type="module" src="js/admin.js"></script>
 <script src="js/painel.js"></script>
 </body>

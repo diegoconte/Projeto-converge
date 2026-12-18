@@ -182,7 +182,7 @@ function renderPub() {
   const med = pctAcoes(I);
   kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "metodologia IGMA (indicadores)"], [`${conc}/${U.length}`, "entregas concluídas (folhas: subações, ações e metas sem filhas)", "k-ok"], [med + "%", "andamento (entregas concluídas ÷ total)"], [I.filter(i => !i.prazo).length, "sem prazo definido"]]);
   $("#pubEixos").innerHTML = S.eixos.map(e => { const x = I.filter(i => i.eixo === e.id); const p = pctAcoes(x);
-    return `<div><span><b style="text-align:left">${e.id}</b> · ${esc(e.nome)}</span><div class="bar"><i style="width:${p}%"></i></div><b>${p}% · ${x.length}</b></div>`; }).join("");
+    return `<div><span><b style="text-align:left;color:${corEixo(e.id)}">${e.id}</b> · ${esc(e.nome)}</span><div class="bar barra-eixo" style="${estiloEixo(e.id)}"><i style="width:${p}%"></i></div><b>${p}% · ${x.length}</b></div>`; }).join("");
   const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
   $("#pubSec tbody").innerHTML = us.map(u => { const x = I.filter(i => uKey(i.secretaria) === u); const p = pctAcoes(x);
     return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Metas e ações">${x.length}</td><td data-l="Concluídos">${contFeitas(x)}</td><td data-l="Andamento médio">${p}%</td></tr>`; }).join("");
@@ -198,7 +198,7 @@ function card(i, restrito) {
   return `<div class="card clicavel" style="--c:${c}" data-det="${esc(i.id)}" role="button" tabindex="0" title="Abrir detalhe">
     <div style="display:flex;gap:10px;align-items:baseline">${restrito && pv.prioridade ? `<span class="pri">#${pv.prioridade}</span>` : ""}<span class="id">${esc(i.id)}</span>${stChipExibicao(i)}${i.teste ? '<span class="tag demo">demonstração</span>' : ""}</div>
     <div class="t">${esc(i.titulo)}</div>
-    <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}${seloPlano(i)}${i.origem === "premio_igma" ? '<span class="tag">Metodologia IGMA</span>' : ""}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo)}</span></div>
+    <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}${seloPlano(i)}${i.origem === "premio_igma" ? '<span class="tag">Metodologia IGMA</span>' : ""}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo || "sem eixo")}</span></div>
     ${(i.ods || []).length ? `<div class="meta">${odsChips(i.ods)}</div>` : ""}
     <div class="meta"><span>Prazo: ${fmtData(i.prazo)}</span>${(i.indicadores || []).length ? `<span>IGMA: ${i.indicadores.map(esc).join(", ")}</span>` : ""}</div>
     <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${andamentoTxt(i)}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
@@ -276,7 +276,7 @@ function graficoLinha(titulo, sub, rotulos, series) {
       `<text x="${x(n - 1) - 4}" y="${y(s.pontos[n - 1]) - 9}" text-anchor="end" font-size="14" font-weight="700" fill="${s.cor}">${s.pontos[n - 1]}</text>`;
   }).join("");
   const legenda = series.map(s =>
-    `<span><i class="grafico-traco ${s.classe || ""}"></i>${esc(s.nome)}</span>`).join("");
+    `<span><i class="grafico-traco ${s.classe || ""}" style="border-top-color:${s.cor}"></i>${esc(s.nome)}</span>`).join("");
   return `<div class="grafico-cartao"><h3>${esc(titulo)}</h3><p class="grafico-sub">${sub}</p>` +
     `<svg class="grafico-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">${grade}${linhas}${rotX}</svg>` +
     `<div class="grafico-legenda">${legenda}</div></div>`;
@@ -323,15 +323,29 @@ function renderGraficos(I) {
       [{ nome: "Total acumulado", cor: "#262262", tracejado: true, classe: "meta", pontos: pTot },
        { nome: "Concluídas acumuladas", cor: "#1f6b3a", area: true, classe: "executado", pontos: pOk }]);
   }
-  const gruposEixo = S.eixos.map(e => ({ rotulo: e.id, teste: i => i.eixo === e.id }));
-  if (folhas.some(i => !S.eixos.some(e => e.id === i.eixo)))
-    gruposEixo.push({ rotulo: "Sem eixo", teste: i => !S.eixos.some(e => e.id === i.eixo) });
-  const ac = acumuladoPor(folhas, gruposEixo);
-  const cartao2 = graficoLinha("Concluídas por eixo (acumulado)",
-    "Entregas-folha concluídas acumuladas na ordem dos eixos, contra o total acumulado. Sem demonstração.",
-    gruposEixo.map(g => g.rotulo),
-    [{ nome: "Total acumulado", cor: "#c9a227", tracejado: true, classe: "meta ouro", pontos: ac.pTot },
-     { nome: "Concluídas acumuladas", cor: "#262262", area: true, pontos: ac.pOk }]);
+  // Uma linha por eixo, cada uma na cor padrão do eixo (js/eixos.js):
+  // concluídas acumuladas por mês; sem mês de conclusão, acumulado na
+  // ordem dos eixos como leitura de volume.
+  const eixosGraf = [...S.eixos.map(e => e.id),
+    ...(folhas.some(i => !S.eixos.some(e => e.id === i.eixo)) ? ["SEM"] : [])];
+  let cartao2;
+  if (meses.length >= 2) {
+    cartao2 = graficoLinha("Concluídas por eixo (acumulado)",
+      "Entregas-folha concluídas acumuladas por mês, uma linha por eixo na cor padrão do eixo. Sem demonstração; concluída sem data de atualização fora da linha.",
+      meses.map(rotuloMes),
+      eixosGraf.map(id => ({ nome: id === "SEM" ? "Sem eixo" : id, cor: corEixo(id),
+        pontos: meses.map(m => folhas.filter(i => (i.eixo || "SEM") === id && feito(i) &&
+          mesDe(i.atualizado_em) && mesDe(i.atualizado_em) <= m).length) })));
+  } else {
+    const gruposEixo = eixosGraf.map(id => ({ rotulo: id === "SEM" ? "Sem eixo" : id,
+      teste: i => (i.eixo || "SEM") === id }));
+    const ac = acumuladoPor(folhas, gruposEixo);
+    cartao2 = graficoLinha("Concluídas por eixo (acumulado)",
+      "Entregas-folha concluídas acumuladas na ordem dos eixos, contra o total acumulado. Sem demonstração.",
+      gruposEixo.map(g => g.rotulo),
+      [{ nome: "Total acumulado", cor: "#c9a227", tracejado: true, classe: "meta ouro", pontos: ac.pTot },
+       { nome: "Concluídas acumuladas", cor: "#262262", area: true, pontos: ac.pOk }]);
+  }
   el.innerHTML = cartao1 + cartao2;
 }
 
@@ -346,7 +360,7 @@ function subarvore(i, prof = 0) {
   return prof > 4 ? [i] : [i, ...filhasDe(i).flatMap(f => subarvore(f, prof + 1))];
 }
 const folhasDoItem = i => unidades(subarvore(i));
-function graficoSelecao(folhasItem, prazoFallback) {
+function graficoSelecao(folhasItem, prazoFallback, eixoId) {
   const folhas = folhasItem.filter(i => !i.teste);
   const total = unidades(visiveis(S.itens).filter(i => !i.teste));
   const feitas = folhas.filter(feito).length;
@@ -376,7 +390,7 @@ function graficoSelecao(folhasItem, prazoFallback) {
        pontos: acum(total, i => mesDe(i.prazo)) },
      { nome: "Prazo acumulado deste item", cor: "#262262", tracejado: true, classe: "meta",
        pontos: acum(comPrazo, prazoDe) },
-     { nome: "Executado deste item", cor: "#1f6b3a", area: true, classe: "executado",
+     { nome: "Executado deste item", cor: corEixo(eixoId || (folhas[0] || {}).eixo), area: true, classe: "executado",
        pontos: acum(concluidas, i => mesDe(i.atualizado_em)) }]);
 }
 const codIndicador = c => String(c || "").split(" ")[0];
@@ -468,7 +482,7 @@ async function abrirDetalhe(id) {
     ? (stOf(i) === "atrasado" ? `Prazo vencido há ${diasAtraso(i)} dia(s) — prospecção a redefinir com a secretaria` : `Conclusão prevista até ${fmtData(i.prazo)}`)
     : "a definir (sem prazo cadastrado)";
   $("#detConteudo").innerHTML = `
-    <div class="meta"><span class="id">${esc(i.id)}</span>${stChipExibicao(i)}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
+    <div class="meta"><span class="id">${esc(i.id)}</span>${stChipExibicao(i)}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
     <h3>${esc(i.titulo || "sem título")}</h3>
     <div class="objetivo-publico"><span>Objetivo (interesse público)</span><p>${esc(objetivoPublicoDe(i))}</p></div>
     ${i.origem === "plano_governo" ? `<p class="small">${seloPlano(i)} Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso ${esc(i.compromisso)})` : ""} — compromisso assumido publicamente com a população.</p>` : ""}
@@ -476,7 +490,7 @@ async function abrirDetalhe(id) {
     ${i.entregavel ? `<p><b>Entregável:</b> ${esc(i.entregavel)}</p>` : ""}
     <div class="pbar"><i style="width:${p}%"></i></div>
     <div class="meta"><span>Andamento: ${andamentoTxt(i)}${filhas.length ? " · percentual calculado de baixo para cima, peso igual; a folha continua feita ou não feita" : ""}</span></div>
-    ${graficoSelecao(folhasDoItem(i), i.prazo)}
+    ${graficoSelecao(folhasDoItem(i), i.prazo, i.eixo)}
     <h4>KPIs</h4>${(i.kpis || []).length ? i.kpis.map(kpiHTML).join("") : "<p>KPI a definir</p>"}
     <div class="det-grid">
       <span><b>Início/registro:</b> ${ouDef(i.criado_em ? fmtData(String(i.criado_em).slice(0, 10)) : null)}</span>

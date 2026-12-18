@@ -559,7 +559,7 @@ async function mensagensAdmin() {
 // evidência, andamentoValido nas regras), pai mostra percentual calculado
 // das filhas, prioridade/responsável/evidência em itens_privado e
 // histórico só-acréscimo em itens_privado/{id}/historico.
-let metasAdmin = { itens: [], priv: {}, eixos: [], editando: null };
+let metasAdmin = { itens: [], priv: {}, eixos: [], editando: null, abertos: new Set(), acertos: new Set(), abrirBusca: new Set(), filtrando: false };
 const metasFilhas = i => metasAdmin.itens.filter(x =>
   i.nivel === "meta" ? (x.meta_pai === i.id && x.nivel !== "subacao") : x.acao_pai === i.id);
 function metasPct(i, prof = 0) {
@@ -611,13 +611,18 @@ function metasVisiveis() {
   const bate = i => (!nivel || i.nivel === nivel) && (!sec || i.secretaria === sec)
     && (!st || metasStatusEfetivo(i) === st)
     && (!q || normTitulo([i.id, i.titulo, i.secretaria, metasResp(i)].join(" ")).includes(q));
-  if (!q && !nivel && !sec && !st) return null; // sem filtro: árvore inteira
+  metasAdmin.filtrando = !!(q || nivel || sec || st);
+  metasAdmin.acertos = new Set(); metasAdmin.abrirBusca = new Set();
+  if (!metasAdmin.filtrando) return null; // sem filtro: sanfonas fechadas
   const porId = Object.fromEntries(metasAdmin.itens.map(i => [i.id, i])), vis = new Set();
   const comDescendentes = i => { vis.add(i.id); metasFilhas(i).forEach(comDescendentes); };
   metasAdmin.itens.filter(bate).forEach(i => {
+    metasAdmin.acertos.add(i.id);
     comDescendentes(i);
+    // Busca remete direto ao item: abre a sanfona das mães até ele.
     let pai = porId[i.acao_pai] || porId[i.meta_pai];
-    while (pai) { vis.add(pai.id); pai = porId[pai.acao_pai] || porId[pai.meta_pai]; }
+    while (pai) { vis.add(pai.id); metasAdmin.abrirBusca.add(pai.id);
+      pai = porId[pai.acao_pai] || porId[pai.meta_pai]; }
   });
   return vis;
 }
@@ -649,16 +654,25 @@ function metasLinhaHTML(i) {
     <label>Prazo da filha <input type="date" data-m-filha-prazo></label>
     <span><button class="btn ghost" type="button" data-meta-filha>+ Criar ${i.nivel === "meta" ? "ação" : "subação"} filha</button></span>` : ""}
   </form>`;
-  return `<li><div class="meta-linha">
-    <div class="meta-topo"><span class="meta-nivel meta-nivel-${escC(i.nivel || "acao")}">${nivelNome}</span>
+  const cabeca = `<div class="meta-topo"><span class="meta-nivel meta-nivel-${escC(i.nivel || "acao")}">${nivelNome}</span>
     <span class="small">${escC(i.id)}</span><span class="titulo">${escC(i.titulo || "")}</span>
+    ${f.length ? `<span class="small">(${f.length} ${i.nivel === "meta" ? "ação(ões)" : "subação(ões)"})</span>` : ""}
     <span class="meta-pct">${p}% · ${METAS_ROTULO[st]}</span></div>
     <div class="meta-barra"><i style="width:${p}%"></i></div>
     <div class="meta-topo"><small>${escC(i.secretaria || "sem secretaria")} · prazo: ${metasData(i.prazo)} ·
       responsável: ${escC(metasResp(i))}${pv.prioridade ? ` · prioridade ${escC(pv.prioridade)}` : ""}${i.teste ? " · demonstração" : ""}</small>
-    <span style="margin-left:auto"><button class="btn ghost" type="button" data-meta-editar="${escC(i.id)}">${editando ? "Fechar" : "Editar"}</button></span></div>
-    ${form}</div>
-    ${f.length ? `<ul>${f.map(metasLinhaHTML).join("")}</ul>` : ""}</li>`;
+    <span style="margin-left:auto"><button class="btn ghost" type="button" data-meta-editar="${escC(i.id)}">${editando ? "Fechar" : "Editar"}</button></span></div>`;
+  const classes = "meta-linha" + (metasAdmin.acertos.has(i.id) ? " meta-acerto" : "");
+  const estilo = estiloEixo(i.eixo);
+  if (!f.length && !editando)
+    return `<li><div class="${classes}" style="${estilo}">${cabeca}</div></li>`;
+  // Sanfona fechada por padrão: meta abre ações, ação abre subações.
+  // Abre sozinha na busca (mães do acerto) e ao editar.
+  const aberta = metasAdmin.abertos.has(i.id) || metasAdmin.abrirBusca.has(i.id) || editando;
+  return `<li><details class="meta-sanfona" data-sanfona="${escC(i.id)}" style="${estilo}"${aberta ? " open" : ""}>
+    <summary class="${classes}">${cabeca}</summary>
+    ${form}
+    ${f.length ? `<ul>${f.map(metasLinhaHTML).join("")}</ul>` : ""}</details></li>`;
 }
 
 function metasAdminRender() {
@@ -684,14 +698,27 @@ function metasAdminRender() {
   const nomeEixo = e => { const x = metasAdmin.eixos.find(y => y.id === e);
     return x ? `Eixo ${x.id} · ${x.nome}` : e; };
   lista.innerHTML = [...porEixo.entries()].sort((a, b) => ordemEixo(a[0]) - ordemEixo(b[0]))
-    .map(([eixo, itens]) => `<h3 class="eixo-titulo">${escC(nomeEixo(eixo))}</h3>
-      <ul class="metas-arvore">${itens.map(metasLinhaHTML).join("")}</ul>`).join("")
+    .map(([eixo, itens]) => { const chave = "eixo:" + eixo;
+      const aberta = metasAdmin.filtrando || metasAdmin.abertos.has(chave);
+      const pct = itens.length ? Math.round(itens.reduce((a, i) => a + (metasAdmin.pcts[i.id] ?? 0), 0) / itens.length) : 0;
+      return `<details class="eixo-sanfona" data-sanfona="${escC(chave)}" style="${estiloEixo(eixo)}"${aberta ? " open" : ""}>
+      <summary class="eixo-titulo"><span class="tag tag-eixo" style="${estiloEixo(eixo)}">${escC(eixo)}</span>
+      ${escC(nomeEixo(eixo).replace(/^Eixo \S+ · /, ""))}
+      <span class="small">· ${itens.length} meta(s)/ação(ões) · ${pct}%</span></summary>
+      <ul class="metas-arvore">${itens.map(metasLinhaHTML).join("")}</ul></details>`; }).join("")
     || '<p class="small">Nenhuma meta/ação/subação com esses filtros.</p>';
   metasAdmin.itens = todas;
   if (msg) msg.textContent = `${metasAdmin.itens.length} meta(s)/ação(ões)/subação(ões) no Firebase` +
     (vis ? ` · ${vis.size} no filtro (com mães e filhas)` : "") + ". Editar aqui grava direto, com histórico.";
-  lista.querySelectorAll("[data-meta-editar]").forEach(b => b.onclick = () => {
+  lista.querySelectorAll("details[data-sanfona]").forEach(d => d.addEventListener("toggle", () => {
+    if (metasAdmin.filtrando) return; // abertura da busca não vira estado fixo
+    if (d.open) metasAdmin.abertos.add(d.dataset.sanfona);
+    else metasAdmin.abertos.delete(d.dataset.sanfona);
+  }));
+  lista.querySelectorAll("[data-meta-editar]").forEach(b => b.onclick = ev => {
+    ev.preventDefault(); ev.stopPropagation(); // botão no summary não fecha a sanfona
     metasAdmin.editando = metasAdmin.editando === b.dataset.metaEditar ? null : b.dataset.metaEditar;
+    if (metasAdmin.editando) metasAdmin.abertos.add(metasAdmin.editando);
     metasAdminRender();
   });
   lista.querySelectorAll("[data-meta-form]").forEach(form => {

@@ -1,0 +1,9 @@
+/* Cor por eixo (Diego 18/12/2026): padrão de todo o site.
+   Quem usa define style="--eixo:#..." via corEixo()/estiloEixo() (js/eixos.js). */
+.tag-eixo{background:var(--eixo,#607d8b);color:#fff;font-weight:700}
+.nav-card[style*="--eixo"]{border-top-color:var(--eixo)}
+.nav-card[style*="--eixo"] .complemento{color:var(--eixo)}
+.nav-card[style*="--eixo"] .nav-seta{color:var(--eixo)}
+.nav-card[style*="--eixo"] .barra i{background:var(--eixo)}
+.acao-linha[style*="--eixo"]{border-left:5px solid var(--eixo)}
+.barra-eixo i{background:var(--eixo,#607d8b)!important}
