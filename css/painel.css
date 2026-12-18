@@ -89,3 +89,10 @@
   .painel-lateral:hover .painel-rodape,.painel-lateral:focus-within .painel-rodape{opacity:1}
   body.com-painel{padding-left:var(--painel-recolhido)}
 }
+/* Diego 18/12/2026: sem barra de rolagem visível no menu lateral */
+.painel-lateral{scrollbar-width:none;-ms-overflow-style:none}
+.painel-lateral::-webkit-scrollbar{display:none;width:0;height:0}
+@media (min-width:901px){
+  .painel-lateral nav{gap:2px}
+  .painel-lateral a{padding-top:7px;padding-bottom:7px}
+}

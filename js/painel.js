@@ -29,7 +29,7 @@
     LINKS.forEach(function (l, i) {
       if (l.pagina !== pagina) return;
       // Na mesma página, o hash decide; sem hash, vale o primeiro link dela.
-      if (l.hash && hash && hash.indexOf(l.hash) === 0) escolhido = i;
+      if (l.hash && hash && (hash === l.hash || hash.indexOf(l.hash + "/") === 0)) escolhido = i;
       else if (escolhido === null && (!hash || !l.hash)) escolhido = i;
     });
     Array.prototype.forEach.call(nav.querySelectorAll("a"), function (a, i) {
