@@ -14,6 +14,19 @@
   .cad-grid{display:grid;grid-template-columns:1fr;gap:12px}
   .cad-item{display:flex;gap:8px;align-items:center;justify-content:space-between;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;flex-wrap:wrap}
   .cad-item small{color:#555;display:block}
+  .usuario-cartao{align-items:stretch}
+  .usuario-aguardando{background:#fff8db;border:2px solid #d9a400}
+  .usuario-ativo{background:#f2fbf5;border:2px solid #1f6b3a}
+  .usuario-sem-acesso{background:#f1f1f4;border:2px solid #9a9aa5;color:#444}
+  .usuario-topo{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-basis:100%}
+  .selo-status{border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+  .selo-aguardando{background:#f7b500;color:#1d1b3a}
+  .selo-ativo{background:#1f6b3a;color:#fff}
+  .selo-sem-acesso{background:#6b7280;color:#fff}
+  .usuario-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;flex-basis:100%}
+  .usuario-campos label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500}
+  .usuario-campos input,.usuario-campos select{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;min-width:0}
+  .usuario-acoes{display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%}
   .cad-form{display:flex;gap:8px;flex-wrap:wrap;align-items:end;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
   .cad-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500}
   .grupos-linha{display:flex;gap:14px;flex-wrap:wrap;align-items:center;flex-basis:100%}
@@ -98,6 +111,7 @@ catch(e){location.replace("entrada.html");}
     <p class="small">Pedidos vindos da página de entrada, já gravados em <b>usuarios/</b> como “aguardando acesso”. <b>Aprovar</b> escolhe o perfil, cria a conta no Authentication com os dados da solicitação, gera senha temporária e envia e-mail de redefinição.</p>
     <div id="cadSolicitacoes" class="cad-grid" style="margin:12px 0"></div>
     <h3>Usuários</h3>
+    <p class="small"><b>Âmbar:</b> aguardando acesso (conta não confirmada). <b>Verde:</b> ativo. <b>Cinza:</b> desativado/recusado ou sem perfil — sem acesso.</p>
     <p class="small">Crie a conta aqui mesmo, sem entrar no Firebase. <b>Aviso:</b> a criação de contas precisa estar <b>ativada</b> no Authentication (Configurações → Ações do usuário → “Ativar criação (inscrição)”); se estiver desligada, a criação falha com erro claro aqui na tela. A senha temporária nunca é gravada no banco — copie e entregue à pessoa, que troca no primeiro acesso. <b>Revogar</b> tira o perfil e mantém os dados; <b>Excluir acesso</b> apaga <b>usuarios/{e-mail}</b>. A conta do Authentication continua existindo nos dois casos — apagar conta de outro usuário não é possível pelo HTML, só no console — mas sem perfil ela não acessa nada.</p>
     <form id="novoUsuario" class="cad-form"></form>
     <div id="cadUsuarios" class="cad-grid" style="margin:12px 0"></div>
