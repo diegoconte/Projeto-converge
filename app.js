@@ -684,6 +684,21 @@ function arvore(filtro = () => true) {
 const mFilhas = i => M.itens.filter(x => i.nivel === "meta" ? (x.meta_pai === i.id && x.nivel !== "subacao") : x.acao_pai === i.id);
 const mPct = (i, p = 0) => { const f = p < 4 ? mFilhas(i) : [];
   return f.length ? Math.round(f.reduce((a, x) => a + mPct(x, p + 1), 0) / f.length) : (mFeito(i) ? 100 : 0); };
+// Exibição (Diego 18/12/2026): folha é binária (feito/não feito); quem tem
+// filhas mostra o percentual numérico calculado de baixo para cima —
+// 1 de 5 subações feitas = ação 20% concluída, não só "não feito".
+// O percentual gravado da folha segue 0/100 (andamentoValido); o do pai
+// é só calculado na tela, nunca gravado.
+const mStatusExibicao = i => { const f = mFilhas(i); if (!f.length) return mStatus(i);
+  const p = mPct(i);
+  if (p === 100) return ["feito", "Feito (100%)"];
+  if (p > 0) return ["parcial", `${p}% concluído`];
+  if (i.status === "suspenso") return ["susp", "Suspenso (0%)"];
+  if (i.prazo && i.prazo < mHoje) return ["atraso", "Prazo vencido (0%)"];
+  return ["nao", "Não feito (0%)"]; };
+const mAndamentoTxt = i => { const f = mFilhas(i), p = mPct(i);
+  return f.length ? `${p}% concluído · ${f.filter(x => mPct(x) === 100).length} de ${f.length} ${i.nivel === "meta" ? "ações" : "subações"} totalmente feitas`
+    : mFeito(i) ? "Feito (100%)" : i.status === "suspenso" ? "Suspenso (0%)" : "Não feito (0%)"; };
 const mFolhas = arr => arr.flatMap(i => { const f = mFilhas(i); return f.length ? mFolhas(f) : [i]; });
 const unidadesDe = m => mFolhas(m.semAcoes ? [m.item] : m.acoes);
 const pctDe = arr => arr.length ? Math.round(arr.filter(mFeito).length / arr.length * 100) : 0;
@@ -750,7 +765,7 @@ function graficoSelecao(folhasItem, prazoFallback) {
   const meses = gMesesEntre(ini, fim);
   const acum = (arr, dataDe) => meses.map(m => arr.filter(i => dataDe(i) && dataDe(i) <= m).length);
   return graficoLinhaSel("Prazo × executado",
-    `Entregas-folha acumuladas por mês: ${comPrazo.length} de ${folhas.length} deste item com prazo` +
+    `Executado atual: ${feitas} de ${folhas.length} entrega(s)-folha feita(s) (${folhas.length ? Math.round(feitas / folhas.length * 100) : 0}%). Entregas-folha acumuladas por mês: ${comPrazo.length} de ${folhas.length} deste item com prazo` +
     (prazoFallback && folhas.some(i => !gMesDe(i.prazo)) ? " (folha sem prazo usa o prazo do item selecionado)" : "") +
     `; total geral = ${total.length} entregas-folha do sistema. Executado = concluídas pela data de atualização registrada` +
     (semData ? ` (${semData} concluída(s) sem data fora da linha)` : "") + ".",
@@ -774,7 +789,7 @@ function indicadorHTML(cod) {
     ${graficoSelecao(folhas, null)}
     <h4>Metas e ações ligadas (${ligados.length})</h4>
     ${ligados.length ? `<ul class="ficha-filhas">${ligados.map(f =>
-      `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mStatus(f)[1]}</li>`).join("")}</ul>`
+      `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mAndamentoTxt(f)}</li>`).join("")}</ul>`
       : "<p>Nenhuma meta ou ação ligada a este indicador no acompanhamento.</p>"}`;
 }
 
@@ -794,14 +809,14 @@ function cardsEixos(A, base) {
 function cardsMetas(e, base) {
   return `<div class="grade-cartoes">${e.metas.map(x => { const u = unidadesDe(x);
     return cardNav(`${base}/${enc(x.id)}`, x.tipo === "grupo" ? "Compromissos agrupados por área" : "Meta " + x.id.replace(/^PR-|^PG-/, ""), x.titulo,
-      `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " ações"}</p>${barraM(u)}<div class="ods-linha">${odsChips(odsUniao([x.item, ...x.acoes].filter(Boolean)))}</div>`); }).join("")
+      `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " entregas-folha"}</p>${x.item ? `<div class="barra"><i style="width:${mPct(x.item)}%"></i></div><p class="detalhe">${mAndamentoTxt(x.item)}</p>` : barraM(u)}<div class="ods-linha">${odsChips(odsUniao([x.item, ...x.acoes].filter(Boolean)))}</div>`); }).join("")
     || "<p>Nenhuma meta neste eixo neste recorte.</p>"}</div>`;
 }
 function listaAcoes(acoes, base) {
-  return `<div class="lista-acoes">${acoes.map(a => { const [cl, st] = mStatus(a), subs = mFilhas(a);
+  return `<div class="lista-acoes">${acoes.map(a => { const [cl, st] = mStatusExibicao(a), subs = mFilhas(a);
     return `<a class="acao-linha" href="${base}/${enc(a.id)}" style="text-decoration:none;color:inherit"><span class="st-m st-${cl}">${st}</span>
       <span class="acao-tit"><b>${esc(a.id)}</b> ${esc(a.titulo)} ${seloPlano(a)}</span>
-      <span class="acao-meta">${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mPct(a)}%${subs.length ? ` · ${subs.length} subações` : ""}</span>
+      <span class="acao-meta">${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mAndamentoTxt(a)}</span>
       <span class="ods-linha">${odsChips(a.ods)}</span></a>`; }).join("") || "<p>Nenhuma ação aqui.</p>"}</div>`;
 }
 function nivelAcao(a, mig) {
@@ -809,6 +824,8 @@ function nivelAcao(a, mig) {
   return mig + `<h3>${esc(a.id)} · ${esc(a.titulo)}</h3>${seloPlano(a)}
     <p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(a.id)}">Ver a ficha completa</button></p>
     <p class="texto-largo"><b>Objetivo (interesse público):</b> ${esc(objetivoPublicoDe(a))}</p>
+    <p class="texto-largo"><b>Andamento:</b> ${mAndamentoTxt(a)}</p>
+    <div class="barra" style="height:10px;background:#e8e7f2;border-radius:9px;overflow:hidden;max-width:560px"><i style="display:block;height:100%;background:#1f6b3a;width:${mPct(a)}%"></i></div>
     ${subs.length ? `<h4>Subações</h4><div class="lista-acoes">${subs.map(x => { const [cl, st] = mStatus(x);
       return `<button type="button" class="acao-linha" data-ficha="${esc(x.id)}"><span class="st-m st-${cl}">${st}</span>
         <span class="acao-tit"><b>${esc(x.id)}</b> ${esc(x.titulo)}</span>
@@ -828,7 +845,7 @@ function buscaHTML() {
         <option value="premio_igma">Metodologia IGMA (indicadores)</option></select>
       <select id="ap-ods"><option value="">ODS: todas</option>${Object.keys(contOds).sort((a, b) => a - b).map(n => `<option value="${n}">ODS ${n}</option>`).join("")}</select>
       <select id="ap-status"><option value="">Status: todos</option>
-        <option value="feito">Feito</option><option value="nao">Não feito</option>
+        <option value="feito">Feito</option><option value="parcial">Parcial (com %)</option><option value="nao">Não feito</option>
         <option value="atraso">Prazo vencido</option><option value="susp">Suspenso</option></select>
       <span id="ap-contador"></span></div>
     <div id="ap-lista" class="lista-acoes"><p class="ajuda">Digite ou escolha um filtro para ver as metas, ações e subações.</p></div>`;
@@ -847,13 +864,13 @@ function ligarBusca() {
         i.eixo, (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" ")].join(" "));
       return q.every(t => alvo.includes(t)) && (!f.e || i.eixo === f.e)
         && (!f.s || secCod(i) === f.s) && (!f.o || i.origem === f.o)
-        && (!f.ods || (i.ods || []).includes(f.ods)) && (!f.st || mStatus(i)[0] === f.st);
+        && (!f.ods || (i.ods || []).includes(f.ods)) && (!f.st || mStatusExibicao(i)[0] === f.st);
     });
     $("#ap-contador").textContent = `${r.length} de ${M.itens.length}`;
-    $("#ap-lista").innerHTML = r.map(a => { const [cl, st] = mStatus(a);
+    $("#ap-lista").innerHTML = r.map(a => { const [cl, st] = mStatusExibicao(a);
       return `<button type="button" class="acao-linha" data-ficha="${esc(a.id)}"><span class="st-m st-${cl}">${st}</span>
         <span class="acao-tit"><b>${esc(a.id)}</b> ${esc(a.titulo)} ${seloPlano(a)}</span>
-        <span class="acao-meta">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[a.nivel] || "Ação"} · ${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mPct(a)}%</span>
+        <span class="acao-meta">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[a.nivel] || "Ação"} · ${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mAndamentoTxt(a)}</span>
         <span class="ods-linha">${odsChips(a.ods)}</span></button>`; }).join("")
       || `<p class="ajuda">Nenhuma meta, ação ou subação com esses filtros.</p>`;
   };
@@ -873,7 +890,7 @@ async function vMetas() {
     location.replace("#tmetas/eixo/" + partes.map(enc).join("/")); return;
   }
   if (partes.length) requestAnimationFrame(() => document.getElementById("metasBloco")?.scrollIntoView({ block: "start" }));
-  const rodape = `<p class="ajuda">Classificação de eixo e ODS proposta pelo CGGI, em validação. Andamento binário: cada subação/ação é feita ou não feita; a ação mostra a fração das subações e a meta, a das ações. Dados lidos em ${mData(M.lido)} ${String(M.lido).slice(11, 16)}.</p>`;
+  const rodape = `<p class="ajuda">Classificação de eixo e ODS proposta pelo CGGI, em validação. Andamento: a folha (subação ou ação sem subações) é feita ou não feita; quem tem filhas mostra o percentual calculado de baixo para cima — 1 de 5 subações feitas é ação 20% concluída, e a meta é a média das suas ações. Dados lidos em ${mData(M.lido)} ${String(M.lido).slice(11, 16)}.</p>`;
   const B = $("#metasBloco"), raiz = [["Eixos, metas e ações", "#tmetas"]];
 
   if (!partes.length) { // nível 0: só os caminhos, página curta
@@ -964,7 +981,7 @@ const nomeUnidade = cod => { const u = (D.secretarias || []).find(s => s.codigo 
 const nomeIndicador = cod => { const x = D.indicadores.find(i => i.codigo === String(cod).split(" ")[0]); return x ? `${x.codigo} · ${x.nome}` : cod; };
 
 function fichaHTML(i) {
-  const [cl, st] = mStatus(i), filhas = mFilhas(i);
+  const [cl, st] = mStatusExibicao(i), filhas = mFilhas(i);
   const comp = i.compromisso ? D.compromissos.find(c => c.codigo === i.compromisso) : null;
   const mae = i.nivel === "subacao" ? M.itens.find(x => x.id === i.acao_pai) : i.meta_pai ? M.itens.find(x => x.id === i.meta_pai) : null;
   const inds = (i.indicadores || []).length ? i.indicadores : (mae?.indicadores || []); // ação herda os indicadores da meta
@@ -979,7 +996,7 @@ function fichaHTML(i) {
       <dt>O que é</dt><dd>${esc(i.titulo)}${i.entregavel ? `<br><span class="ajuda">Entregável: ${esc(i.entregavel)}</span>` : ""}</dd>
       <dt>Para que serve</dt><dd>${i.origem === "plano_governo" ? `Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso <b>${esc(i.compromisso)}</b>)` : ""}: compromisso assumido publicamente com a população, acompanhado aqui pelo seu resultado.` : mae ? `Contribui para a meta <button type="button" class="link-botao" data-ficha="${esc(mae.id)}">${esc(mae.id)} · ${esc(mae.titulo)}</button>. Os indicadores abaixo são a régua de medição (metodologia IGMA), não o objetivo.` : i.origem === "premio_igma" ? "Acompanhada com indicadores de metodologia externa (IGMA) como régua de medição; o objetivo é o interesse público acima." : mDef(i.observacao)}${i.observacao && i.origem === "plano_governo" ? `<br><span class="ajuda">${esc(i.observacao)}</span>` : ""}</dd>
       <dt>KPI</dt><dd><ul class="ficha-kpi">${kpis}</ul></dd>
-      <dt>Andamento</dt><dd>${filhas.length ? `${filhas.filter(f => mPct(f) === 100).length} de ${filhas.length} ${i.nivel === "meta" ? "ações" : "subações"} feitas (${mPct(i)}%)` : st}</dd>
+      <dt>Andamento</dt><dd>${mAndamentoTxt(i)}<div class="barra" style="height:10px;background:#e8e7f2;border-radius:9px;overflow:hidden;max-width:420px;margin-top:6px"><i style="display:block;height:100%;background:#1f6b3a;width:${mPct(i)}%"></i></div>${filhas.length ? '<span class="ajuda">Percentual calculado de baixo para cima, peso igual por ' + (i.nivel === "meta" ? "ação" : "subação") + '; a folha continua feita ou não feita.</span>' : ""}</dd>
       <dt>Orçamento</dt><dd>${mValor(i.valor_disponibilizado)}</dd>
       <dt>Data de entrada</dt><dd>${mData(i.criado_em)}</dd>
       <dt>Prazo</dt><dd>${mData(i.prazo)}</dd>
@@ -990,7 +1007,7 @@ function fichaHTML(i) {
       <dt>ODS</dt><dd>${odsLista.length ? odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ") : "sem ODS (sem relação clara)"}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
     </dl>
     ${graficoSelecao(mFolhas([i]), i.prazo)}
-    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mStatus(f)[1]}</li>`).join("")}</ul>` : ""}
+    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mAndamentoTxt(f)}</li>`).join("")}</ul>` : ""}
     <p class="ajuda">Dados pessoais (nome e e-mail de quem executa) e evidências ficam na <a href="acompanhamento.html?gestao=1#vRes">área restrita de gestão</a>.</p>`;
 }
 document.addEventListener("click", async ev => {

@@ -44,8 +44,10 @@ const stOf = i => (i.status !== "concluido" && i.status !== "suspenso" && i.praz
 const ODS_IMG = n => `https://sdgs.un.org/sites/default/files/goals/E_SDG_Icons-${String(n).padStart(2, "0")}.jpg`;
 const odsChips = v => (v || []).map(n => { const o = (S.ods || []).find(x => x.numero === n);
   return `<span class="ods-chip ods-${n}" title="ODS ${n}${o ? " · " + esc(o.nome) : ""}"><img class="ods-img" src="${ODS_IMG(n)}" alt="" loading="lazy" onerror="this.remove()">ODS ${n}</span>`; }).join("");
-// Andamento binário (decisão do Diego, 18/12/2026): ação é feito ou não feito;
-// percentual é calculado de baixo para cima, peso igual, nunca digitado.
+// Andamento (decisão do Diego, 18/12/2026): a folha é binária (feito/não
+// feito, percentual gravado 0/100); quem tem filhas mostra percentual
+// numérico calculado de baixo para cima, peso igual, nunca digitado nem
+// gravado — 1 de 5 subações feitas = ação 20% concluída.
 const feito = i => i.status === "concluido";
 const NIVEL = { meta: "Meta", acao: "Ação", subacao: "Subação" };
 const nivelNome = i => NIVEL[i.nivel] || "Ação";
@@ -67,6 +69,17 @@ const contFeitas = arr => { const a = unidades(arr); return `${a.filter(feito).l
 const seloPlano = i => i && i.origem === "plano_governo"
   ? `<span class="selo-plano" title="Meta pactuada no Plano de Governo">Pactuada no Plano de Governo</span>` : "";
 const stChip = i => { const s = stOf(i); return `<span class="st st-${s}">${STATUS[s]}</span>`; };
+// Selo de exibição: pai com filhas mostra o percentual, não o binário gravado.
+const stChipExibicao = i => { const f = filhasDe(i); if (!f.length) return stChip(i);
+  const p = pctOf(i);
+  if (p === 100) return `<span class="st st-concluido">Feito (100%)</span>`;
+  if (p > 0) return `<span class="st st-parcial">${p}% concluído</span>`;
+  if (i.status === "suspenso") return `<span class="st st-suspenso">Suspenso (0%)</span>`;
+  if (stOf(i) === "atrasado") return `<span class="st st-atrasado">Prazo vencido (0%)</span>`;
+  return `<span class="st st-nao_iniciado">Não feito (0%)</span>`; };
+const andamentoTxt = i => { const f = filhasDe(i), p = pctOf(i);
+  return f.length ? `${p}% concluído · ${f.filter(x => pctOf(x) === 100).length} de ${f.length} ${i.nivel === "meta" ? "ações" : "subações"} totalmente feitas`
+    : feito(i) ? "Feito (100%)" : i.status === "suspenso" ? "Suspenso (0%)" : "Não feito (0%)"; };
 const diasAtraso = i => Math.max(0, Math.round((new Date(HOJE) - new Date(i.prazo)) / 864e5));
 const fmtData = d => d ? d.split("-").reverse().join("/") : "sem prazo";
 
@@ -183,12 +196,12 @@ function card(i, restrito) {
   const [c] = COR[uKey(i.secretaria)] || ["#546e7a"];
   const pv = S.priv[i.id] || {};
   return `<div class="card clicavel" style="--c:${c}" data-det="${esc(i.id)}" role="button" tabindex="0" title="Abrir detalhe">
-    <div style="display:flex;gap:10px;align-items:baseline">${restrito && pv.prioridade ? `<span class="pri">#${pv.prioridade}</span>` : ""}<span class="id">${esc(i.id)}</span>${stChip(i)}${i.teste ? '<span class="tag demo">demonstração</span>' : ""}</div>
+    <div style="display:flex;gap:10px;align-items:baseline">${restrito && pv.prioridade ? `<span class="pri">#${pv.prioridade}</span>` : ""}<span class="id">${esc(i.id)}</span>${stChipExibicao(i)}${i.teste ? '<span class="tag demo">demonstração</span>' : ""}</div>
     <div class="t">${esc(i.titulo)}</div>
     <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}${seloPlano(i)}${i.origem === "premio_igma" ? '<span class="tag">Metodologia IGMA</span>' : ""}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo)}</span></div>
     ${(i.ods || []).length ? `<div class="meta">${odsChips(i.ods)}</div>` : ""}
     <div class="meta"><span>Prazo: ${fmtData(i.prazo)}</span>${(i.indicadores || []).length ? `<span>IGMA: ${i.indicadores.map(esc).join(", ")}</span>` : ""}</div>
-    <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${temFilhas(i.id) ? pctOf(i) + "% das " + (i.nivel === "meta" ? "ações" : "subações") + " concluídas" : (feito(i) ? "Feito" : "Não feito")}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
+    <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${andamentoTxt(i)}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
     ${restrito && podeEditar(i) ? `<button class="btn ghost" data-ed="${esc(i.id)}">Atualizar</button>` : ""}
   </div>`;
 }
@@ -354,7 +367,7 @@ function graficoSelecao(folhasItem, prazoFallback) {
   const meses = mesesEntre(ini, fim);
   const acum = (arr, dataDe) => meses.map(m => arr.filter(i => dataDe(i) && dataDe(i) <= m).length);
   return graficoLinha("Prazo × executado",
-    `Entregas-folha acumuladas por mês: ${comPrazo.length} de ${folhas.length} deste item com prazo` +
+    `Executado atual: ${feitas} de ${folhas.length} entrega(s)-folha feita(s) (${folhas.length ? Math.round(feitas / folhas.length * 100) : 0}%). Entregas-folha acumuladas por mês: ${comPrazo.length} de ${folhas.length} deste item com prazo` +
     (prazoFallback && folhas.some(i => !mesDe(i.prazo)) ? " (folha sem prazo usa o prazo do item selecionado)" : "") +
     `; total geral = ${total.length} entregas-folha do sistema. Executado = concluídas pela data de atualização registrada` +
     (semData ? ` (${semData} concluída(s) sem data fora da linha)` : "") + ".",
@@ -379,7 +392,7 @@ function abrirIndicador(cod) {
     <p class="small">Régua de medição (metodologia IGMA), não o objetivo. O gráfico soma as entregas-folha das metas e ações ligadas a este indicador.</p>
     ${graficoSelecao(folhas, null)}
     <h4>Metas e ações ligadas (${ligados.length})</h4>
-    ${ligados.length ? `<ul>${ligados.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${pctOf(f)}% ${stChip(f)}</li>`).join("")}</ul>`
+    ${ligados.length ? `<ul>${ligados.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}</li>`).join("")}</ul>`
       : "<p>Nenhuma meta ou ação ligada a este indicador no acompanhamento.</p>"}`;
   $("#detEditar").hidden = true; $("#detSub").hidden = true;
   if (!$("#dlgDetalhe").open) $("#dlgDetalhe").showModal();
@@ -387,7 +400,7 @@ function abrirIndicador(cod) {
 
 function renderRes() {
   if (!S.user) return;
-  const I = visiveis(S.itens), atr = I.filter(i => stOf(i) === "atrasado");
+  const I = visiveis(S.itens), atr = unidades(I).filter(i => stOf(i) === "atrasado"); // folha atrasada; pai parcial aparece pelo percentual no card
   $("#resImp").innerHTML = painelImportacao();
   renderGraficos(I);
   kpis("#resKpi", [[I.length, "metas, ações e subações"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
@@ -451,18 +464,18 @@ async function abrirDetalhe(id) {
     ...(avo ? [`Meta ${esc(avo.id)}`] : []), ...(mae ? [`${nivelNome(mae)} ${esc(mae.id)}`] : []),
     `${nivelNome(i)} ${esc(i.id)}`].join(" → ");
   const resp = [...(pv.responsaveis || []), pv.responsavel_nome].filter(Boolean);
-  const prosp = feito(i) ? "Concluída" : i.prazo
+  const prosp = (feito(i) || p === 100) ? "Concluída" : i.prazo
     ? (stOf(i) === "atrasado" ? `Prazo vencido há ${diasAtraso(i)} dia(s) — prospecção a redefinir com a secretaria` : `Conclusão prevista até ${fmtData(i.prazo)}`)
     : "a definir (sem prazo cadastrado)";
   $("#detConteudo").innerHTML = `
-    <div class="meta"><span class="id">${esc(i.id)}</span>${stChip(i)}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
+    <div class="meta"><span class="id">${esc(i.id)}</span>${stChipExibicao(i)}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
     <h3>${esc(i.titulo || "sem título")}</h3>
     <div class="objetivo-publico"><span>Objetivo (interesse público)</span><p>${esc(objetivoPublicoDe(i))}</p></div>
     ${i.origem === "plano_governo" ? `<p class="small">${seloPlano(i)} Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso ${esc(i.compromisso)})` : ""} — compromisso assumido publicamente com a população.</p>` : ""}
     <p class="small trilha">${trilha}</p>
     ${i.entregavel ? `<p><b>Entregável:</b> ${esc(i.entregavel)}</p>` : ""}
     <div class="pbar"><i style="width:${p}%"></i></div>
-    <div class="meta"><span>Andamento: ${filhas.length ? `${filhas.filter(x => pctOf(x) === 100).length} de ${filhas.length} ${i.nivel === "meta" ? "ações" : "subações"} feitas (${p}%)` : feito(i) ? "Feito (100%)" : "Não feito (0%)"}</span></div>
+    <div class="meta"><span>Andamento: ${andamentoTxt(i)}${filhas.length ? " · percentual calculado de baixo para cima, peso igual; a folha continua feita ou não feita" : ""}</span></div>
     ${graficoSelecao(folhasDoItem(i), i.prazo)}
     <h4>KPIs</h4>${(i.kpis || []).length ? i.kpis.map(kpiHTML).join("") : "<p>KPI a definir</p>"}
     <div class="det-grid">
@@ -477,7 +490,7 @@ async function abrirDetalhe(id) {
       <span><b>Compromisso:</b> ${ouDef(i.compromisso)}</span>
       <span><b>Indicadores IGMA:</b> ${(i.indicadores || []).length ? i.indicadores.map(c => `<button type="button" class="link-botao" data-indicador="${esc(c)}" title="Ver gráfico do indicador">${esc(c)}</button>`).join(", ") : "a definir"}</span>
     </div>
-    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${pctOf(f)}% ${stChip(f)}</li>`).join("")}</ul>` : ""}
+    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}</li>`).join("")}</ul>` : ""}
     ${(i.ods || []).length ? `<h4>ODS</h4><div class="meta">${odsChips(i.ods)}</div>` : ""}
     ${restrito ? `<h4>Evidência</h4><p>${ouDef(pv.evidencia)}</p><h4>Histórico</h4><div id="detHist"><p class="small">carregando…</p></div>` : `<p class="meta"><span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span></p>`}`;
   $("#detEditar").hidden = !(restrito && podeEditar(i));
@@ -538,7 +551,8 @@ function abrirEdicao(id) {
   $("#eSt").innerHTML = [["nao_iniciado", "Não feito"], ["concluido", "Feito"], ["suspenso", "Suspenso"]].map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
   $("#eSt").value = ["concluido", "suspenso"].includes(i.status) ? i.status : "nao_iniciado";
   // Meta com ações: o andamento vem das ações; o status da meta não é editado à mão.
-  $("#eSt").disabled = temFilhas(i.id); // com filhas, andamento vem de baixo $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
+  $("#eSt").disabled = temFilhas(i.id); // com filhas, andamento é o percentual calculado das filhas
+  $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
   $("#eObjetivo").value = objetivoPublicoDe(i);
   $("#eRn").value = pv.responsavel_nome || ""; $("#eRe").value = pv.responsavel_email || ""; $("#eEv").value = pv.evidencia || ""; $("#eNt").value = "";
   $("#eValor").value = i.valor_disponibilizado ?? ""; $("#eSecretario").value = i.secretario_responsavel || "";
@@ -566,9 +580,16 @@ async function salvarEdicao(ev) {
   if (ev.submitter && ev.submitter.id !== "eOk") { $("#dlgEdit").close(); return; } const i = editando, { fs, db } = S.fb || {};
   if (!fs) { $("#eErro").textContent = "Sem conexão com o Firebase."; $("#eErro").hidden = false; return; }
   if (finalidadePremio($("#eObjetivo").value)) { $("#eErro").textContent = "O objetivo é o interesse público — nunca garantir prêmio ou índice. Reescreva a finalidade para a população."; $("#eErro").hidden = false; return; }
-  if ($("#eSt").value === "concluido" && !$("#eEv").value.trim()) { $("#eErro").textContent = "Para marcar como Feito, registre a evidência (link ou descrição do documento)."; $("#eErro").hidden = false; return; }
-  const agora = new Date().toISOString(), pc = $("#eSt").value === "concluido" ? 100 : 0; // binário: percentual calculado
-  const pub = { status: $("#eSt").value, percentual: pc, tem_evidencia: !!$("#eEv").value.trim(), atualizado_em: agora,
+  const comFilhas = temFilhas(i.id);
+  if (!comFilhas && $("#eSt").value === "concluido" && !$("#eEv").value.trim()) { $("#eErro").textContent = "Para marcar como Feito, registre a evidência (link ou descrição do documento)."; $("#eErro").hidden = false; return; }
+  // Pai com filhas: status/percentual gravados ficam binários e válidos
+  // (andamentoValido); o percentual exibido é calculado das filhas.
+  const statusSalvar = comFilhas
+    ? (i.status === "concluido" && i.tem_evidencia ? "concluido" : i.status === "suspenso" ? "suspenso" : "nao_iniciado")
+    : $("#eSt").value;
+  const agora = new Date().toISOString(), pc = statusSalvar === "concluido" ? 100 : 0;
+  const pub = { status: statusSalvar, percentual: pc,
+    tem_evidencia: comFilhas ? !!(i.tem_evidencia || $("#eEv").value.trim()) : !!$("#eEv").value.trim(), atualizado_em: agora,
     objetivo_publico: $("#eObjetivo").value.trim() || gerarObjetivoPublico(i),
     kpis: lerKpis(), valor_disponibilizado: $("#eValor").value === "" ? null : +$("#eValor").value,
     secretario_responsavel: $("#eSecretario").value.trim() || null };

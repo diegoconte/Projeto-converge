@@ -597,7 +597,7 @@ footer{background:#262262}
 .acao-linha:hover,.acao-linha:focus-visible{border-color:#262262;box-shadow:0 6px 16px rgba(17,28,42,.1)}
 .acao-linha .acao-meta,.acao-linha .ods-linha{grid-column:2;font-size:13px;color:var(--muted);margin:0}
 .st-m{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;white-space:nowrap}
-.st-feito{background:#dcf3e3;color:#11643a}.st-nao{background:#eceff1;color:#37474f}.st-atraso{background:#fbf1d6;color:#6b4e00}.st-susp{background:#eeedf8;color:#262262}
+.st-feito{background:#dcf3e3;color:#11643a}.st-parcial{background:#e1e3f5;color:#262262}.st-nao{background:#eceff1;color:#37474f}.st-atraso{background:#fbf1d6;color:#6b4e00}.st-susp{background:#eeedf8;color:#262262}
 .btn-contorno-escuro{background:#fff;color:#262262;border:2px solid #262262;border-radius:10px;padding:8px 16px;font-weight:700;cursor:pointer}
 dialog.ficha{border:0;border-radius:18px;padding:0;width:min(760px,calc(100% - 24px));max-height:calc(100vh - 32px)}
 dialog.ficha::backdrop{background:rgba(17,28,42,.6)}

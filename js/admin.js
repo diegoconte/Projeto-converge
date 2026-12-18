@@ -202,6 +202,67 @@ $("#bObjetivos").onclick = async () => {
   b.disabled = false;
 };
 
+// Subações de exemplo — transparência (pedido do Diego, 18/12/2026): cria no
+// Firebase, como se fosse manual, as subações da ação de revisar o portal
+// da transparência item a item pela matriz do PNTP. Herdam eixo, secretaria,
+// ODS, visibilidade, indicadores e prazo da ação; meta_pai/acao_pai corretos.
+// Idempotente: ID determinístico + conferência por título normalizado —
+// rodar de novo não duplica. Se a ação não for achada pelo título, avisa e
+// não cria nada solto. Folha nasce binária: nao_iniciado, percentual 0.
+const SUBS_TRANSPARENCIA = [
+  ["Revisar os itens do PNTP no portal da transparência", "Checklist do PNTP conferido item a item no portal"],
+  ["Corrigir os itens faltantes do PNTP", "Itens faltantes do PNTP publicados/corrigidos no portal"],
+  ["Divulgar o portal da transparência no site da Prefeitura", "Link e chamada do portal da transparência no site oficial"],
+  ["Realizar palestra/capacitação sobre transparência e controle público", "Palestra/capacitação realizada, com lista de presença"],
+  ["Conferência final do portal e registro da evidência", "Conferência final registrada com evidência (link/captura do portal)"],
+];
+const normTitulo = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+$("#bSubTransparencia").onclick = async () => {
+  const b = $("#bSubTransparencia"); b.disabled = true;
+  try {
+    const snap = await getDocs(collection(db, "itens"));
+    const itens = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const pai = itens.find(i => normTitulo(i.titulo) === normTitulo("Revisar o portal da transparência item a item pela matriz do PNTP"))
+      || itens.find(i => i.nivel !== "subacao" && normTitulo(i.titulo).includes("portal") && normTitulo(i.titulo).includes("transparencia") && normTitulo(i.titulo).includes("pntp"));
+    if (!pai) {
+      log("Subações de exemplo: ação de revisar o portal da transparência (PNTP) NÃO encontrada pelo título em itens/ — nada foi criado. Confira o título da ação no acompanhamento e tente de novo.");
+      return;
+    }
+    const existentes = itens.filter(i => i.acao_pai === pai.id);
+    const titulosExistentes = new Set(existentes.map(i => normTitulo(i.titulo)));
+    const idsExistentes = new Set(itens.map(i => i.id));
+    const agora = new Date().toISOString();
+    const lote = writeBatch(db); let criadas = 0, jaTinham = 0;
+    SUBS_TRANSPARENCIA.forEach(([titulo, entregavel], idx) => {
+      const id = `${pai.id}-S${idx + 1}`;
+      if (idsExistentes.has(id) || titulosExistentes.has(normTitulo(titulo))) { jaTinham++; return; }
+      const nova = { origem: pai.origem || "lancamento", compromisso: pai.compromisso || null, titulo, entregavel,
+        secretaria: pai.secretaria, corresponsaveis: pai.corresponsaveis || [], nivel: "subacao",
+        meta_pai: pai.meta_pai || null, acao_pai: pai.id,
+        eixo: pai.eixo || null, indicadores: pai.indicadores || [], ods: pai.ods || [], ods_status: pai.ods_status || "proposta",
+        prazo: pai.prazo || null, status: "nao_iniciado", percentual: 0, tem_evidencia: false,
+        teste: false, kpis: [], valor_disponibilizado: null, secretario_responsavel: pai.secretario_responsavel || null,
+        visibilidade: pai.visibilidade || "publico", grupos: pai.grupos || [],
+        objetivo_publico: pai.objetivo_publico || gerarObjetivoPublico({ titulo }),
+        criado_em: agora, atualizado_em: agora };
+      lote.set(doc(db, "itens", id), nova);
+      lote.set(doc(db, "itens_privado", id),
+        { responsavel_nome: null, responsavel_email: null, prioridade: null, evidencia: null, responsaveis: [] });
+      lote.set(doc(collection(db, "itens_privado", id, "historico")),
+        { data: serverTimestamp(), quem: usuario.email,
+          mudanca: { criado: true, nivel: "subacao", pai: pai.id },
+          nota: "subação de exemplo (transparência) criada pelo admin" });
+      criadas++;
+    });
+    if (criadas) await lote.commit();
+    if (criadas) avisar("Subações de exemplo criadas", `${criadas} subação(ões) de transparência em ${pai.id} — ${pai.titulo}`, { email: usuario.email });
+    log(`Subações de exemplo (transparência) em ${pai.id} — "${pai.titulo}": ${criadas} criada(s), ${jaTinham} já existia(m) (não duplicadas). ` +
+      `A ação passa a mostrar o percentual pelas subações: 1 de ${existentes.length + criadas} feita = ${existentes.length + criadas ? Math.round(100 / (existentes.length + criadas)) : 0}% (se forem só as 5 de exemplo, 20%).`);
+    mensagensAdmin();
+  } catch (e) { log("Erro ao criar subações de exemplo: " + (e.code || e.message)); }
+  b.disabled = false;
+};
+
 // ---------- Cadastros (decisão Diego 18/12/2026) ----------
 // Interface gráfica para editar tudo que é selecionável, sem entrar no Firebase.
 // Grava em config/listas (fonte que referencias.js lê) e espelha nas coleções ref_*.
