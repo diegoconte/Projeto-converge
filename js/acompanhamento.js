@@ -207,6 +207,13 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
   document.querySelectorAll(".tab").forEach(t => t.onclick = () => mostrar(t.dataset.t));
   await initFirebase();
   if (!S.fb) { falhaBase(new Error("o Firebase não carregou")); return; }
+  // login registrado antes da base: se a base falhar, Entrar continua funcionando
+  S.fb.auth.onAuthStateChanged(S.fb.au, aoMudarUsuario);
+  $("#btnLogin").onclick = () => { $("#lErro").hidden = true; $("#dlgLogin").showModal(); };
+  $("#btnSair").onclick = () => S.fb.auth.signOut(S.fb.au);
+  $("#fLogin").addEventListener("submit", async ev => { ev.preventDefault();
+    try { await S.fb.auth.signInWithEmailAndPassword(S.fb.au, $("#lEmail").value.trim(), $("#lSenha").value); $("#dlgLogin").close(); }
+    catch (e) { $("#lErro").textContent = "E-mail ou senha não conferem."; $("#lErro").hidden = false; } });
   try { await carregarBase(); await carregarItens(); } catch (e) { falhaBase(e); return; }
   $("#fEixo").innerHTML += S.eixos.map(e => `<option value="${e.id}">${e.id} · ${esc(e.nome)}</option>`).join("");
   $("#fOds").innerHTML += S.ods.map(o => `<option value="${o.numero}">ODS ${o.numero} · ${esc(o.nome)}</option>`).join("");
@@ -219,12 +226,5 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
   const q = new URLSearchParams(location.search); if (q.get("sec")) { $("#fSec").value = q.get("sec"); }
   renderTudo();
   const h = location.hash.slice(1); if (["vPub", "vPlano"].includes(h)) mostrar(h);
-  if (S.fb) {
-    S.fb.auth.onAuthStateChanged(S.fb.au, aoMudarUsuario);
-    $("#btnLogin").onclick = () => { $("#lErro").hidden = true; $("#dlgLogin").showModal(); };
-    $("#btnSair").onclick = () => S.fb.auth.signOut(S.fb.au);
-    $("#fLogin").addEventListener("submit", async ev => { ev.preventDefault();
-      try { await S.fb.auth.signInWithEmailAndPassword(S.fb.au, $("#lEmail").value.trim(), $("#lSenha").value); $("#dlgLogin").close(); }
-      catch (e) { $("#lErro").textContent = "E-mail ou senha não conferem."; $("#lErro").hidden = false; } });
-  } else { $("#btnLogin").hidden = true; }
+
 })();
