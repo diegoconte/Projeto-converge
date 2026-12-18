@@ -18,6 +18,18 @@
   .cad-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500}
   .cad-form input,.cad-form select{padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit}
   @media(min-width:720px){.cad-grid{grid-template-columns:1fr 1fr}}
+  .mensagens{margin:14px 0 18px;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .mensagens>summary{cursor:pointer;padding:13px 16px;font-weight:700;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .mensagens>summary::-webkit-details-marker{display:none}
+  .mensagens>summary::after{content:"▾";margin-left:auto;color:#555}
+  .mensagens[open]>summary::after{content:"▴"}
+  .msg-badge{border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}
+  .msg-badge-urgente{background:#b42318;color:#fff}
+  .msg-corpo{border-top:1px solid var(--line);padding:6px 16px 14px}
+  .msg{border-left:5px solid #d9a400;background:#fff8db;border-radius:8px;padding:10px 12px;margin:10px 0}
+  .msg-urgente{border-left-color:#b42318;background:#fff1f0}
+  .msg p{margin:3px 0}.msg small{color:#555;display:block}
+  .msg a{font-weight:700}
   #log{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-height:320px;overflow:auto}
 </style>
 <script>
@@ -45,6 +57,10 @@ catch(e){location.replace("entrada.html");}
   <p class="lead" id="adminAviso">Conferindo o acesso… O login é feito na <a href="entrada.html?voltar=admin.html">página de entrada</a>; aqui só entra quem tem perfil admin.</p>
 
   <section id="painel" hidden>
+    <details class="mensagens" id="mensagensAdmin">
+      <summary id="mensagensTitulo">Mensagens para resolver (…)</summary>
+      <div class="msg-corpo" id="mensagensCorpo"><p class="small">Carregando mensagens…</p></div>
+    </details>
     <h2>Situação</h2>
     <div class="tw"><table class="mx passos"><thead><tr><th>Destino no Firebase</th><th>Esperado</th><th>No banco</th><th>Situação</th></tr></thead><tbody id="tab"></tbody></table></div>
     <div class="acoes">
@@ -76,7 +92,7 @@ catch(e){location.replace("entrada.html");}
     <p class="small">Junta <code>usuarios/</code>, secretários e responsáveis citados num catálogo só, pela chave e-mail (sem duplicar), em <code>config/listas.pessoas</code> + <code>ref_pessoas</code>. <b>Limitação:</b> pelo site não dá para listar quem está só no Authentication — o Firebase não expõe isso no cliente; entra no catálogo quem já está no Firestore (usuário criado pelo site já entra direto).</p>
     <div class="acoes"><button class="btn" id="bSincPessoas">Sincronizar pessoas do catálogo</button>
     <span class="small" id="sincPessoasRel"></span></div>
-    <h3>Solicitações de acesso</h3>
+    <h3 id="solicitacoes-acesso">Solicitações de acesso</h3>
     <p class="small">Pedidos vindos da página de entrada, já gravados em <b>usuarios/</b> como “aguardando acesso”. <b>Aprovar</b> escolhe o perfil (admin, secretaria ou visualizador), marca como ativo e pré-preenche a criação da conta abaixo.</p>
     <div id="cadSolicitacoes" class="cad-grid" style="margin:12px 0"></div>
     <h3>Usuários</h3>

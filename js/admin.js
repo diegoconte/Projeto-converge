@@ -192,7 +192,7 @@ $("#bObjetivos").onclick = async () => {
         { objetivo_publico: gerarObjetivoPublico(d.data()) }));
       await lote.commit();
     }
-    log(`Objetivos de interesse público: ${alvo.length} meta(s)/ação(ões) atualizada(s); ${snap.size - alvo.length} já tinham objetivo válido.`);
+    mensagensAdmin(); log(`Objetivos de interesse público: ${alvo.length} meta(s)/ação(ões) atualizada(s); ${snap.size - alvo.length} já tinham objetivo válido.`);
   } catch (e) { log("Erro ao aplicar objetivos: " + (e.code || e.message)); }
   b.disabled = false;
 };
@@ -389,7 +389,7 @@ async function cadUsuarios() {
           secretaria: box.querySelector("[data-u-sec]").value || null,
           grupos: [...box.querySelectorAll("[data-u-grupo]:checked")].map(c => c.dataset.uGrupo),
         }, { merge: true });
-        await lote.commit(); log(`Usuário ${email} atualizado.`); sincronizarPessoas({ silencioso: true });
+        await lote.commit(); log(`Usuário ${email} atualizado.`); sincronizarPessoas({ silencioso: true }); cadSolicitacoes();
       } catch (e) { log("Erro ao salvar usuário: " + (e.code || e.message)); }
     });
   } catch (e) { el.innerHTML = `<p class="small">Não foi possível ler usuários: ${escC(e.code || e.message)}</p>`; }
@@ -481,6 +481,7 @@ async function cadSolicitacoes() {
     const pend = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       .filter(x => x.status === "aguardando_acesso")
       .sort((a, b) => String(a.nome || a.email || a.id).localeCompare(String(b.nome || b.email || b.id), "pt-BR"));
+    mensagensAdmin();
     el.innerHTML = pend.map(x => `<div class="cad-item" data-sol="${escC(x.id)}">
       <span><b>${escC(x.nome || x.email || x.id)}</b><small>${escC([x.email || x.id, x.telefone, x.secretaria, x.funcao].filter(Boolean).join(" · "))}</small>
       <small>Chefia imediata: ${escC(x.responsavel_chefia || "—")} · termo aceito: ${x.termo_aceito ? "sim" : "não"}</small></span>
@@ -522,5 +523,58 @@ async function cadSolicitacoes() {
     });
   } catch (e) {
     el.innerHTML = `<p class="small">Não foi possível ler usuarios/: ${escC(e.code || e.message)} — publique as regras atualizadas uma vez.</p>`;
+  }
+}
+
+// ---------- Mensagens para resolver (Diego 18/12/2026) ----------
+// Sanfona fechada no topo do admin: vermelho = solicitação aguardando
+// (fica até aprovar, recusar ou excluir); amarelo = dado faltante das
+// metas/ações, agrupado por tipo, some conforme preenche.
+async function mensagensAdmin() {
+  const titulo = $("#mensagensTitulo"), corpo = $("#mensagensCorpo");
+  if (!titulo || !corpo) return;
+  try {
+    const [us, itensSnap, privSnap] = await Promise.all([
+      getDocs(collection(db, "usuarios")),
+      getDocs(collection(db, "itens")),
+      getDocs(collection(db, "itens_privado")).catch(() => ({ docs: [] })),
+    ]);
+    const urgentes = us.docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(x => x.status === "aguardando_acesso")
+      .sort((a, b) => String(a.nome || a.id).localeCompare(String(b.nome || b.id), "pt-BR"));
+    const priv = Object.fromEntries(privSnap.docs.map(d => [d.id, d.data()]));
+    const itens = itensSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => !i.teste);
+    const temResp = i => { const pv = priv[i.id] || {};
+      return !!(pv.responsavel_nome || pv.responsavel_email || (pv.responsaveis || []).length
+        || i.responsavel_nome || i.responsavel_email); };
+    const grupos = [
+      ["Sem prazo", itens.filter(i => !i.prazo)],
+      ["Sem responsável", itens.filter(i => !temResp(i))],
+      ["Sem KPI", itens.filter(i => !(i.kpis || []).some(k => k && (k.nome || k.indicador)))],
+      ["Sem valor disponibilizado", itens.filter(i => i.valor_disponibilizado === null
+        || i.valor_disponibilizado === undefined || i.valor_disponibilizado === "")],
+      ["Sem objetivo de interesse público", itens.filter(i => !i.objetivo_publico
+        || finalidadePremio(i.objetivo_publico))],
+      ["Feito sem evidência", itens.filter(i => i.status === "concluido"
+        && !i.tem_evidencia && !(priv[i.id] || {}).evidencia)],
+    ].filter(([, lista]) => lista.length);
+    const total = urgentes.length + grupos.length;
+    titulo.innerHTML = `Mensagens para resolver (${total})` +
+      (urgentes.length ? ` <span class="msg-badge msg-badge-urgente">${urgentes.length} urgente${urgentes.length > 1 ? "s" : ""}</span>` : "");
+    const exemplos = lista => lista.slice(0, 3)
+      .map(i => `${escC(i.id)} ${escC(i.titulo || "")}`.trim()).join(" · ")
+      + (lista.length > 3 ? ` · e mais ${lista.length - 3}` : "");
+    corpo.innerHTML =
+      urgentes.map(x => `<div class="msg msg-urgente"><p><b>Solicitação de acesso aguardando:</b>
+        ${escC(x.nome || x.email || x.id)}</p>
+        <small>${escC([x.email || x.id, x.secretaria, x.funcao, x.telefone].filter(Boolean).join(" · "))}</small>
+        <p><a href="#solicitacoes-acesso">Resolver solicitação</a></p></div>`).join("") +
+      grupos.map(([nome, lista]) => `<div class="msg"><p><b>Importante rever — ${escC(nome)}:</b>
+        ${lista.length} meta(s)/ação(ões)</p><small>${exemplos(lista)}</small>
+        <p><a href="acompanhamento.html?gestao=1#vRes">Abrir na gestão</a></p></div>`).join("") +
+      (!total ? '<p class="small">Nada pendente.</p>' : "");
+  } catch (e) {
+    titulo.textContent = "Mensagens para resolver (?)";
+    corpo.innerHTML = `<p class="small">Não foi possível carregar as mensagens: ${escC(e.code || e.message)}</p>`;
   }
 }
