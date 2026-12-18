@@ -41,6 +41,7 @@
         <div class="hero-acoes">
           <a class="btn btn-amarelo" href="#entrar">Entrar</a>
           <a class="btn btn-contorno" href="#o-que-e">Conhecer o projeto</a>
+          <button class="btn btn-contorno" type="button" data-solicitar>Solicitar acesso</button>
         </div>
         <p class="hero-texto entrada-construcao">Sistema em construção: esta página é a apresentação
           institucional. O acompanhamento detalhado é de acesso restrito à gestão.</p>
@@ -87,7 +88,54 @@
       <p id="entrar-erro" class="aviso" hidden></p>
       <button class="btn btn-amarelo" type="submit" id="entrar-botao">Entrar</button>
     </form>
+    <p class="texto-largo">Ainda não tem acesso? <button class="btn btn-contorno" type="button" data-solicitar>Solicitar acesso</button></p>
     <p id="entrada-sessao" class="texto-largo" hidden></p>
+  </section>
+
+  <section class="bloco entrada-login" id="solicitar" hidden>
+    <div class="secao-cabeca"><span class="eyebrow">Acesso restrito</span><h2>Solicitar acesso</h2>
+      <p>Servidor ou gestora/gestor da Prefeitura: preencha todos os campos. Os dados já entram no catálogo do sistema; o acesso é liberado após aprovação e criação da conta pelo administrador.</p></div>
+    <form id="form-solicitar" class="entrada-form entrada-form-largo">
+      <label>Nome completo * <input id="sol-nome" required autocomplete="name" maxlength="120"></label>
+      <label>Telefone (WhatsApp) * <input id="sol-telefone" required type="tel" autocomplete="tel" maxlength="30" placeholder="(55) 9 9999-9999"></label>
+      <label>E-mail * <input id="sol-email" required type="email" autocomplete="email" maxlength="120" placeholder="nome@horizontina.rs.gov.br"></label>
+      <label>Secretaria / unidade *
+        <select id="sol-secretaria" required>
+          <option value="">Selecione…</option>
+          <option value="GAB">Gabinete do Prefeito</option>
+          <option value="GAB:CGGI">Gabinete · Comitê Gestor de Governança e Inovação</option>
+          <option value="GAB:CI">Gabinete · Controle Interno</option>
+          <option value="GAB:EGP">Gabinete · Escola de Gestão Pública</option>
+          <option value="GAB:DC">Gabinete · Departamento de Defesa Civil</option>
+          <option value="GAB:MUL">Gabinete · Departamento da Mulher</option>
+          <option value="SGG">Secretaria-Geral de Governo</option>
+          <option value="SPL">Secretaria de Planejamento</option>
+          <option value="SFZ">Secretaria de Fazenda</option>
+          <option value="SAD">Secretaria de Administração</option>
+          <option value="SDSH">Secretaria de Desenvolvimento Social e Habitação</option>
+          <option value="SDR">Secretaria de Desenvolvimento Rural</option>
+          <option value="SDE">Secretaria de Desenvolvimento Econômico</option>
+          <option value="SSA">Secretaria de Saúde</option>
+          <option value="SED">Secretaria de Educação</option>
+          <option value="SECJL">Secretaria de Esporte, Cultura, Juventude e Lazer</option>
+          <option value="SILT">Secretaria de Infraestrutura, Logística e Trânsito</option>
+        </select></label>
+      <label>Responsável / chefia imediata * <input id="sol-responsavel" required maxlength="120" placeholder="nome de quem responde pela sua área"></label>
+      <label>Função * <input id="sol-funcao" required maxlength="120" placeholder="secretário(a), ponto focal, servidor(a)…"></label>
+      <div class="termo-uso">
+        <h3>Termo de declaração de uso</h3>
+        <p>Declaro que os dados informados são verdadeiros e comprometo-me a: lançar somente informações verdadeiras e comprováveis; manter o andamento das metas, ações e subações sob minha responsabilidade atualizado; usar o sistema apenas para fins institucionais da Prefeitura de Horizontina; e guardar sigilo sobre dados restritos a que tiver acesso, não compartilhando minha senha.</p>
+        <label class="termo-check"><input type="checkbox" id="sol-termo" required> Li e aceito o termo de declaração de uso. *</label>
+      </div>
+      <p id="sol-erro" class="aviso" hidden></p>
+      <button class="btn btn-amarelo" type="submit" id="sol-botao">Enviar solicitação</button>
+    </form>
+    <div id="sol-confirmacao" class="entrada-form entrada-form-largo" hidden>
+      <h3>Solicitação recebida</h3>
+      <p>Seus dados foram registrados e já entram no catálogo do sistema como “aguardando acesso”. O acesso será liberado após a aprovação e a criação da sua conta pelo administrador — você receberá as orientações no e-mail informado.</p>
+      <p>Para agilizar, avise o administrador:</p>
+      <a class="btn btn-amarelo" id="sol-mailto" href="#">Enviar aviso por e-mail</a>
+    </div>
   </section>
 </main>
 

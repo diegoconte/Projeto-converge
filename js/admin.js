@@ -1,12 +1,12 @@
 // Importação da base para o Firebase — Projeto Converge (lote 016).
 // Regra de ouro: só CRIA documentos que não existem e só PREENCHE campos ausentes.
 // Nunca apaga, nunca sobrescreve campo existente. Pode rodar mais de uma vez.
-import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
+import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio, mesclarPessoas, emailChave } from "./referencias.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { irParaEntrada, ADMIN_EMAILS } from "./acesso.js";
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, getDocs, doc, getDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
 const app = initializeApp(firebaseConfig);
@@ -222,7 +222,7 @@ async function cadCarregar() {
     (x && typeof x === "object") ? x : { nome: String(x), email: "", telefone: "", secretaria: "", funcao: "" });
   for (const k of Object.keys(CAD)) if (!CAD[k].kpi && !CAD[k].pessoa)
     cadListas[k] = (cadListas[k] || []).map(nomeDe).filter(Boolean);
-  cadRender(); cadUsuarios();
+  cadRender(); cadUsuarios(); cadSolicitacoes();
 }
 function cadFormHTML() {
   const tipo = $("#cadTipo").value, e = cadEditando >= 0 ? cadListas[tipo][cadEditando] : null;
@@ -273,6 +273,7 @@ async function cadSalvar(tipo) {
     existentes.docs.forEach(d => { if (!ids.has(d.id)) lote.delete(doc(db, ref, d.id)); });
     await lote.commit();
     log(`Cadastros: lista "${tipo}" salva (${cadListas[tipo].length} registro(s)).`);
+    if (tipo === "secretarios") await sincronizarPessoas({ silencioso: true });
   } catch (e) { log("Erro ao salvar cadastro: " + (e.code || e.message) + " — se for coleção nova (ref_periodicidades/secretarios/setores), publique as regras atualizadas."); }
   cadRender();
 }
@@ -293,6 +294,78 @@ $("#cadForm").addEventListener("submit", async e => {
   if (cadEditando >= 0) cadListas[tipo][cadEditando] = reg; else cadListas[tipo].push(reg);
   cadEditando = -1; await cadSalvar(tipo);
 });
+
+
+// ---------- Sincronização de pessoas (catálogo único, sem redundância) ----------
+// Limitação: pelo HTML não é possível listar usuários do Authentication (o
+// Firebase não expõe isso no cliente). Junta o que está no Firestore:
+// usuarios/ + secretários (config/listas e ref_secretarios) + responsáveis
+// citados em itens_privado, pela chave e-mail minúsculo, sem duplicar.
+// Grava config/listas.pessoas + ref_pessoas/{email}.
+async function sincronizarPessoas({ silencioso = false } = {}) {
+  const rel = $("#sincPessoasRel"), btn = $("#bSincPessoas");
+  if (btn) btn.disabled = true;
+  try {
+    const [us, listasDoc, refSec, refPes, priv, sols] = await Promise.all([
+      getDocs(collection(db, "usuarios")),
+      getDoc(doc(db, "config", "listas")).catch(() => null),
+      getDocs(collection(db, "ref_secretarios")).catch(() => ({ docs: [] })),
+      getDocs(collection(db, "ref_pessoas")).catch(() => ({ docs: [] })),
+      getDocs(collection(db, "itens_privado")).catch(() => ({ docs: [] })),
+      getDocs(collection(db, "solicitacoes_acesso")).catch(() => ({ docs: [] })),
+    ]);
+    const listas = (listasDoc && listasDoc.exists()) ? listasDoc.data() : {};
+    const fontes = [];
+    // Solicitações de acesso compilam no catálogo como "aguardando acesso"
+    // (recusadas ficam fora); chave e-mail, sem duplicar.
+    for (const d of sols.docs) { const x = d.data();
+      if (x.status === "recusada") continue;
+      fontes.push({ nome: x.nome || "", email: x.email || d.id, telefone: x.telefone || "",
+        funcao: x.funcao || "", secretaria: x.secretaria || "",
+        responsavel_chefia: x.responsavel_chefia || "", origem: "solicitacao" });
+    }
+    for (const d of priv.docs) { const x = d.data();
+      if (x.responsavel_email) fontes.push({ nome: x.responsavel_nome || "", email: x.responsavel_email, origem: "responsavel" });
+      for (const r of (x.responsaveis || []))
+        if (typeof r === "string" && r.includes("@")) fontes.push({ email: r, origem: "responsavel" });
+        else if (r && typeof r === "object" && r.email) fontes.push({ nome: r.nome || "", email: r.email, origem: "responsavel" });
+    }
+    const secs = [...(listas.secretarios || []), ...refSec.docs.map(d => d.data())];
+    for (const x of secs) if (x && typeof x === "object")
+      fontes.push({ nome: x.nome || "", email: x.email || "", telefone: x.telefone || "",
+        funcao: x.funcao || "secretário(a)", secretaria: x.secretaria || "", origem: "secretario" });
+    for (const x of [...(listas.pessoas || []), ...refPes.docs.map(d => d.data())])
+      if (x && typeof x === "object") fontes.push({ ...x, origem: "catalogo" });
+    for (const d of us.docs) { const x = d.data();
+      fontes.push({ nome: x.nome || "", email: d.id, telefone: x.telefone || "", funcao: x.funcao || "",
+        secretaria: x.secretaria || "", perfil: x.perfil || "", grupos: x.grupos || [], origem: "usuario" });
+    }
+    const antes = new Set([...(listas.pessoas || []).map(x => emailChave(x?.email)),
+      ...refPes.docs.map(d => emailChave(d.data().email || d.id))].filter(Boolean));
+    const { pessoas, mescladas, semEmail, emailsSemNome } = mesclarPessoas(fontes);
+    const novas = pessoas.filter(p => !antes.has(p.email)).length;
+    const lote = writeBatch(db);
+    lote.set(doc(db, "config", "listas"),
+      { pessoas, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
+    const ids = new Set(pessoas.map(p => p.email));
+    pessoas.forEach(p => lote.set(doc(db, "ref_pessoas", p.email), p));
+    refPes.docs.forEach(d => { if (!ids.has(emailChave(d.data().email || d.id))) lote.delete(doc(db, "ref_pessoas", d.id)); });
+    await lote.commit();
+    if (cadListas) cadListas.pessoas = pessoas;
+    const txt = `${pessoas.length} pessoa(s) no catálogo · ${novas} nova(s) · ${mescladas} mesclada(s)` +
+      (emailsSemNome.length ? ` · sem nome: ${emailsSemNome.join(", ")}` : "") +
+      (semEmail ? ` · ${semEmail} registro(s) sem e-mail fora do catálogo` : "");
+    if (rel) rel.textContent = txt;
+    if (!silencioso) log("Sincronização de pessoas: " + txt + ".");
+    return pessoas;
+  } catch (e) {
+    const txt = "Erro ao sincronizar pessoas: " + (e.code || e.message) +
+      " — se for a coleção nova ref_pessoas, publique as regras atualizadas uma vez.";
+    if (rel) rel.textContent = txt; log(txt);
+    return null;
+  } finally { if (btn) btn.disabled = false; }
+}
+$("#bSincPessoas")?.addEventListener("click", () => sincronizarPessoas());
 
 // Usuários: criação pelo site (app secundário, sem deslogar o admin) + edição.
 async function cadUsuarios() {
@@ -317,7 +390,7 @@ async function cadUsuarios() {
           secretaria: box.querySelector("[data-u-sec]").value || null,
           grupos: [...box.querySelectorAll("[data-u-grupo]:checked")].map(c => c.dataset.uGrupo),
         }, { merge: true });
-        await lote.commit(); log(`Usuário ${email} atualizado.`);
+        await lote.commit(); log(`Usuário ${email} atualizado.`); sincronizarPessoas({ silencioso: true });
       } catch (e) { log("Erro ao salvar usuário: " + (e.code || e.message)); }
     });
   } catch (e) { el.innerHTML = `<p class="small">Não foi possível ler usuários: ${escC(e.code || e.message)}</p>`; }
@@ -389,6 +462,7 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
       msg.textContent += " E-mail de redefinição de senha enviado.";
     }
     log(`Usuário ${email} criado/atualizado pelo site (perfil ${perfil}).`);
+    await sincronizarPessoas({ silencioso: true });
     cadUsuarios();
   } catch (x) {
     msg.textContent = "Erro: " + (x.message || x.code);
@@ -398,3 +472,44 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
     btn.disabled = false;
   }
 });
+
+// ---------- Solicitações de acesso (página de entrada) ----------
+async function cadSolicitacoes() {
+  const el = $("#cadSolicitacoes"); if (!el) return;
+  try {
+    const snap = await getDocs(collection(db, "solicitacoes_acesso"));
+    const pend = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(x => (x.status || "pendente") === "pendente")
+      .sort((a, b) => String(a.nome || a.email).localeCompare(String(b.nome || b.email), "pt-BR"));
+    el.innerHTML = pend.map(x => `<div class="cad-item" data-sol="${escC(x.id)}">
+      <span><b>${escC(x.nome || x.email)}</b><small>${escC([x.email, x.telefone, x.secretaria, x.funcao].filter(Boolean).join(" · "))}</small>
+      <small>Chefia imediata: ${escC(x.responsavel_chefia || "—")} · termo aceito: ${x.termo_aceito ? "sim" : "não"}</small></span>
+      <span><button class="btn" data-sol-aprovar>Aprovar</button>
+      <button class="btn ghost" data-sol-recusar>Recusar</button></span></div>`).join("")
+      || '<p class="small">Nenhuma solicitação pendente.</p>';
+    const decidir = async (box, status) => {
+      await updateDoc(doc(db, "solicitacoes_acesso", box.dataset.sol),
+        { status, decidido_em: serverTimestamp(), decidido_por: usuario.email });
+      log(`Solicitação de ${box.dataset.sol} marcada como ${status}.`);
+      cadSolicitacoes(); sincronizarPessoas({ silencioso: true });
+    };
+    el.querySelectorAll("[data-sol-aprovar]").forEach(b => b.onclick = async () => {
+      const box = b.closest("[data-sol]"), x = pend.find(y => y.id === box.dataset.sol); if (!x) return;
+      novoUsuarioForm(); // garante formulário limpo com senha nova
+      $("#nuNome").value = x.nome || ""; $("#nuEmail").value = x.email || x.id;
+      $("#nuTelefone").value = x.telefone || ""; $("#nuFuncao").value = x.funcao || "";
+      if (x.secretaria && [...$("#nuSec").options].some(o => o.value === x.secretaria)) $("#nuSec").value = x.secretaria;
+      $("#nuPerfil").value = "secretaria";
+      await decidir(box, "aprovada");
+      $("#novoUsuario").scrollIntoView({ behavior: "smooth" });
+      $("#nuMsg").textContent = "Dados da solicitação pré-preenchidos — confira, copie a senha temporária e clique em Criar usuário.";
+    });
+    el.querySelectorAll("[data-sol-recusar]").forEach(b => b.onclick = async () => {
+      const box = b.closest("[data-sol]");
+      if (!confirm(`Recusar a solicitação de ${box.dataset.sol}?`)) return;
+      await decidir(box, "recusada");
+    });
+  } catch (e) {
+    el.innerHTML = `<p class="small">Não foi possível ler solicitações: ${escC(e.code || e.message)} — publique as regras atualizadas uma vez.</p>`;
+  }
+}

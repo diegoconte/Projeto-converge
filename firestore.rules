@@ -48,6 +48,9 @@ service cloud.firestore {
     match /ref_periodicidades/{id} { allow read: if temAcesso(); allow write: if podeGerir(); }
     match /ref_secretarios/{id}     { allow read: if temAcesso(); allow write: if podeGerir(); }
     match /ref_setores/{id}         { allow read: if temAcesso(); allow write: if podeGerir(); }
+    // Catálogo único de pessoas (dado pessoal): leitura só com perfil logado; escrita só admin.
+    // Diego: publicar as regras atualizadas uma vez para esta coleção gravar.
+    match /ref_pessoas/{id}         { allow read: if temAcesso(); allow write: if podeGerir(); }
 
     // Valores aceitos no andamento binário. "Concluído" exige evidência registrada (controle).
     function andamentoValido(d) {
@@ -95,6 +98,32 @@ service cloud.firestore {
         allow update, delete: if false;
       }
     }
+
+    // Solicitação de acesso (decisão Diego 18/12/2026): criação PÚBLICA só de
+    // solicitação válida e completa; leitura/decisão só admin. O catálogo de
+    // pessoas (config/listas.pessoas + ref_pessoas) NÃO aceita escrita pública
+    // — seria inseguro (qualquer um reescreveria o catálogo). A compilação no
+    // catálogo como "aguardando acesso" é feita pela sincronização do admin,
+    // que lê esta coleção e mescla por e-mail, sem duplicar.
+    function solicitacaoValida(email) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(["nome", "telefone", "email", "secretaria",
+          "responsavel_chefia", "funcao", "termo_aceito", "status", "termo_versao", "criado_em"])
+        && d.email == email && d.email.matches('[^@ ]+@[^@ ]+[.][^@ ]+')
+        && d.nome is string && d.nome.size() >= 3 && d.nome.size() <= 120
+        && d.telefone is string && d.telefone.size() >= 8 && d.telefone.size() <= 30
+        && d.secretaria in ["GAB", "GAB:CGGI", "GAB:CI", "GAB:EGP", "GAB:DC", "GAB:MUL",
+             "SGG", "SPL", "SFZ", "SAD", "SDSH", "SDR", "SDE", "SSA", "SED", "SECJL", "SILT"]
+        && d.responsavel_chefia is string && d.responsavel_chefia.size() >= 3 && d.responsavel_chefia.size() <= 120
+        && d.funcao is string && d.funcao.size() >= 2 && d.funcao.size() <= 120
+        && d.termo_aceito == true && d.status == "pendente"
+        && d.criado_em == request.time;
+    }
+    match /solicitacoes_acesso/{email} {
+      allow create: if solicitacaoValida(email);
+      allow read, update, delete: if ehAdminTotal();
+    }
+
     match /usuarios/{email} {
       allow read: if (verificado() && request.auth.token.email.lower() == email) || ehAdminTotal();
       allow write: if ehAdminTotal();
@@ -111,3 +140,6 @@ service cloud.firestore {
 // 4. Prefeito (perfil visualizador): ler itens, itens_privado e historico -> PERMITIDO;
 //    criar/editar/excluir itens, itens_privado, config, usuarios -> NEGADO.
 // 5. Secretaria: marcar Feito sem evidência -> NEGADO; apagar historico -> NEGADO.
+// 6. Sem login: criar solicitacoes_acesso/{email} completa, termo aceito -> PERMITIDO;
+//    sem termo/campo faltando/status diferente de pendente -> NEGADO;
+//    ler solicitacoes_acesso ou gravar config/listas/ref_pessoas -> NEGADO.

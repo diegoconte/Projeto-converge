@@ -635,3 +635,12 @@ button.cabecalho-acao{background:none;border:0;cursor:pointer;font:inherit}
 .detalhe-nivel{margin:16px 0;background:#fff;border:1px solid var(--linha,#d8d6ea);border-radius:14px;padding:14px 16px}
 .detalhe-nivel summary{cursor:pointer;font-weight:700;color:#262262}
 a.acao-linha{text-decoration:none}
+
+.entrada-form select{font:inherit;padding:11px 12px;border:1px solid var(--linha);border-radius:10px;background:#fff}
+.entrada-form-largo{max-width:640px}
+.termo-uso{border:1px solid var(--linha);border-radius:12px;padding:14px 16px;background:#f5f5fa}
+.termo-uso h3{margin:0 0 8px;color:var(--navy)}
+.termo-uso p{margin:0 0 12px;line-height:1.55}
+.entrada-form .termo-check{display:flex;gap:10px;align-items:flex-start;font-weight:600}
+.termo-check input{margin-top:3px;width:18px;height:18px}
+button.btn{font:inherit;cursor:pointer}

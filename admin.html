@@ -72,6 +72,13 @@ catch(e){location.replace("entrada.html");}
     </div>
     <form id="cadForm" class="cad-form"></form>
     <div id="cadLista" class="cad-grid" style="margin:12px 0"></div>
+    <h3>Pessoas (catálogo único)</h3>
+    <p class="small">Junta <code>usuarios/</code>, secretários e responsáveis citados num catálogo só, pela chave e-mail (sem duplicar), em <code>config/listas.pessoas</code> + <code>ref_pessoas</code>. <b>Limitação:</b> pelo site não dá para listar quem está só no Authentication — o Firebase não expõe isso no cliente; entra no catálogo quem já está no Firestore (usuário criado pelo site já entra direto).</p>
+    <div class="acoes"><button class="btn" id="bSincPessoas">Sincronizar pessoas do catálogo</button>
+    <span class="small" id="sincPessoasRel"></span></div>
+    <h3>Solicitações de acesso</h3>
+    <p class="small">Pedidos vindos da página de entrada. <b>Aprovar</b> pré-preenche o formulário de novo usuário abaixo e marca a solicitação como aprovada — a conta você cria ali mesmo (ou no Authentication). Os dados já entram no catálogo de pessoas como “aguardando acesso” na sincronização.</p>
+    <div id="cadSolicitacoes" class="cad-grid" style="margin:12px 0"></div>
     <h3>Usuários</h3>
     <p class="small">Crie a conta aqui mesmo, sem entrar no Firebase. <b>Aviso:</b> a criação de contas precisa estar <b>ativada</b> no Authentication (Configurações → Ações do usuário → “Ativar criação (inscrição)”); se estiver desligada, a criação falha com erro claro aqui na tela. A senha temporária nunca é gravada no banco — copie e entregue à pessoa, que troca no primeiro acesso.</p>
     <form id="novoUsuario" class="cad-form"></form>

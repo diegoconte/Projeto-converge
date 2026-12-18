@@ -9,6 +9,7 @@ export const LISTAS_PADRAO = {
   status: [["nao_iniciado", "Não feito"], ["concluido", "Feito"], ["suspenso", "Suspenso"]],
   grupos: ["gestao", "cggi", "secretarios", "pontos-focais"],
   secretarios: [],
+  pessoas: [], // catálogo único sincronizado por e-mail (config/listas.pessoas)
   setores: [], // preenchido no Firebase (config/listas.secretarios) ou derivado de usuarios
   indicadores_kpi: ["IDEB — anos iniciais", "IDEB — anos finais", "Taxa de aprovação", "Cobertura vacinal (%)",
     "Tempo médio de espera (dias)", "RCL per capita (R$)", "Despesa com pessoal / RCL (%)",
@@ -26,6 +27,13 @@ export async function carregarListas(fs, db) {
   listas.indicadores_kpi_detalhe = (listas.indicadores_kpi || []).map(k =>
     (k && typeof k === "object") ? k : { nome: String(k) });
   listas.indicadores_kpi = listas.indicadores_kpi_detalhe.map(k => k.nome).filter(Boolean);
+  // Catálogo único de pessoas: quando existe, responsável/secretário leem dele.
+  listas.pessoas_detalhe = (listas.pessoas || []).map(x =>
+    (x && typeof x === "object") ? { ...x, email: String(x.email || "").trim().toLowerCase() } : { nome: String(x), email: "" })
+    .filter(x => x.email || x.nome);
+  listas.pessoas = listas.pessoas_detalhe.map(x => x.nome || x.email).filter(Boolean);
+  if (listas.pessoas_detalhe.length)
+    listas.secretarios = [...new Set(listas.pessoas_detalhe.map(x => x.nome || x.email).filter(Boolean))];
   listas.secretarios_detalhe = (listas.secretarios || []).map(x =>
     (x && typeof x === "object") ? x : { nome: String(x), email: "", telefone: "", secretaria: "", funcao: "" });
   for (const k of ["secretarios", "setores", "grupos", "fontes", "periodicidades", "unidades_medida"])
@@ -93,3 +101,38 @@ export function gerarObjetivoPublico(i = {}) {
 export const objetivoPublicoDe = i =>
   (i && typeof i.objetivo_publico === "string" && i.objetivo_publico.trim() && !finalidadePremio(i.objetivo_publico))
     ? i.objetivo_publico.trim() : gerarObjetivoPublico(i || {});
+
+// ---------- Catálogo único de pessoas (sincronização sem redundância) ----------
+// Chave única: e-mail em minúsculo. Pelo HTML não é possível listar usuários do
+// Authentication (o Firebase não expõe isso no cliente); a sincronização junta o
+// que já está no Firestore: usuarios/, secretários e responsáveis citados.
+// Conflito: campo preenchido vence vazio; perfil de usuarios/ vence os demais.
+export const emailChave = v => String(v ?? "").trim().toLowerCase();
+const preenchido = v => v !== null && v !== undefined && String(v).trim() !== "";
+export function mesclarPessoas(fontes = []) {
+  const mapa = new Map(); let mescladas = 0, semEmail = 0;
+  // Ordem de prioridade crescente: usuarios/ por último (perfil dele vence).
+  const ordem = { solicitacao: 0, responsavel: 1, secretario: 2, catalogo: 3, usuario: 4 };
+  const lista = [...fontes].sort((a, b) => (ordem[a.origem] || 0) - (ordem[b.origem] || 0));
+  for (const f of lista) {
+    const email = emailChave(f.email);
+    if (!email || !email.includes("@")) { semEmail++; continue; }
+    const atual = mapa.get(email);
+    if (atual) mescladas++;
+    const p = atual || { nome: "", email, telefone: "", funcao: "", secretaria: "", responsavel_chefia: "", perfil: "", grupos: [], origens: [] };
+    for (const campo of ["nome", "telefone", "funcao", "secretaria", "responsavel_chefia"])
+      if (!preenchido(p[campo]) && preenchido(f[campo])) p[campo] = String(f[campo]).trim();
+    if (preenchido(f.perfil) && (f.origem === "usuario" || !preenchido(p.perfil))) p.perfil = f.perfil;
+    p.grupos = [...new Set([...(p.grupos || []), ...(f.grupos || [])])];
+    if (f.origem && !p.origens.includes(f.origem)) p.origens.push(f.origem);
+    mapa.set(email, p);
+  }
+  const pessoas = [...mapa.values()]
+    .map(p => ({ ...p, secretaria: p.secretaria || null, perfil: p.perfil || null,
+      // Solicitação sem conta/perfil ainda = aguardando acesso; com perfil = ativo.
+      status: p.perfil ? "ativo" : "aguardando acesso",
+      origem: p.origens.join("+") }))
+    .sort((a, b) => (a.nome || a.email).localeCompare(b.nome || b.email, "pt-BR"));
+  return { pessoas, mescladas, semEmail,
+    emailsSemNome: pessoas.filter(p => !p.nome).map(p => p.email) };
+}
