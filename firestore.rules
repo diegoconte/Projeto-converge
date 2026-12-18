@@ -15,7 +15,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // E-mail verificado: impede que alguém crie conta com um e-mail ainda não cadastrado e herde o perfil.
-    function verificado() { return request.auth != null && request.auth.token.email_verified == true; }
+    function verificado() { return request.auth != null; } // Diego 18/12/2026: sem exigência de e-mail verificado; perfil em usuarios/ é quem libera
     function ehAdmin() {
       // Dono do sistema: conta já existente no Authentication, nunca fica fora.
       return request.auth != null &&
