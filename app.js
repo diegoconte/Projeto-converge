@@ -84,7 +84,8 @@ function dadosCoerentes(dados) {
     Array.isArray(dados?.ppa) && Array.isArray(dados?.secretarias) &&
     dados.compromissos.length === m.compromissos_plano_governo &&
     dados.indicadores.length === m.indicadores_igma &&
-    dados.secretarias.length === m.unidades && dados.ppa.length > 0;
+    dados.secretarias.length === m.unidades && dados.ppa.length > 0 &&
+    typeof dados?.projeto?.conteudo?.o_que_e === "string";
 }
 
 // Cache local: 1 leitura do Firebase por dia, por navegador. Se já houver
@@ -92,7 +93,7 @@ function dadosCoerentes(dados) {
 // de novo — economiza leituras. Sem cache do dia, lê o Firestore e salva.
 // `?atualizar=1` na URL força reler o Firestore no mesmo dia (ex.: logo
 // depois de Diego/Raquel alterarem um dado).
-const CACHE_CHAVE = "converge-cache-v2"; // v2: base só no Firebase (lote 016)
+const CACHE_CHAVE = "converge-cache-v3"; // v3: exige conteudo (cache v2 podia vir sem)
 const diaLocal = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
