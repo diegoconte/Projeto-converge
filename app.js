@@ -78,6 +78,23 @@ const opcoes = (itens, campo) => [...new Set(itens.map(x => x[campo]).filter(Boo
 
 // Só aceita dados (do Firestore ou do cache) completos e coerentes com as
 // métricas: 129 compromissos, 99 indicadores, 12 unidades, PPA não vazio.
+// Garante a forma de config/projeto: campo ausente vira lista/objeto vazio, para
+// nenhuma aba quebrar por documento parcial (o aviso aparece só na seção afetada).
+function normalizarProjeto(p) {
+  if (!p) return p;
+  if (!p.conteudo && typeof p.conteudo_json === "string") { try { p.conteudo = JSON.parse(p.conteudo_json); } catch (e) { console.warn("conteudo_json inválido:", e.message); } }
+  const c = p.conteudo = p.conteudo || {};
+  for (const k of ["objetivos", "produtos", "governanca_unidades", "responsabilidades", "metodologia_etapas", "metodologia_exemplo", "aneis", "criterios", "implantacao_fases", "referencia", "decisoes"])
+    if (!Array.isArray(c[k])) c[k] = [];
+  if (!c.ppa_observacoes || typeof c.ppa_observacoes !== "object") c.ppa_observacoes = {};
+  if (typeof c.sucesso !== "string") c.sucesso = "";
+  if (!Array.isArray(p.achados)) p.achados = [];
+  p.plano_governo = p.plano_governo || {};
+  if (!Array.isArray(p.plano_governo.apresentacao)) p.plano_governo.apresentacao = [];
+  if (!Array.isArray(p.plano_governo.areas)) p.plano_governo.areas = [];
+  p.metricas = p.metricas || {};
+  return p;
+}
 function dadosCoerentes(dados) {
   const m = dados?.projeto?.metricas ?? {};
   return Array.isArray(dados?.compromissos) && Array.isArray(dados?.indicadores) &&
@@ -97,17 +114,23 @@ const CACHE_CHAVE = "converge-cache-v3"; // v3: exige conteudo (cache v2 podia v
 const diaLocal = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-function lerCacheDoDia() {
+// Lê o cache válido mais recente. `soHoje` = só o de hoje (uso normal); sem isso,
+// serve de reserva quando o Firebase não responde (mostra a data da cópia).
+function lerCache(soHoje = true) {
   try {
-    if (new URLSearchParams(location.search).has("atualizar")) return null;
+    if (soHoje && new URLSearchParams(location.search).has("atualizar")) return null;
     const cache = JSON.parse(localStorage.getItem(CACHE_CHAVE) ?? "null");
-    if (cache?.dia === diaLocal() && dadosCoerentes(cache.dados)) return cache.dados;
-    if (cache) localStorage.removeItem(CACHE_CHAVE); // cache de outro dia ou inválido
+    if (cache?.dados) normalizarProjeto(cache.dados.projeto);
+    if (cache && !dadosCoerentes(cache.dados)) { localStorage.removeItem(CACHE_CHAVE); return null; } // inválido
+    if (!cache) return null;
+    return (!soHoje || cache.dia === diaLocal()) ? cache : null;
   } catch (e) {
     console.info("Cache local indisponível:", e.message);
+    return null;
   }
-  return null;
 }
+const lerCacheDoDia = () => lerCache(true)?.dados ?? null;
+try { ["converge-cache-v1", "converge-cache-v2"].forEach(k => localStorage.removeItem(k)); } catch (e) {} // versões antigas
 
 function salvarCache(dados) {
   try {
@@ -146,8 +169,7 @@ async function carregarFirestore() {
   // principal trabalha com as 12 unidades e mantém o id em slug (campo `slug`).
   const secretarias = todasUnidades.filter(u => u.tipo === "unidade" && u.slug)
     .map(u => ({ ...u, id: u.slug }));
-  const projetoDoc = projetoSnap.data();
-  if (!projetoDoc.conteudo && projetoDoc.conteudo_json) { try { projetoDoc.conteudo = JSON.parse(projetoDoc.conteudo_json); } catch (e) {} }
+  const projetoDoc = normalizarProjeto(projetoSnap.data());
   const dados = { projeto: projetoDoc, compromissos, indicadores, ppa, secretarias };
   if (!dadosCoerentes(dados)) throw new Error("Firestore incompleto ou divergente das métricas");
   return dados;
@@ -163,12 +185,22 @@ async function carregar() {
     try {
       D = await Promise.race([
         carregarFirestore(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout Firestore")), 4000)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("o Firebase demorou para responder")), 10000)),
       ]);
       salvarCache(D); // próximas aberturas hoje usam o cache, sem reler o Firebase
       fonte = "Firestore (projeto-converge), salvo no cache de hoje";
     } catch (e) {
-      // Sem reserva em arquivo: a base oficial é o Firebase.
+      // Sem reserva em arquivo: a base oficial é o Firebase. Se houver cópia válida
+      // de leitura anterior do próprio Firebase, usa e avisa a data.
+      const reserva = lerCache(false);
+      if (reserva) {
+        D = reserva.dados;
+        const [ano, mes, dia] = reserva.dia.split("-");
+        $("#fonte-dados").textContent = `Fonte dos dados: cópia da leitura do Firestore de ${dia}/${mes}/${ano} (o Firebase não respondeu agora: ${e.message}).`;
+        $("#abas").innerHTML = ABAS.map(([id, nome]) => `<a href="#${id}" data-aba="${id}">${nome}</a>`).join("");
+        render();
+        return;
+      }
       $("#app").innerHTML = `<section class="bloco"><p class="aviso"><strong>Não foi possível ler a base do Projeto Converge no Firebase.</strong>
         ${esc(e.message)}. Se o banco ainda não foi importado, um administrador deve usar <a href="admin.html">admin.html</a>.
         Se for falha de conexão, recarregue a página em alguns instantes.</p></section>`;
@@ -188,8 +220,18 @@ function render() {
   if (!D) return;
   const aba = abaAtual();
   document.querySelectorAll("#abas a").forEach(a => a.classList.toggle("ativa", a.dataset.aba === aba));
-  ({tproj: vProjeto, tgov: vGovernanca, tmet: vMetodologia, tsec: vSecretaria,
-    tpg: vPlano, tig: vIgma, tppa: vPpa, tcro: vImplantacao}[aba])();
+  try {
+    ({tproj: vProjeto, tgov: vGovernanca, tmet: vMetodologia, tsec: vSecretaria,
+      tpg: vPlano, tig: vIgma, tppa: vPpa, tcro: vImplantacao}[aba])();
+  } catch (e) {
+    console.error(e);
+    // Autocorreção: cache com forma antiga/parcial — apaga e relê o Firebase uma vez.
+    try { localStorage.removeItem(CACHE_CHAVE); } catch (x) {}
+    if (!new URLSearchParams(location.search).has("atualizar")) {
+      location.replace(`${location.pathname}?atualizar=1${location.hash}`); return;
+    }
+    $("#app").innerHTML = `<section class="bloco"><p class="aviso"><strong>Esta aba não pôde ser montada.</strong> ${esc(e.message)}. As outras abas continuam disponíveis; avise o CGGI.</p></section>`;
+  }
   window.scrollTo({top: 0});
 }
 addEventListener("hashchange", render);

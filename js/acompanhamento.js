@@ -29,6 +29,16 @@ const uCurto = u => uNome(u).replace("Secretaria de ", "").replace("Secretaria-G
 const chip = u => { const [c, t] = COR[uKey(u)] || ["#546e7a", "#fff"]; return `<span class="ch" style="--c:${c};--ct:${t}">${esc(uCurto(u))}</span>`; };
 const stOf = i => (i.status !== "concluido" && i.status !== "suspenso" && i.prazo && i.prazo < HOJE) ? "atrasado" : (i.status || "nao_iniciado");
 const odsChips = v => (v || []).map(n => { const o = (S.ods || []).find(x => x.numero === n); return `<span class="ods-chip ods-${n}" title="ODS ${n}${o ? " · " + esc(o.nome) : ""}">ODS ${n}</span>`; }).join("");
+// Andamento binário (decisão do Diego, 18/12/2026): ação é feito ou não feito;
+// percentual é calculado de baixo para cima, peso igual, nunca digitado.
+const feito = i => i.status === "concluido";
+function pctOf(i) {
+  if (i.nivel === "meta") { const f = S.itens.filter(x => x.meta_pai === i.id);
+    return f.length ? Math.round(f.filter(feito).length / f.length * 100) : (feito(i) ? 100 : 0); }
+  return feito(i) ? 100 : 0;
+}
+const pctAcoes = arr => { const a = arr.filter(i => i.nivel !== "meta");
+  return a.length ? Math.round(a.filter(feito).length / a.length * 100) : 0; };
 const stChip = i => { const s = stOf(i); return `<span class="st st-${s}">${STATUS[s]}</span>`; };
 const diasAtraso = i => Math.max(0, Math.round((new Date(HOJE) - new Date(i.prazo)) / 864e5));
 const fmtData = d => d ? d.split("-").reverse().join("/") : "sem prazo";
@@ -44,15 +54,23 @@ async function initFirebase() {
   } catch (e) { S.fb = null; console.info("Firebase indisponível; usando JSON local.", e.message); }
 }
 
+// Cache: 1 leitura por dia para o público (?atualizar=1 força; logado sempre lê o atual).
+// O cache guarda a base de apoio junto com os itens e tem versão: cache de outra versão é descartado.
+// Se o Firebase falhar, usa o último cache válido (de qualquer dia), avisando a data.
+const CACHE_ACOMP = "converge-acomp-v3";
+const itemValido = i => i && typeof i.id === "string" && typeof i.titulo === "string" && i.titulo && typeof i.origem === "string" && typeof i.secretaria === "string";
+function lerCacheAcomp() { try { const c = JSON.parse(localStorage.getItem(CACHE_ACOMP) || "null"); return c && c.versao === 3 && Array.isArray(c.itens) && c.itens.length && c.base ? c : null; } catch (e) { return null; } }
+function salvarCacheAcomp() { try { localStorage.setItem(CACHE_ACOMP, JSON.stringify({ versao: 3, dia: HOJE, itens: S.itens, base: { sec: S.sec, comp: S.comp, eixos: S.eixos, ods: S.ods } })); } catch (e) {} }
+function usarCache(c, motivo) { S.itens = c.itens; Object.assign(S.sec, c.base.sec); S.comp = c.base.comp; S.eixos = c.base.eixos; S.ods = c.base.ods; S.fonte = motivo; }
+try { ["converge_itens", "converge_itens_v2"].forEach(k => localStorage.removeItem(k)); } catch (e) {} // caches antigos
+
 async function carregarItens() {
-  // cache diário: 1 leitura por dia para o público; ?atualizar=1 força; logado sempre lê o atual
-  const forcar = new URLSearchParams(location.search).has("atualizar");
-  let cache = null; try { cache = JSON.parse(localStorage.getItem("converge_itens_v2") || "null"); } catch (e) {}
-  if (!S.user && cache && cache.dia === HOJE && !forcar) { S.itens = cache.itens; S.fonte = "Firebase (cache de hoje)"; return; }
   const snap = await S.fb.fs.getDocs(S.fb.fs.collection(S.fb.db, "itens"));
   if (snap.empty) throw new Error("a coleção de metas e ações está vazia");
-  S.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  try { localStorage.setItem("converge_itens_v2", JSON.stringify({ dia: HOJE, itens: S.itens })); } catch (e) {}
+  const todos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  S.itens = todos.filter(itemValido);
+  S.parciais = todos.length - S.itens.length; // documento parcial (sem título/origem/secretaria) não derruba a página
+  if (S.parciais) console.warn(`${S.parciais} documento(s) parcial(is) em itens foram ignorados:`, todos.filter(i => !itemValido(i)).map(i => i.id));
   S.fonte = "Firebase";
 }
 
@@ -62,12 +80,29 @@ async function carregarBase() {
   const [sec, comp, cfg] = await Promise.all([fs.getDocs(fs.collection(db, "secretarias")), fs.getDocs(fs.collection(db, "compromissos")), fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
   if (sec.empty || comp.empty || !cfg.exists()) throw new Error("a base (secretarias, compromissos ou config/acompanhamento) ainda não foi importada");
   sec.docs.forEach(d => { const x = d.data(); if (x.codigo) S.sec[x.codigo] = { id: x.codigo, ...x }; });
-  S.comp = comp.docs.map(d => d.data()).map(c => ({ ...c, secretaria: c.secretaria_codigo ?? c.secretaria }))
+  S.comp = comp.docs.map(d => d.data()).filter(c => c && c.codigo).map(c => ({ ...c, secretaria: c.secretaria_codigo ?? c.secretaria }))
     .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }));
-  S.eixos = cfg.data().eixos || []; S.ods = cfg.data().ods || [];
+  const cf = cfg.data() || {};
+  S.eixos = Array.isArray(cf.eixos) ? cf.eixos : []; S.ods = Array.isArray(cf.ods) ? cf.ods : [];
+}
+
+// Carga completa: cache do dia → Firebase → último cache válido.
+async function carregarTudo(forcarFirebase) {
+  const forcar = forcarFirebase || new URLSearchParams(location.search).has("atualizar");
+  const cache = lerCacheAcomp();
+  if (!forcar && cache && cache.dia === HOJE) { usarCache(cache, "Firebase (cache de hoje)"); return; }
+  try {
+    await Promise.race([(async () => { await carregarBase(); await carregarItens(); })(),
+      new Promise((_, r) => setTimeout(() => r(new Error("o Firebase demorou para responder")), 10000))]);
+    if (!S.user) salvarCacheAcomp();
+  } catch (e) {
+    if (cache) { usarCache(cache, `cópia salva em ${fmtData(cache.dia)} (o Firebase não respondeu agora)`); return; }
+    throw e;
+  }
 }
 function falhaBase(e) {
-  document.querySelector("main").insertAdjacentHTML("afterbegin", `<p class="aviso" style="margin-top:18px"><b>Não foi possível ler a base no Firebase:</b> ${esc(e.message)}. Se ainda não foi importada, um administrador deve usar <a href="admin.html">admin.html</a>; se for conexão, recarregue em instantes.</p>`);
+  document.getElementById("avisoBase")?.remove();
+  document.querySelector("main").insertAdjacentHTML("afterbegin", `<p id="avisoBase" class="aviso" style="margin-top:18px"><b>Não foi possível ler a base no Firebase:</b> ${esc(e.message)}. Se ainda não foi importada, um administrador deve usar <a href="admin.html">admin.html</a>; se for conexão, recarregue em instantes.</p>`);
 }
 
 async function carregarPrivado() {
@@ -86,12 +121,12 @@ function kpis(el, arr) {
 function renderPub() {
   const I = S.itens.filter(i => !i.teste || S.user); // itens de demonstração só aparecem logado
   const conc = I.filter(i => stOf(i) === "concluido").length, and = I.filter(i => stOf(i) === "em_andamento").length;
-  const med = I.length ? Math.round(I.reduce((a, i) => a + (+i.percentual || 0), 0) / I.length) : 0;
-  kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "do prêmio IGMA"], [conc, "concluídas", "k-ok"], [and, "em andamento"], [med + "%", "andamento médio"]]);
-  $("#pubEixos").innerHTML = S.eixos.map(e => { const x = I.filter(i => i.eixo === e.id); const p = x.length ? Math.round(x.reduce((a, i) => a + (+i.percentual || 0), 0) / x.length) : 0;
+  const med = pctAcoes(I);
+  kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "do prêmio IGMA"], [conc, "concluídas", "k-ok"], [and, "em andamento"], [med + "%", "ações concluídas"]]);
+  $("#pubEixos").innerHTML = S.eixos.map(e => { const x = I.filter(i => i.eixo === e.id); const p = pctAcoes(x);
     return `<div><span><b style="text-align:left">${e.id}</b> · ${esc(e.nome)}</span><div class="bar"><i style="width:${p}%"></i></div><b>${p}% · ${x.length}</b></div>`; }).join("");
   const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
-  $("#pubSec tbody").innerHTML = us.map(u => { const x = I.filter(i => uKey(i.secretaria) === u); const p = Math.round(x.reduce((a, i) => a + (+i.percentual || 0), 0) / x.length);
+  $("#pubSec tbody").innerHTML = us.map(u => { const x = I.filter(i => uKey(i.secretaria) === u); const p = pctAcoes(x);
     return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Itens">${x.length}</td><td data-l="Concluídos">${x.filter(i => stOf(i) === "concluido").length}</td><td data-l="Andamento médio">${p}%</td></tr>`; }).join("");
   const cont = {}; I.forEach(i => (i.ods || []).forEach(n => cont[n] = (cont[n] || 0) + 1));
   const maxO = Math.max(1, ...Object.values(cont));
@@ -108,7 +143,7 @@ function card(i, restrito) {
     <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}<span class="tag">${i.origem === "plano_governo" ? "Plano de Governo " + esc(i.compromisso) : "Prêmio IGMA"}</span><span class="tag">${i.nivel === "meta" ? "Meta" : "Ação"}</span><span class="tag">${esc(i.eixo)}</span></div>
     ${(i.ods || []).length ? `<div class="meta">${odsChips(i.ods)}</div>` : ""}
     <div class="meta"><span>Prazo: ${fmtData(i.prazo)}</span>${(i.indicadores || []).length ? `<span>IGMA: ${i.indicadores.map(esc).join(", ")}</span>` : ""}</div>
-    <div class="pbar"><i style="width:${+i.percentual || 0}%"></i></div><div class="meta"><span>${+i.percentual || 0}% concluído</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
+    <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${i.nivel === "meta" ? pctOf(i) + "% das ações concluídas" : (feito(i) ? "Feito" : "Não feito")}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
     ${restrito && podeEditar(i) ? `<button class="btn ghost" data-ed="${esc(i.id)}">Atualizar</button>` : ""}
   </div>`;
 }
@@ -166,7 +201,7 @@ function abrirEdicao(id) {
   const i = S.itens.find(x => x.id === id), pv = S.priv[id] || {}; editando = i;
   $("#eTit").textContent = `${i.id} · ${i.titulo}`;
   $("#eSt").innerHTML = Object.entries(STATUS).filter(([k]) => k !== "atrasado").map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
-  $("#eSt").value = i.status || "nao_iniciado"; $("#ePc").value = +i.percentual || 0; $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
+  $("#eSt").value = i.status || "nao_iniciado"; $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
   $("#eRn").value = pv.responsavel_nome || ""; $("#eRe").value = pv.responsavel_email || ""; $("#eEv").value = pv.evidencia || ""; $("#eNt").value = "";
   document.querySelectorAll("#dlgEdit .adm").forEach(e => e.hidden = !isAdmin()); $("#eErro").hidden = true;
   $("#dlgEdit").showModal();
@@ -174,7 +209,7 @@ function abrirEdicao(id) {
 async function salvarEdicao(ev) {
   ev.preventDefault(); const i = editando, { fs, db } = S.fb || {};
   if (!fs) { $("#eErro").textContent = "Sem conexão com o Firebase."; $("#eErro").hidden = false; return; }
-  const agora = new Date().toISOString(), pc = Math.min(100, Math.max(0, +$("#ePc").value || 0));
+  const agora = new Date().toISOString(), pc = $("#eSt").value === "concluido" ? 100 : 0; // binário: percentual calculado
   const pub = { status: $("#eSt").value, percentual: pc, tem_evidencia: !!$("#eEv").value.trim(), atualizado_em: agora };
   if (isAdmin()) pub.prazo = $("#ePz").value || null;
   const priv = { evidencia: $("#eEv").value.trim() || null };
@@ -184,7 +219,7 @@ async function salvarEdicao(ev) {
     await fs.setDoc(fs.doc(db, "itens", i.id), pub, { merge: true });
     await fs.setDoc(fs.doc(db, "itens_privado", i.id), { ...priv, historico: fs.arrayUnion(hist) }, { merge: true });
     Object.assign(i, pub); S.priv[i.id] = { ...(S.priv[i.id] || {}), ...priv };
-    try { localStorage.removeItem("converge_itens"); } catch (e) {}
+    try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
     $("#dlgEdit").close(); renderTudo();
   } catch (e) { $("#eErro").textContent = "Não foi possível salvar: " + e.message; $("#eErro").hidden = false; }
 }
@@ -196,17 +231,30 @@ async function aoMudarUsuario(u) {
   $("#btnLogin").hidden = !!u; $("#btnSair").hidden = !u; $("#tabRes").hidden = !u;
   $("#quem").textContent = u ? `${u.email}${S.perfil ? " · " + (S.perfil.perfil === "admin" ? "gestão" : uCurto(S.perfil.secretaria)) : " · sem perfil"}` : "";
   if (!u && $("#vRes").classList.contains("on")) mostrar("vPub");
-  try { await carregarItens(); } catch (e) { falhaBase(e); return; }
+  while (!S.pronto) await new Promise(r => setTimeout(r, 50));
+  try { await S.pronto; } catch (e) { return; } // a carga inicial já mostrou o aviso
+  if (u) { try { await carregarItens(); S.fonte = "Firebase"; } catch (e) { falhaBase(e); return; } }
   await carregarPrivado(); renderTudo();
 }
-function renderTudo() { $("#fonte").textContent = `Dados: ${S.fonte} · atualizado em ${fmtData(HOJE)}`; renderPub(); renderPlano(); renderRes(); }
+function renderTudo() {
+  $("#fonte").textContent = `Dados: ${S.fonte}${S.parciais ? ` · ${S.parciais} registro(s) incompleto(s) ignorado(s)` : ""}`;
+  for (const f of [renderPub, renderPlano, renderRes]) {
+    try { f(); } catch (e) { console.error(e); falhaBase(new Error(`parte da página não pôde ser montada (${e.message}); recarregue com ?atualizar=1`)); }
+  }
+}
 function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.t === id)); document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === id)); try { history.replaceState(null, "", "#" + id + location.search.replace(/^\?/, "?")); } catch (e) {} }
 
 // ---------- início ----------
 (async function () {
   document.querySelectorAll(".tab").forEach(t => t.onclick = () => mostrar(t.dataset.t));
   await initFirebase();
-  if (!S.fb) { falhaBase(new Error("o Firebase não carregou")); return; }
+  if (!S.fb) {
+    // Sem Firebase: tenta a última cópia válida (somente leitura) antes de desistir.
+    const c = lerCacheAcomp();
+    if (!c) { falhaBase(new Error("o Firebase não carregou")); return; }
+    usarCache(c, `cópia salva em ${fmtData(c.dia)} (o Firebase não carregou agora; só leitura)`);
+    $("#btnLogin").hidden = true; S.pronto = Promise.resolve();
+  } else {
   // login registrado antes da base: se a base falhar, Entrar continua funcionando
   S.fb.auth.onAuthStateChanged(S.fb.au, aoMudarUsuario);
   $("#btnLogin").onclick = () => { $("#lErro").hidden = true; $("#dlgLogin").showModal(); };
@@ -214,7 +262,9 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
   $("#fLogin").addEventListener("submit", async ev => { ev.preventDefault();
     try { await S.fb.auth.signInWithEmailAndPassword(S.fb.au, $("#lEmail").value.trim(), $("#lSenha").value); $("#dlgLogin").close(); }
     catch (e) { $("#lErro").textContent = "E-mail ou senha não conferem."; $("#lErro").hidden = false; } });
-  try { await carregarBase(); await carregarItens(); } catch (e) { falhaBase(e); return; }
+  S.pronto = carregarTudo(false);
+  }
+  try { await S.pronto; } catch (e) { falhaBase(e); return; }
   $("#fEixo").innerHTML += S.eixos.map(e => `<option value="${e.id}">${e.id} · ${esc(e.nome)}</option>`).join("");
   $("#fOds").innerHTML += S.ods.map(o => `<option value="${o.numero}">ODS ${o.numero} · ${esc(o.nome)}</option>`).join("");
   $("#fSt").innerHTML += Object.entries(STATUS).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");

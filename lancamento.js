@@ -42,7 +42,11 @@ async function carregarOpcoes() {
       .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) ||
         String(a.codigo ?? a.id).localeCompare(String(b.codigo ?? b.id), "pt-BR", { numeric: true }));
   };
-  const [compromissos, secretarias] = await Promise.all([ler("compromissos"), ler("secretarias")]);
+  const [compromissosBrutos, secretariasBrutas] = await Promise.all([ler("compromissos"), ler("secretarias")]);
+  // Ignora documento parcial ou do modelo antigo (sem código/nome), para a lista não mostrar "undefined".
+  const compromissos = compromissosBrutos.filter(c => c.codigo && c.titulo);
+  const secretarias = secretariasBrutas.filter(s => s.codigo && s.nome && s.tipo);
+  if (!compromissos.length || !secretarias.length) throw new Error("compromissos ou secretarias incompletos no Firebase — confira em admin.html");
 
   $("#meta-compromisso").innerHTML =
     `<option value="">Selecione o compromisso…</option>` +
