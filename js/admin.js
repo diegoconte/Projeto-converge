@@ -48,6 +48,7 @@ async function montarFontes() {
 }
 
 async function situacao() {
+  if (!fontes) { $("#tab").innerHTML = '<tr><td colspan="4">Fontes de importação já removidas do repositório — base no Firebase. Os botões abaixo seguem funcionando.</td></tr>'; $("#bImportar").disabled = true; $("#bImportar").textContent = "Nada a importar"; return []; }
   const tab = [];
   for (const [col, f] of Object.entries(fontes)) {
     const snap = await getDocs(collection(db, col));
@@ -73,6 +74,7 @@ async function situacao() {
 }
 
 async function importar() {
+  if (!fontes) { log("Nada a importar: fontes removidas, base já está no Firebase."); return; }
   $("#bImportar").disabled = true;
   try {
     for (const [col, f] of Object.entries(fontes)) {
