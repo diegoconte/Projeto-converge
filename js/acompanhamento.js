@@ -185,7 +185,7 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
 // ---------- início ----------
 (async function () {
   document.querySelectorAll(".tab").forEach(t => t.onclick = () => mostrar(t.dataset.t));
-  const [sec, comp] = await Promise.all([carregarJSON("data/secretarias.json"), carregarJSON("data/compromissos-classificados.json").catch(() => [])]);
+  const [sec, comp] = await Promise.all([carregarJSON("data/secretarias-acompanhamento.json"), carregarJSON("data/compromissos-classificados.json").catch(() => [])]);
   sec.forEach(s => S.sec[s.id] = s); S.comp = comp;
   $("#fEixo").innerHTML += (await carregarJSON("data/itens.json")).eixos.map(e => `<option value="${e.id}">${e.id} · ${esc(e.nome)}</option>`).join("");
   $("#fSt").innerHTML += Object.entries(STATUS).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
