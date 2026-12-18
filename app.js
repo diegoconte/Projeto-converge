@@ -1,5 +1,5 @@
 const ABAS = [
-  ["tproj", "O projeto"], ["tgov", "Governança"], ["tmet", "Metodologia"],
+  ["tproj", "O projeto"], ["tmetas", "Eixos, metas e ações"], ["tgov", "Governança"], ["tmet", "Metodologia"],
   ["tsec", "Por secretaria"], ["tpg", "Plano de Governo × IGMA"],
   ["tig", "IGMA × Secretarias"], ["tppa", "PPA"], ["tcro", "Implantação"],
 ];
@@ -232,7 +232,7 @@ async function carregar() {
   render();
 }
 function abaAtual() {
-  const id = location.hash.replace("#", "");
+  const id = location.hash.replace("#", "").split("/")[0]; // tmetas/E1/PR-M1.1 → tmetas
   return ABAS.some(([a]) => a === id) ? id : "tproj";
 }
 function render() {
@@ -240,7 +240,7 @@ function render() {
   const aba = abaAtual();
   document.querySelectorAll("#abas a").forEach(a => a.classList.toggle("ativa", a.dataset.aba === aba));
   try {
-    ({tproj: vProjeto, tgov: vGovernanca, tmet: vMetodologia, tsec: vSecretaria,
+    ({tproj: vProjeto, tmetas: vMetas, tgov: vGovernanca, tmet: vMetodologia, tsec: vSecretaria,
       tpg: vPlano, tig: vIgma, tppa: vPpa, tcro: vImplantacao}[aba])();
   } catch (e) {
     console.error(e);
@@ -251,7 +251,7 @@ function render() {
     }
     $("#app").innerHTML = `<section class="bloco"><p class="aviso"><strong>Esta aba não pôde ser montada.</strong> ${esc(e.message)}. As outras abas continuam disponíveis; avise o CGGI.</p></section>`;
   }
-  window.scrollTo({top: 0});
+  if (aba !== "tmetas") window.scrollTo({top: 0});
 }
 addEventListener("hashchange", render);
 
@@ -597,6 +597,159 @@ function vImplantacao() {
     </ol>
     </section>`;
 }
+
+// ===================== Eixos → Metas → Ações (lote 025) =====================
+// Navegação em camadas, pelo endereço: #tmetas · #tmetas/E1 · #tmetas/E1/PR-M1.1
+// e, ao clicar numa ação ou na ficha da meta, uma janela com todos os dados.
+// Dados: coleção `itens` do Firebase (só os públicos) + config/acompanhamento (eixos, ODS).
+// ODS: a ação tem as suas; a meta soma as das ações; o eixo soma as das metas e ações.
+const M = { itens: null, eixos: [], ods: [], lido: null, erro: null };
+const CACHE_METAS = "converge-metas-v1", TTL_METAS = 15 * 60 * 1000;
+async function carregarMetas() {
+  if (M.itens) return;
+  try {
+    const c = JSON.parse(sessionStorage.getItem(CACHE_METAS) || "null");
+    if (c && Date.now() - c.t < TTL_METAS && !new URLSearchParams(location.search).has("atualizar")) { Object.assign(M, c.m); return; }
+  } catch (e) {}
+  const config = window.CONVERGE_FIREBASE_CONFIG;
+  const [{ initializeApp, getApps }, fs] = await Promise.all([
+    import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
+    import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js")]);
+  const app = getApps().length ? getApps()[0] : initializeApp(config);
+  const db = fs.getFirestore(app);
+  const [snap, cfg] = await Promise.all([
+    fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("visibilidade", "==", "publico"))),
+    fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
+  M.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    .filter(i => i && i.titulo && i.origem && !i.teste); // sem demonstração e sem documento parcial
+  const cf = cfg.exists() ? cfg.data() : {};
+  M.eixos = Array.isArray(cf.eixos) ? cf.eixos : []; M.ods = Array.isArray(cf.ods) ? cf.ods : [];
+  M.lido = new Date().toISOString();
+  try { sessionStorage.setItem(CACHE_METAS, JSON.stringify({ t: Date.now(), m: { itens: M.itens, eixos: M.eixos, ods: M.ods, lido: M.lido } })); } catch (e) {}
+}
+const mFeito = i => i.status === "concluido";
+const mHoje = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
+const mStatus = i => mFeito(i) ? ["feito", "Feito"] : i.status === "suspenso" ? ["susp", "Suspenso"] : (i.prazo && i.prazo < mHoje) ? ["atraso", "Prazo vencido"] : ["nao", "Não feito"];
+const mData = d => d ? String(d).slice(0, 10).split("-").reverse().join("/") : "a definir";
+const mValor = v => (v === null || v === undefined || v === "" || isNaN(+v)) ? "a vincular ao PPA" : (+v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const mDef = v => (v === null || v === undefined || v === "") ? "a definir" : esc(v);
+const odsUniao = arr => [...new Set(arr.flatMap(i => i.ods || []))].sort((a, b) => a - b);
+const nomeArea = cod => { const a = String(cod || "").split(".")[0]; const c = D.compromissos.find(x => String(x.codigo).split(".")[0] === a); return c ? String(c.area).replace(/^\d+\s*·\s*/, "") : "Área " + a; };
+
+// Monta a árvore: eixo → metas → ações.
+// Metas do prêmio = itens nivel "meta" (ações pelo meta_pai). Itens do Plano de Governo e lançados
+// não têm meta-mãe: são agrupados numa "meta-grupo" por área do Plano, dentro do eixo, e isso é dito na tela.
+function arvore() {
+  const I = M.itens, porId = Object.fromEntries(I.map(i => [i.id, i]));
+  const eixos = [...M.eixos, ...(I.some(i => !i.eixo) ? [{ id: "SEM", nome: "Sem eixo definido", pilares: "" }] : [])];
+  return eixos.map(e => {
+    const doEixo = I.filter(i => (i.eixo || "SEM") === e.id);
+    const metas = doEixo.filter(i => i.nivel === "meta").map(m => ({ id: m.id, tipo: "meta", item: m, titulo: m.titulo,
+      acoes: doEixo.filter(a => a.meta_pai === m.id) }));
+    const soltos = doEixo.filter(i => i.nivel !== "meta" && !(i.meta_pai && porId[i.meta_pai]));
+    const grupos = {};
+    soltos.forEach(i => { const k = i.compromisso ? "PG-AREA-" + String(i.compromisso).split(".")[0] : "OUTROS"; (grupos[k] = grupos[k] || []).push(i); });
+    Object.entries(grupos).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })).forEach(([k, acoes]) => metas.push({
+      id: k, tipo: "grupo", item: null, acoes,
+      titulo: k === "OUTROS" ? "Outras ações" : `Plano de Governo · ${nomeArea(acoes[0].compromisso)}` }));
+    // meta do Plano de Governo sem ações (tipo "meta/resultado"): vira meta com a própria entrega
+    metas.forEach(m => { if (m.tipo === "meta" && !m.acoes.length) m.semAcoes = true; });
+    return { ...e, metas };
+  });
+}
+const unidadesDe = m => m.semAcoes ? [m.item] : m.acoes;
+const pctDe = arr => arr.length ? Math.round(arr.filter(mFeito).length / arr.length * 100) : 0;
+const barraM = (arr) => { const p = pctDe(arr); return `<div class="barra"><i style="width:${p}%"></i></div><p class="detalhe">${arr.filter(mFeito).length} de ${arr.length} ações feitas · ${p}%</p>`; };
+
+function migalhas(e, m) {
+  const partes = [`<a href="#tmetas">Eixos</a>`];
+  if (e) partes.push(m ? `<a href="#tmetas/${encodeURIComponent(e.id)}">${esc(e.id === "SEM" ? e.nome : e.id + " · " + e.nome)}</a>` : `<span>${esc(e.id === "SEM" ? e.nome : e.id + " · " + e.nome)}</span>`);
+  if (m) partes.push(`<span>${esc(m.titulo)}</span>`);
+  return `<nav class="migalhas" aria-label="Caminho">${partes.join(' <span aria-hidden="true">›</span> ')}</nav>`;
+}
+
+async function vMetas() {
+  $("#app").innerHTML = heroInterno("met", "Do eixo à ação", "Eixos, metas e ações", "Escolha um eixo para ver as metas; escolha uma meta para ver as ações; escolha uma ação para ver a ficha completa: o que é, para que serve, KPI, orçamento, datas e responsável.")
+    + `<section class="bloco" id="metasBloco"><p class="aviso">Carregando metas e ações…</p></section>`;
+  try { await carregarMetas(); } catch (e) {
+    $("#metasBloco").innerHTML = `<p class="aviso"><strong>Não foi possível ler as metas e ações no Firebase.</strong> ${esc(e.message)}. Recarregue em instantes.</p>`; return;
+  }
+  const [, eId, mId] = location.hash.replace("#", "").split("/").map(decodeURIComponent);
+  const A = arvore(), e = A.find(x => x.id === eId), m = e && e.metas.find(x => x.id === mId);
+  if (eId) requestAnimationFrame(() => document.getElementById("metasBloco")?.scrollIntoView({ block: "start" }));
+  const rodape = `<p class="ajuda">Classificação de eixo e ODS proposta pelo CGGI, em validação. Andamento binário: cada ação é feita ou não feita; a meta mostra a fração das suas ações feitas. Dados lidos em ${mData(M.lido)} ${String(M.lido).slice(11, 16)}.</p>`;
+  if (!e) { // nível 1: eixos
+    $("#metasBloco").innerHTML = migalhas() + `<div class="grade-cartoes eixos-grade">${A.map(x => { const u = x.metas.flatMap(unidadesDe);
+      return `<a class="cartao-texto nav-card" href="#tmetas/${encodeURIComponent(x.id)}"><span class="complemento">${esc(x.id === "SEM" ? "—" : "Eixo " + x.id.replace("E", ""))}</span>
+        <h4>${esc(x.nome)}</h4><p>${x.metas.length} metas · ${u.length} ações</p>${barraM(u)}
+        <div class="ods-linha">${odsChips(odsUniao(x.metas.flatMap(mm => [mm.item, ...mm.acoes].filter(Boolean))))}</div><span class="nav-seta" aria-hidden="true">→</span></a>`; }).join("")}</div>` + rodape;
+    return;
+  }
+  if (!m) { // nível 2: metas do eixo
+    $("#metasBloco").innerHTML = migalhas(e) + `<h3>${esc(e.nome)}</h3>${e.pilares ? `<p class="texto-largo">Pilares do IGMA: ${esc(e.pilares)}</p>` : ""}
+      <div class="grade-cartoes">${e.metas.map(x => { const u = unidadesDe(x);
+        return `<a class="cartao-texto nav-card" href="#tmetas/${encodeURIComponent(e.id)}/${encodeURIComponent(x.id)}"><span class="complemento">${x.tipo === "grupo" ? "Compromissos agrupados por área" : "Meta " + esc(x.id.replace(/^PR-|^PG-/, ""))}</span>
+          <h4>${esc(x.titulo)}</h4><p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " ações"}</p>${barraM(u)}
+          <div class="ods-linha">${odsChips(odsUniao([x.item, ...x.acoes].filter(Boolean)))}</div><span class="nav-seta" aria-hidden="true">→</span></a>`; }).join("") || "<p>Nenhuma meta pública neste eixo.</p>"}</div>` + rodape;
+    return;
+  }
+  // nível 3: ações da meta
+  const lista = m.semAcoes ? [m.item] : m.acoes;
+  $("#metasBloco").innerHTML = migalhas(e, m) + `<h3>${esc(m.titulo)}</h3>
+    ${m.item ? `<p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(m.item.id)}">Ver a ficha da meta</button></p>` : `<p class="ajuda">Estes itens do Plano de Governo não têm meta-mãe; estão agrupados pela área do Plano dentro do eixo.</p>`}
+    <p class="texto-largo"><b>ODS da meta</b> (soma das ODS das ações): ${odsChips(odsUniao([m.item, ...m.acoes].filter(Boolean)))}</p>
+    <div class="lista-acoes">${lista.map(a => { const [cl, st] = mStatus(a);
+      return `<button type="button" class="acao-linha" data-ficha="${esc(a.id)}"><span class="st-m st-${cl}">${st}</span>
+        <span class="acao-tit"><b>${esc(a.id)}</b> ${esc(a.titulo)}</span><span class="acao-meta">${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)}</span>
+        <span class="ods-linha">${odsChips(a.ods)}</span></button>`; }).join("")}</div>` + rodape;
+}
+const nomeUnidade = cod => { const u = (D.secretarias || []).find(s => s.codigo === String(cod || "").split(":")[0]); return u ? u.nome.replace(/^Secretaria de /, "").replace("Secretaria-Geral de Governo", "Secretaria-Geral") : (cod || "—"); };
+const nomeIndicador = cod => { const x = D.indicadores.find(i => i.codigo === String(cod).split(" ")[0]); return x ? `${x.codigo} · ${x.nome}` : cod; };
+
+function fichaHTML(i) {
+  const [cl, st] = mStatus(i), filhas = M.itens.filter(x => x.meta_pai === i.id);
+  const comp = i.compromisso ? D.compromissos.find(c => c.codigo === i.compromisso) : null;
+  const mae = i.meta_pai ? M.itens.find(x => x.id === i.meta_pai) : null;
+  const inds = (i.indicadores || []).length ? i.indicadores : (mae?.indicadores || []); // ação herda os indicadores da meta
+  const kpis = (i.kpis || []).length ? i.kpis.map(k => `<li><b>${mDef(k.nome)}</b> — base ${mDef(k.linha_base)} · atual ${mDef(k.valor_atual)} · meta ${mDef(k.meta)} ${esc(k.unidade || "")}${k.fonte ? ` · fonte: ${esc(k.fonte)}` : ""}</li>`).join("")
+    : inds.length ? inds.map(c => `<li>${esc(nomeIndicador(c))} <span class="ajuda">(indicador do IGMA${mae && !(i.indicadores || []).length ? " da meta" : ""}; linha de base e meta a definir)</span></li>`).join("") : "<li>KPI a definir</li>";
+  const odsN = n => { const o = M.ods.find(x => x.numero === n); return o ? `ODS ${n} · ${esc(o.nome)}` : `ODS ${n}`; };
+  const odsLista = i.nivel === "meta" && filhas.length ? odsUniao([i, ...filhas]) : (i.ods || []);
+  return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${i.nivel === "meta" ? "Meta" : "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag">${esc(i.eixo)}</span>` : ""}</div>
+    <h3>${esc(i.titulo)}</h3>
+    <dl class="ficha-dl">
+      <dt>O que é</dt><dd>${esc(i.titulo)}${i.entregavel ? `<br><span class="ajuda">Entregável: ${esc(i.entregavel)}</span>` : ""}</dd>
+      <dt>Para que serve</dt><dd>${comp ? `Cumpre o compromisso <b>${esc(comp.codigo)}</b> do Plano de Governo: ${esc(comp.titulo)}.` : mae ? `Contribui para a meta <button type="button" class="link-botao" data-ficha="${esc(mae.id)}">${esc(mae.id)} · ${esc(mae.titulo)}</button>, necessária ao prêmio IGMA (Prêmio Band Cidades Excelentes); move os indicadores abaixo.` : i.origem === "premio_igma" ? "Meta necessária ao prêmio IGMA (Prêmio Band Cidades Excelentes): move os indicadores abaixo." : mDef(i.observacao)}${i.observacao && comp ? `<br><span class="ajuda">${esc(i.observacao)}</span>` : ""}</dd>
+      <dt>KPI</dt><dd><ul class="ficha-kpi">${kpis}</ul></dd>
+      <dt>Andamento</dt><dd>${i.nivel === "meta" && filhas.length ? `${filhas.filter(mFeito).length} de ${filhas.length} ações feitas (${pctDe(filhas)}%)` : st}</dd>
+      <dt>Orçamento</dt><dd>${mValor(i.valor_disponibilizado)}</dd>
+      <dt>Data de entrada</dt><dd>${mData(i.criado_em)}</dd>
+      <dt>Prazo</dt><dd>${mData(i.prazo)}</dd>
+      <dt>Última atualização</dt><dd>${mData(i.atualizado_em)}</dd>
+      <dt>Setor responsável</dt><dd>${chip(nomeUnidade(i.secretaria))}${(i.corresponsaveis || []).length ? ` · corresponsáveis: ${i.corresponsaveis.map(u => esc(nomeUnidade(u))).join(", ")}` : ""}</dd>
+      <dt>Responsável</dt><dd>${mDef(i.secretario_responsavel)}</dd>
+      <dt>Evidência</dt><dd>${i.tem_evidencia ? "registrada" : "não registrada"}</dd>
+      <dt>ODS</dt><dd>${odsLista.length ? odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ") : "sem ODS (sem relação clara)"}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
+    </dl>
+    ${i.nivel === "meta" && filhas.length ? `<h4>Ações desta meta</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mStatus(f)[1]}</li>`).join("")}</ul>` : ""}
+    <p class="ajuda">Dados pessoais (nome e e-mail de quem executa) e evidências ficam na área restrita do <a href="acompanhamento.html">acompanhamento</a>.</p>`;
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-ficha]"); if (!b || !M.itens) return;
+  const i = M.itens.find(x => x.id === b.dataset.ficha); if (!i) return;
+  let d = document.getElementById("dlgFicha");
+  if (!d) {
+    document.body.insertAdjacentHTML("beforeend", `<dialog id="dlgFicha" class="ficha" aria-labelledby="fichaTit"><div class="ficha-corpo" id="fichaCorpo"></div>
+      <form method="dialog" class="ficha-acoes"><button class="btn btn-amarelo" value="fechar">Fechar</button></form></dialog>`);
+    d = document.getElementById("dlgFicha");
+    d.addEventListener("click", e => { if (e.target === d) d.close(); }); // clique fora fecha
+  }
+  document.getElementById("fichaCorpo").innerHTML = fichaHTML(i);
+  document.querySelector("#fichaCorpo h3")?.setAttribute("id", "fichaTit");
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+});
+
 carregar().catch(e => {
   $("#app").innerHTML = `<p class="aviso"><strong>Não consegui carregar os dados</strong> (${esc(e.message)}). Rode um servidor local na pasta do projeto — ver README — em vez de abrir o arquivo direto.</p>`;
 });

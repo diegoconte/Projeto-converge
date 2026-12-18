@@ -582,3 +582,31 @@ footer{background:#262262}
     background-position:65% center}
   .hero-com-capa .hero-inner{min-height:0}
 }
+
+/* ===== Eixos → Metas → Ações (lote 025) ===== */
+.migalhas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;margin:0 0 18px;color:var(--muted)}
+.migalhas a{color:var(--navy);font-weight:600}
+.nav-card{display:block;text-decoration:none;color:inherit;position:relative;transition:transform .15s,box-shadow .15s;border-top:4px solid #262262}
+.nav-card:hover,.nav-card:focus-visible{transform:translateY(-2px);box-shadow:0 10px 24px rgba(17,28,42,.12)}
+.nav-card .nav-seta{position:absolute;right:16px;bottom:12px;font-size:22px;color:#262262}
+.nav-card .barra{height:10px;background:#e8e7f2;border-radius:9px;overflow:hidden;margin-top:8px}
+.nav-card .barra i{display:block;height:100%;background:#1f6b3a}
+.ods-linha{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;padding-right:28px}
+.lista-acoes{display:grid;gap:8px;margin-top:12px}
+.acao-linha{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:start;text-align:left;width:100%;background:#fff;border:1px solid var(--linha);border-left:5px solid #262262;border-radius:12px;padding:12px 14px;font:inherit;color:inherit;cursor:pointer}
+.acao-linha:hover,.acao-linha:focus-visible{border-color:#262262;box-shadow:0 6px 16px rgba(17,28,42,.1)}
+.acao-linha .acao-meta,.acao-linha .ods-linha{grid-column:2;font-size:13px;color:var(--muted);margin:0}
+.st-m{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.st-feito{background:#dcf3e3;color:#11643a}.st-nao{background:#eceff1;color:#37474f}.st-atraso{background:#fbf1d6;color:#6b4e00}.st-susp{background:#eeedf8;color:#262262}
+.btn-contorno-escuro{background:#fff;color:#262262;border:2px solid #262262;border-radius:10px;padding:8px 16px;font-weight:700;cursor:pointer}
+dialog.ficha{border:0;border-radius:18px;padding:0;width:min(760px,calc(100% - 24px));max-height:calc(100vh - 32px)}
+dialog.ficha::backdrop{background:rgba(17,28,42,.6)}
+.ficha-corpo{padding:24px 26px 8px}
+.ficha-cab{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.ficha-corpo h3{margin:4px 0 14px;font-size:30px;color:#262262}
+.ficha-dl{display:grid;grid-template-columns:170px 1fr;gap:8px 16px;margin:0}
+.ficha-dl dt{font-weight:700;color:#262262;font-size:14px}.ficha-dl dd{margin:0;font-size:15px}
+.ficha-kpi,.ficha-filhas{margin:0;padding-left:18px}.ficha-kpi li,.ficha-filhas li{margin-bottom:4px}
+.link-botao{background:none;border:0;padding:0;color:#262262;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;text-align:left}
+.ficha-acoes{display:flex;justify-content:flex-end;padding:12px 26px 20px;margin:0}
+@media (max-width:720px){.ficha-dl{grid-template-columns:1fr}.ficha-dl dt{margin-top:6px}.acao-linha{grid-template-columns:1fr}.acao-linha .acao-meta,.acao-linha .ods-linha{grid-column:1}}
