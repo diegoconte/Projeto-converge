@@ -26,6 +26,8 @@ export async function carregarListas(fs, db) {
   listas.indicadores_kpi_detalhe = (listas.indicadores_kpi || []).map(k =>
     (k && typeof k === "object") ? k : { nome: String(k) });
   listas.indicadores_kpi = listas.indicadores_kpi_detalhe.map(k => k.nome).filter(Boolean);
+  listas.secretarios_detalhe = (listas.secretarios || []).map(x =>
+    (x && typeof x === "object") ? x : { nome: String(x), email: "", telefone: "", secretaria: "", funcao: "" });
   for (const k of ["secretarios", "setores", "grupos", "fontes", "periodicidades", "unidades_medida"])
     listas[k] = (listas[k] || []).map(v => (v && typeof v === "object") ? (v.nome ?? "") : String(v)).filter(Boolean);
   return listas;

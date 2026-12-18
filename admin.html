@@ -57,7 +57,7 @@ catch(e){location.replace("entrada.html");}
       <button class="btn ghost" id="bRetrato" title="Gerar config/publico com a matriz completa (1 leitura por visitante)">Publicar retrato público</button>
     </div>
     <h2>Cadastros</h2>
-    <p class="lead">Edite aqui tudo que é selecionável no sistema — KPIs, unidades, fontes, periodicidades, grupos, secretários e setores. Salva direto no Firebase (<code>config/listas</code>); edição e lançamento passam a usar o atualizado. <b>No Firebase você só entra para mudar regras e criar usuários no Authentication.</b></p>
+    <p class="lead">Edite aqui tudo que é selecionável no sistema — KPIs, unidades, fontes, periodicidades, grupos, secretários e setores. Salva direto no Firebase (<code>config/listas</code>); edição e lançamento passam a usar o atualizado. <b>Usuário novo também nasce aqui, sem entrar no Firebase</b> — lá você só entra para mudar regras.</p>
     <div class="filt">
       <label>Lista <select id="cadTipo">
         <option value="indicadores_kpi">KPIs / indicadores</option>
@@ -73,8 +73,9 @@ catch(e){location.replace("entrada.html");}
     <form id="cadForm" class="cad-form"></form>
     <div id="cadLista" class="cad-grid" style="margin:12px 0"></div>
     <h3>Usuários</h3>
-    <p class="small">Conta nova só no <b>Authentication</b> do Firebase. Aqui você ajusta perfil, secretaria e grupos de quem já existe.</p>
-    <div id="cadUsuarios" class="cad-grid"></div>
+    <p class="small">Crie a conta aqui mesmo, sem entrar no Firebase. <b>Aviso:</b> a criação de contas precisa estar <b>ativada</b> no Authentication (Configurações → Ações do usuário → “Ativar criação (inscrição)”); se estiver desligada, a criação falha com erro claro aqui na tela. A senha temporária nunca é gravada no banco — copie e entregue à pessoa, que troca no primeiro acesso.</p>
+    <form id="novoUsuario" class="cad-form"></form>
+    <div id="cadUsuarios" class="cad-grid" style="margin:12px 0"></div>
     <h2>Registro</h2>
     <div id="log">Aguardando.</div>
   </section>

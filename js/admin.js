@@ -4,9 +4,9 @@
 import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { irParaEntrada, ADMIN_EMAILS } from "./acesso.js";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, getDocs, doc, getDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, getDocs, doc, getDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
 const app = initializeApp(firebaseConfig);
@@ -205,7 +205,7 @@ const CAD = {
   fontes: { ref: "ref_fontes" },
   periodicidades: { ref: "ref_periodicidades" },
   grupos: { ref: "ref_grupos" },
-  secretarios: { ref: "ref_secretarios" },
+  secretarios: { ref: "ref_secretarios", pessoa: true },
   setores: { ref: "ref_setores" },
 };
 let cadListas = null, cadEditando = -1;
@@ -218,19 +218,25 @@ async function cadCarregar() {
   cadListas = { ...structuredClone(LISTAS_PADRAO), ...(d && d.exists() ? d.data() : {}) };
   cadListas.indicadores_kpi = (cadListas.indicadores_kpi || []).map(k =>
     (k && typeof k === "object") ? k : { nome: String(k), unidade: "", fonte: "", periodicidade: "" });
-  for (const k of Object.keys(CAD)) if (!CAD[k].kpi)
+  cadListas.secretarios = (cadListas.secretarios || []).map(x =>
+    (x && typeof x === "object") ? x : { nome: String(x), email: "", telefone: "", secretaria: "", funcao: "" });
+  for (const k of Object.keys(CAD)) if (!CAD[k].kpi && !CAD[k].pessoa)
     cadListas[k] = (cadListas[k] || []).map(nomeDe).filter(Boolean);
   cadRender(); cadUsuarios();
 }
 function cadFormHTML() {
   const tipo = $("#cadTipo").value, e = cadEditando >= 0 ? cadListas[tipo][cadEditando] : null;
-  const v = f => escC(e ? (CAD[tipo].kpi ? e[f] : e) : "");
+  const v = f => escC(e ? ((CAD[tipo].kpi || CAD[tipo].pessoa) ? (e[f] ?? "") : e) : "");
   const sel = (id, ops, atual) => `<select id="${id}"><option value="">—</option>${ops.map(o =>
     `<option${o === atual ? " selected" : ""}>${escC(o)}</option>`).join("")}</select>`;
   return `<label>Nome <input id="cadNome" required value="${v("nome")}" placeholder="novo registro"></label>` +
     (CAD[tipo].kpi ? `<label>Unidade ${sel("cadUnidade", cadListas.unidades_medida, e?.unidade)}</label>
       <label>Fonte ${sel("cadFonte", cadListas.fontes, e?.fonte)}</label>
       <label>Periodicidade ${sel("cadPeriod", cadListas.periodicidades, e?.periodicidade)}</label>` : "") +
+    (CAD[tipo].pessoa ? `<label>E-mail <input id="cadEmail" type="email" value="${v("email")}"></label>
+      <label>Telefone <input id="cadTelefone" value="${v("telefone")}"></label>
+      <label>Secretaria (código) <input id="cadSecretaria" value="${v("secretaria")}" placeholder="SSA, SED…"></label>
+      <label>Função <input id="cadFuncao" value="${v("funcao")}" placeholder="secretário(a)"></label>` : "") +
     `<button class="btn" type="submit">${cadEditando >= 0 ? "Salvar alteração" : "Adicionar"}</button>` +
     (cadEditando >= 0 ? `<button class="btn ghost" type="button" id="cadCancelar">Cancelar</button>` : "");
 }
@@ -242,7 +248,7 @@ function cadRender() {
   const itens = cadListas[tipo].map((x, i) => [x, i])
     .filter(([x]) => !q || JSON.stringify(x).toLowerCase().includes(q));
   $("#cadLista").innerHTML = itens.map(([x, i]) => `<div class="cad-item"><span><b>${escC(nomeDe(x))}</b>${
-    CAD[tipo].kpi ? `<small>${escC([x.unidade, x.fonte, x.periodicidade].filter(Boolean).join(" · ") || "sem unidade/fonte/periodicidade")}</small>` : ""}</span>
+    CAD[tipo].kpi ? `<small>${escC([x.unidade, x.fonte, x.periodicidade].filter(Boolean).join(" · ") || "sem unidade/fonte/periodicidade")}</small>` : CAD[tipo].pessoa ? `<small>${escC([x.email, x.telefone, x.secretaria, x.funcao].filter(Boolean).join(" · ") || "sem e-mail/telefone/secretaria")}</small>` : ""}</span>
     <span><button class="btn ghost" data-cad-ed="${i}">Editar</button>
     <button class="btn ghost" data-cad-ex="${i}">Excluir</button></span></div>`).join("")
     || '<p class="small">Nenhum registro. Adicione pelo formulário acima.</p>';
@@ -262,7 +268,7 @@ async function cadSalvar(tipo) {
     const ids = new Set();
     cadListas[tipo].forEach((x, i) => {
       let id = slugC(nomeDe(x)); while (ids.has(id)) id += "-2"; ids.add(id);
-      lote.set(doc(db, ref, id), CAD[tipo].kpi ? { ...x, ordem: i + 1 } : { nome: nomeDe(x), ordem: i + 1 });
+      lote.set(doc(db, ref, id), (CAD[tipo].kpi || CAD[tipo].pessoa) ? { ...x, ordem: i + 1 } : { nome: nomeDe(x), ordem: i + 1 });
     });
     existentes.docs.forEach(d => { if (!ids.has(d.id)) lote.delete(doc(db, ref, d.id)); });
     await lote.commit();
@@ -277,6 +283,9 @@ $("#cadForm").addEventListener("submit", async e => {
   const tipo = $("#cadTipo").value, nome = $("#cadNome").value.trim(); if (!nome) return;
   const reg = CAD[tipo].kpi
     ? { nome, unidade: $("#cadUnidade").value, fonte: $("#cadFonte").value, periodicidade: $("#cadPeriod").value }
+    : CAD[tipo].pessoa
+    ? { nome, email: $("#cadEmail").value.trim().toLowerCase(), telefone: $("#cadTelefone").value.trim(),
+        secretaria: $("#cadSecretaria").value.trim().toUpperCase(), funcao: $("#cadFuncao").value.trim() }
     : nome;
   if (cadListas[tipo].some((x, i) => i !== cadEditando && nomeDe(x).toLowerCase() === nome.toLowerCase())) {
     log(`Cadastros: "${nome}" já existe na lista.`); return;
@@ -285,13 +294,12 @@ $("#cadForm").addEventListener("submit", async e => {
   cadEditando = -1; await cadSalvar(tipo);
 });
 
-// Usuários: leitura de usuarios/ + edição de perfil/secretaria/grupos.
-// Criação de conta continua no Authentication (escrito na tela).
+// Usuários: criação pelo site (app secundário, sem deslogar o admin) + edição.
 async function cadUsuarios() {
   const el = $("#cadUsuarios"); if (!el) return;
   try {
     const [us, secs] = await Promise.all([getDocs(collection(db, "usuarios")), getDocs(collection(db, "secretarias"))]);
-    const codigos = secs.docs.map(d => d.data().codigo || d.id).sort();
+    const codigos = secs.docs.map(d => d.data().codigo || d.id).sort(); cadCodigosSec = codigos; novoUsuarioForm();
     el.innerHTML = us.docs.map(d => { const u = d.data(), email = d.id; return `<div class="cad-item" data-user="${escC(email)}">
       <span><b>${escC(u.nome || email)}</b><small>${escC(email)}</small></span>
       <label>Perfil <select data-u-perfil>${[["admin","admin (edita tudo)"],["secretaria","secretaria (edita o seu)"],["visualizador","visualizador (só vê, sem editar)"]].map(([v,n]) => `<option value="${v}"${u.perfil === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
@@ -314,3 +322,79 @@ async function cadUsuarios() {
     });
   } catch (e) { el.innerHTML = `<p class="small">Não foi possível ler usuários: ${escC(e.code || e.message)}</p>`; }
 }
+
+// ---------- Novo usuário direto pelo site ----------
+// App secundário: cria a conta sem deslogar o admin. Senha nunca vai ao Firestore.
+const gerarSenha = () => {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  const buf = new Uint32Array(14); crypto.getRandomValues(buf);
+  return [...buf].map(n => abc[n % abc.length]).join("") + "!7";
+};
+let cadCodigosSec = [];
+function novoUsuarioForm() {
+  const el = $("#novoUsuario"); if (!el) return;
+  el.innerHTML = `<b style="flex-basis:100%">Novo usuário</b>
+    <label>Nome <input id="nuNome" required placeholder="nome completo"></label>
+    <label>E-mail <input id="nuEmail" type="email" required placeholder="pessoa@horizontina.rs.gov.br"></label>
+    <label>Senha temporária <input id="nuSenha" type="password" required minlength="8" value="${gerarSenha()}"></label>
+    <span><button class="btn ghost" type="button" id="nuMostrar">Mostrar</button>
+    <button class="btn ghost" type="button" id="nuCopiar">Copiar senha</button>
+    <button class="btn ghost" type="button" id="nuGerar">Gerar outra</button></span>
+    <label>Perfil <select id="nuPerfil">
+      <option value="secretaria">secretaria (edita o seu)</option>
+      <option value="visualizador">visualizador (só vê, sem editar)</option>
+      <option value="admin">admin (edita tudo)</option></select></label>
+    <label>Secretaria <select id="nuSec"><option value="">—</option>${cadCodigosSec.map(c => `<option>${escC(c)}</option>`).join("")}</select></label>
+    <label>Telefone <input id="nuTelefone" placeholder="(55) 9…"></label>
+    <label>Função <input id="nuFuncao" placeholder="secretário(a), ponto focal…"></label>
+    <span>${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-nu-grupo="${escC(g)}"> ${escC(g)}</label>`).join(" ")}</span>
+    <label class="small"><input type="checkbox" id="nuReset"> enviar e-mail de redefinição de senha (a pessoa define a própria)</label>
+    <button class="btn" type="submit" id="nuCriar">Criar usuário</button>
+    <span class="small" id="nuMsg"></span>`;
+  $("#nuMostrar").onclick = () => { const i = $("#nuSenha"); i.type = i.type === "password" ? "text" : "password"; };
+  $("#nuGerar").onclick = () => { $("#nuSenha").value = gerarSenha(); };
+  $("#nuCopiar").onclick = async () => { await navigator.clipboard.writeText($("#nuSenha").value).catch(() => {});
+    $("#nuMsg").textContent = "Senha copiada — entregue à pessoa por canal seguro."; };
+}
+$("#novoUsuario")?.addEventListener("submit", async e => {
+  e.preventDefault();
+  const nome = $("#nuNome").value.trim(), email = $("#nuEmail").value.trim().toLowerCase(),
+    senha = $("#nuSenha").value, msg = $("#nuMsg"), btn = $("#nuCriar");
+  const perfil = $("#nuPerfil").value, secretaria = $("#nuSec").value || null,
+    telefone = $("#nuTelefone").value.trim(), funcao = $("#nuFuncao").value.trim(),
+    grupos = [...document.querySelectorAll("[data-nu-grupo]:checked")].map(c => c.dataset.nuGrupo);
+  btn.disabled = true; msg.textContent = "Criando…";
+  let secApp = null;
+  try {
+    secApp = initializeApp(firebaseConfig, "criar-usuario-" + Date.now());
+    const secAuth = getAuth(secApp);
+    try {
+      const cred = await createUserWithEmailAndPassword(secAuth, email, senha);
+      if (nome) await updateProfile(cred.user, { displayName: nome }).catch(() => {});
+      await sendEmailVerification(cred.user).catch(() => {});
+      await signOut(secAuth);
+      msg.textContent = `Conta criada para ${email}; e-mail de verificação enviado. Entregue a senha temporária à pessoa.`;
+    } catch (x) {
+      if (x.code === "auth/email-already-in-use") {
+        msg.textContent = `E-mail ${email} já tinha conta no Authentication — só gravei/atualizei o perfil abaixo.`;
+      } else if (x.code === "auth/operation-not-allowed") {
+        throw new Error("criação de contas DESATIVADA no Authentication. Ative em Firebase → Authentication → Configurações → Ações do usuário → “Ativar criação (inscrição)” e tente de novo.");
+      } else throw x;
+    }
+    await setDoc(doc(db, "usuarios", email),
+      { nome, perfil, secretaria, grupos, telefone, funcao, atualizado_em: serverTimestamp(), por: usuario.email },
+      { merge: true });
+    if ($("#nuReset").checked) {
+      await sendPasswordResetEmail(auth, email).catch(() => {});
+      msg.textContent += " E-mail de redefinição de senha enviado.";
+    }
+    log(`Usuário ${email} criado/atualizado pelo site (perfil ${perfil}).`);
+    cadUsuarios();
+  } catch (x) {
+    msg.textContent = "Erro: " + (x.message || x.code);
+    log("Erro ao criar usuário: " + (x.code || x.message));
+  } finally {
+    if (secApp) await deleteApp(secApp).catch(() => {});
+    btn.disabled = false;
+  }
+});
