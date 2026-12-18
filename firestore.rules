@@ -33,6 +33,11 @@ service cloud.firestore {
     match /secretarias/{id}  { allow read: if true; allow write: if podeGerir(); }
     match /config/{doc}      { allow read: if true; allow write: if podeGerir(); }
     match /metas/{id}        { allow read, write: if podeGerir(); }
+    // Listas de referência selecionáveis (unidades, fontes, grupos, KPIs): leitura pública.
+    match /ref_unidades_medida/{id} { allow read: if true; allow write: if podeGerir(); }
+    match /ref_indicadores_kpi/{id} { allow read: if true; allow write: if podeGerir(); }
+    match /ref_grupos/{id}          { allow read: if true; allow write: if podeGerir(); }
+    match /ref_fontes/{id}          { allow read: if true; allow write: if podeGerir(); }
 
     // Valores aceitos no andamento binário. "Concluído" exige evidência registrada (controle).
     function andamentoValido(d) {
@@ -48,7 +53,11 @@ service cloud.firestore {
     }
     match /itens/{id} {
       allow read: if podeVerItem(resource.data);
-      allow create, delete: if ehAdminPerfil();
+      // Criar: admin, ou a própria secretaria criando ação/subação sua (andamento válido).
+      allow create: if ehAdminPerfil()
+        || (ehDaSecretaria(request.resource.data.secretaria) && andamentoValido(request.resource.data)
+            && request.resource.data.nivel in ["acao", "subacao"]);
+      allow delete: if ehAdminPerfil();
       allow update: if (ehAdminPerfil() && andamentoValido(request.resource.data))
         || (ehDaSecretaria(resource.data.secretaria)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "percentual", "tem_evidencia", "atualizado_em", "kpis", "valor_disponibilizado", "secretario_responsavel"])
@@ -58,7 +67,9 @@ service cloud.firestore {
       // Dado pessoal (responsável, e-mail) e evidência: gestão vê tudo; secretaria vê só os seus itens.
       allow read: if ehAdminPerfil()
         || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
-      allow create, delete: if ehAdminPerfil();
+      allow create: if ehAdminPerfil()
+        || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
+      allow delete: if ehAdminPerfil();
       allow update: if ehAdminPerfil()
         || (ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["evidencia", "responsaveis"]));

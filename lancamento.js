@@ -6,6 +6,7 @@
 // 2. quem decide de verdade são as regras do Firestore (firestore.rules):
 //    coleção `metas` só aceita leitura/escrita de admin. Sem claim, a
 //    gravação é recusada pelo servidor, mesmo chamando a API direto.
+import { carregarListas, selectHTML, ligarOutro, valorSelecionavel } from "./js/referencias.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword,
@@ -53,6 +54,30 @@ async function carregarOpcoes() {
     compromissos.map(c =>
       `<option value="${c.codigo}" data-titulo="${(c.titulo ?? "").replaceAll('"', "&quot;")}">` +
       `${c.codigo} — ${c.titulo ?? ""}</option>`).join("");
+  // Selecionáveis: listas de referência (config/listas ou padrão embutido), eixos, mães.
+  const listas = await carregarListas({ getDoc, doc }, db);
+  $("#rot-kpi-unidade").innerHTML = "KPI — unidade " + selectHTML(listas.unidades_medida, "%", 'id="meta-kpi-unidade"');
+  $("#rot-kpi-fonte").innerHTML = "KPI — fonte " + selectHTML(listas.fontes, "", 'id="meta-kpi-fonte"');
+  $("#rot-kpi-periodicidade").innerHTML = "KPI — periodicidade " + selectHTML(listas.periodicidades, "", 'id="meta-kpi-periodicidade"');
+  ligarOutro($("#form-meta"));
+  $("#dl-kpis").innerHTML = (listas.indicadores_kpi || []).map(n => `<option value="${n.replaceAll('"', "&quot;")}">`).join("");
+  $("#dl-secretarios").innerHTML = (listas.secretarios || []).map(n => `<option value="${String(n).replaceAll('"', "&quot;")}">`).join("");
+  $("#meta-grupos-lista").innerHTML = (listas.grupos || []).map(g =>
+    `<label><input type="checkbox" data-grupo="${g}"> ${g}</label>`).join(" ");
+  try {
+    const cfg = await getDoc(doc(db, "config", "acompanhamento"));
+    const eixos = cfg.exists() ? (cfg.data().eixos || []) : [];
+    $("#meta-eixo").innerHTML = `<option value="">Herdar do compromisso</option>` +
+      eixos.map(e => `<option value="${e.id}">${e.id} · ${e.nome}</option>`).join("");
+    const snap = await getDocs(collection(db, "itens"));
+    const maes = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.titulo && i.nivel !== "subacao");
+    $("#meta-pai").innerHTML = `<option value="">Sem mãe (avulsa no eixo)</option>` +
+      maes.sort((a, b) => String(a.id).localeCompare(String(b.id)))
+        .map(i => `<option value="${i.id}" data-nivel="${i.nivel || "acao"}">${i.nivel === "meta" ? "Meta" : "Ação"} ${i.id} — ${String(i.titulo).slice(0, 70)}</option>`).join("");
+  } catch (e) { console.info("Eixos/mães indisponíveis:", e.message); }
+  $("#meta-nivel").addEventListener("change", () => {
+    $("#rotulo-pai").hidden = $("#meta-nivel").value === "meta";
+  });
   $("#meta-secretaria").innerHTML =
     `<option value="">Selecione a secretaria…</option>` +
     secretarias
@@ -125,20 +150,26 @@ $("#form-meta").addEventListener("submit", async evento => {
     const agora = new Date().toISOString();
     const item = {
       origem: "lancamento", compromisso: codigo, titulo: $("#meta-descricao").value.trim(),
-      secretaria: secretaria.value, corresponsaveis: [], nivel: "acao", meta_pai: null, // vínculo pelo campo compromisso; não vira filha do item PG (evita contar em dobro)
-      eixo: pgd.eixo ?? null, indicadores: (cd.indicadores || []).map(x => String(x).split(" ")[0]),
+      secretaria: secretaria.value, corresponsaveis: [],
+      nivel: $("#meta-nivel").value,
+      meta_pai: $("#meta-nivel").value === "acao" && $("#meta-pai").value ? $("#meta-pai").value : null,
+      acao_pai: $("#meta-nivel").value === "subacao" && $("#meta-pai").value ? $("#meta-pai").value : null,
+      eixo: $("#meta-eixo").value || pgd.eixo || null, indicadores: (cd.indicadores || []).map(x => String(x).split(" ")[0]),
       ods: cd.ods ?? pgd.ods ?? [], ods_status: "proposta", prazo: $("#meta-prazo").value || null,
       status: feito ? "concluido" : "nao_iniciado", percentual: feito ? 100 : 0, tem_evidencia: !!evidencia,
       teste: false, observacao: $("#meta-observacoes").value.trim() || null, atualizado_em: agora, criado_em: agora,
       valor_disponibilizado: $("#meta-valor").value === "" ? null : +$("#meta-valor").value,
       secretario_responsavel: $("#meta-secretario").value.trim() || null,
       visibilidade: $("#meta-visibilidade").value,
-      grupos: $("#meta-visibilidade").value === "grupos" ? $("#meta-grupos").value.split(",").map(x => x.trim()).filter(Boolean) : [],
+      grupos: $("#meta-visibilidade").value === "grupos"
+        ? [...document.querySelectorAll("[data-grupo]:checked")].map(x => x.dataset.grupo)
+          .concat($("#meta-grupos").value.split(",").map(x => x.trim()).filter(Boolean)) : [],
       kpis: $("#meta-kpi-nome").value.trim() ? [{ nome: $("#meta-kpi-nome").value.trim(),
-        unidade: $("#meta-kpi-unidade").value.trim() || null,
+        unidade: valorSelecionavel($("#rot-kpi-unidade")),
         linha_base: $("#meta-kpi-base").value === "" ? null : +$("#meta-kpi-base").value,
         meta: $("#meta-kpi-meta").value === "" ? null : +$("#meta-kpi-meta").value,
-        valor_atual: null, fonte: $("#meta-kpi-fonte").value.trim() || null }] : [],
+        valor_atual: null, fonte: valorSelecionavel($("#rot-kpi-fonte")),
+        periodicidade: valorSelecionavel($("#rot-kpi-periodicidade")) }] : [],
     };
     const lote = writeBatch(db);
     lote.set(doc(db, "itens", id), item);

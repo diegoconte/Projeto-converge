@@ -86,3 +86,6 @@ footer{background:var(--ind);color:#fff;padding:24px 0;font-size:14px;margin-top
 .kpi-linha{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;border:1px solid #e3e1f2;border-radius:12px;padding:10px;margin:8px 0}
 .resp-lista{display:grid;gap:4px;max-height:160px;overflow:auto;margin-top:6px}
 .resp-item{display:flex;gap:8px;align-items:baseline}
+.ods-checks,.resp-lista{display:flex;flex-wrap:wrap;gap:6px 14px;max-height:150px;overflow:auto}
+.trilha{color:#455a64;font-weight:500}
+.kpi-linha select{max-width:100%}

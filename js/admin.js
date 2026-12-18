@@ -1,6 +1,7 @@
 // Importação da base para o Firebase — Projeto Converge (lote 016).
 // Regra de ouro: só CRIA documentos que não existem e só PREENCHE campos ausentes.
 // Nunca apaga, nunca sobrescreve campo existente. Pode rodar mais de uma vez.
+import { LISTAS_PADRAO } from "./referencias.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -64,7 +65,7 @@ async function situacao() {
       semItem: f.soCampos ? faltaDoc : 0 });
   }
   $("#tab").innerHTML = tab.map(t => `<tr><td><b>${t.col}</b></td><td>${t.esperado}</td><td>${t.noBanco}</td><td>${
-    t.semItem ? `<span class="falta">${t.semItem} itens não existem no banco (não serão criados aqui)</span><br>` : ""}${
+    t.semItem ? `<span class="falta">${t.semItem} metas/ações não existem no banco (não serão criadas aqui)</span><br>` : ""}${
     !t.faltaDoc && !t.faltaCampo ? '<span class="ok">completo</span>' :
     `<span class="falta">${t.faltaDoc ? t.faltaDoc + " documento(s) a criar" : ""}${t.faltaDoc && t.faltaCampo ? " · " : ""}${t.faltaCampo ? t.faltaCampo + " com campo a preencher" : ""}</span>`}</td></tr>`).join("");
   const pendente = tab.some(t => t.faltaDoc || t.faltaCampo);
@@ -125,7 +126,7 @@ $("#bVisibilidade").onclick = async () => {
       sem.slice(i, i + 400).forEach(d => lote.update(doc(db, "itens", d.id), { visibilidade: "publico" }));
       await lote.commit();
     }
-    log(`Visibilidade: ${sem.length} item(ns) marcado(s) como público(s); ${snap.size - sem.length} já tinham marcação.`);
+    log(`Visibilidade: ${sem.length} meta(s)/ação(ões) marcada(s) como pública(s); ${snap.size - sem.length} já tinham marcação.`);
   } catch (e) { log("Erro ao marcar visibilidade: " + (e.code || e.message)); }
   b.disabled = false;
 };
@@ -162,3 +163,24 @@ async function publicarRetrato() {
   b.disabled = false;
 }
 $("#bRetrato").onclick = publicarRetrato;
+
+// Listas de referência selecionáveis: config/listas + coleções ref_*.
+// Só preenche o que falta (merge sem apagar valor já ajustado no banco? aqui regrava a lista
+// padrão completa — rode só para semear/atualizar o padrão).
+$("#bListas").onclick = async () => {
+  const b = $("#bListas"); b.disabled = true;
+  try {
+    const atual = await getDoc(doc(db, "config", "listas"));
+    const listas = { ...LISTAS_PADRAO, ...(atual.exists() ? atual.data() : {}) };
+    const lote = writeBatch(db);
+    lote.set(doc(db, "config", "listas"), { ...listas, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
+    const slug = v => String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
+    listas.unidades_medida.forEach((n, i) => lote.set(doc(db, "ref_unidades_medida", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
+    listas.indicadores_kpi.forEach((n, i) => lote.set(doc(db, "ref_indicadores_kpi", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
+    listas.grupos.forEach((n, i) => lote.set(doc(db, "ref_grupos", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
+    listas.fontes.forEach((n, i) => lote.set(doc(db, "ref_fontes", slug(n)), { nome: n, ordem: i + 1 }, { merge: true }));
+    await lote.commit();
+    log("Listas de referência semeadas: config/listas + ref_unidades_medida, ref_indicadores_kpi, ref_grupos, ref_fontes.");
+  } catch (e) { log("Erro ao semear listas: " + (e.code || e.message)); }
+  b.disabled = false;
+};

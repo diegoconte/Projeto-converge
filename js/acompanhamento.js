@@ -4,6 +4,7 @@
 // e perfis em `usuarios/{email}` = { perfil: "admin" | "secretaria", secretaria: "SSA" }.
 // Configuração do Firebase: js/firebase-config.js deve exportar `firebaseConfig` (o mesmo da lancamento.html).
 
+import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, LISTAS_PADRAO } from "./referencias.js";
 const FBV = "https://www.gstatic.com/firebasejs/10.12.2/";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -21,10 +22,10 @@ const DEST = {
   principio: ["Princípio do plano", "#262262", "Diretriz que orienta as ações. Não vira meta."],
   indicador_de_servico: ["Indicador de serviço", "#546e7a", "Rotina ou manutenção: acompanhada por indicador do serviço, não por entrega."],
   contrapartida: ["Contrapartida", "#b8860b", "Parceria ou incentivo: cobra-se a contrapartida e o repasse, não o resultado do parceiro."],
-  decisao_cggi: ["Decisão do CGGI", "#37474f", "Item a revisar ou retirar, conforme decisão do Comitê."]
+  decisao_cggi: ["Decisão do CGGI", "#37474f", "Meta/ação a revisar ou retirar, conforme decisão do Comitê."]
 };
 
-const S = { itens: [], eixos: [], sec: {}, comp: [], priv: {}, user: null, perfil: null, fb: null, fonte: "", usuarios: [] };
+const S = { listas: LISTAS_PADRAO, itens: [], eixos: [], sec: {}, comp: [], priv: {}, user: null, perfil: null, fb: null, fonte: "", usuarios: [] };
 // Visibilidade (decisão Diego 18/12/2026): publico | privado (só admin) | grupos (lista).
 // Documento antigo sem o campo é público. Admin vê tudo.
 const visOf = i => i.visibilidade || "publico";
@@ -43,15 +44,20 @@ const odsChips = v => (v || []).map(n => { const o = (S.ods || []).find(x => x.n
 // Andamento binário (decisão do Diego, 18/12/2026): ação é feito ou não feito;
 // percentual é calculado de baixo para cima, peso igual, nunca digitado.
 const feito = i => i.status === "concluido";
-function pctOf(i) {
-  if (i.nivel === "meta") { const f = S.itens.filter(x => x.meta_pai === i.id);
-    return f.length ? Math.round(f.filter(feito).length / f.length * 100) : (feito(i) ? 100 : 0); }
-  return feito(i) ? 100 : 0;
+const NIVEL = { meta: "Meta", acao: "Ação", subacao: "Subação" };
+const nivelNome = i => NIVEL[i.nivel] || "Ação";
+// Filhas diretas: meta -> ações (meta_pai); ação -> subações (acao_pai).
+const filhasDe = i => S.itens.filter(x => i.nivel === "meta" ? (x.meta_pai === i.id && x.nivel !== "subacao") : x.acao_pai === i.id);
+const temFilhas = id => { const i = S.itens.find(x => x.id === id); return i ? filhasDe(i).length > 0 : false; };
+// Andamento binário sobe: subação feito/não; ação = % das subações; meta = média das ações.
+function pctOf(i, prof = 0) {
+  const f = prof < 4 ? filhasDe(i) : [];
+  return f.length ? Math.round(f.reduce((a, x) => a + pctOf(x, prof + 1), 0) / f.length) : (feito(i) ? 100 : 0);
 }
-// Unidades de contagem: ações + metas SEM ações filhas (ex.: as 8 metas do Plano de Governo,
-// que antes ficavam fora de todos os percentuais). Meta com filhas é medida pelas filhas.
-const temFilhas = id => S.itens.some(x => x.meta_pai === id);
-const unidades = arr => arr.filter(i => i.nivel !== "meta" || !temFilhas(i.id));
+// Unidades de contagem = folhas da hierarquia (subações, ações sem subações, metas sem ações):
+// nada conta em dobro e nenhuma meta some do percentual.
+const unidades = arr => { const ids = new Set(arr.map(i => i.id));
+  return arr.filter(i => !filhasDe(i).some(f => ids.has(f.id))); };
 const pctAcoes = arr => { const a = unidades(arr);
   return a.length ? Math.round(a.filter(feito).length / a.length * 100) : 0; };
 const contFeitas = arr => { const a = unidades(arr); return `${a.filter(feito).length} de ${a.length}`; };
@@ -111,6 +117,7 @@ async function carregarBase() {
     .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }));
   const cf = cfg.data() || {};
   S.eixos = Array.isArray(cf.eixos) ? cf.eixos : []; S.ods = Array.isArray(cf.ods) ? cf.ods : [];
+  S.listas = await carregarListas(fs, db);
 }
 
 // Carga completa: cache do dia → Firebase → último cache válido.
@@ -154,16 +161,16 @@ function renderPub() {
   const I = visiveis(S.itens).filter(i => !i.teste || S.user); // demonstração só logado; privado/grupos conforme perfil
   const U = unidades(I), conc = U.filter(feito).length, atrasadas = U.filter(i => stOf(i) === "atrasado").length;
   const med = pctAcoes(I);
-  kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "do prêmio IGMA"], [`${conc}/${U.length}`, "entregas concluídas (ações e metas sem ações)", "k-ok"], [med + "%", "andamento (entregas concluídas ÷ total)"], [I.filter(i => !i.prazo).length, "sem prazo definido"]]);
+  kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "do prêmio IGMA"], [`${conc}/${U.length}`, "entregas concluídas (folhas: subações, ações e metas sem filhas)", "k-ok"], [med + "%", "andamento (entregas concluídas ÷ total)"], [I.filter(i => !i.prazo).length, "sem prazo definido"]]);
   $("#pubEixos").innerHTML = S.eixos.map(e => { const x = I.filter(i => i.eixo === e.id); const p = pctAcoes(x);
     return `<div><span><b style="text-align:left">${e.id}</b> · ${esc(e.nome)}</span><div class="bar"><i style="width:${p}%"></i></div><b>${p}% · ${x.length}</b></div>`; }).join("");
   const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
   $("#pubSec tbody").innerHTML = us.map(u => { const x = I.filter(i => uKey(i.secretaria) === u); const p = pctAcoes(x);
-    return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Itens">${x.length}</td><td data-l="Concluídos">${contFeitas(x)}</td><td data-l="Andamento médio">${p}%</td></tr>`; }).join("");
+    return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Metas e ações">${x.length}</td><td data-l="Concluídos">${contFeitas(x)}</td><td data-l="Andamento médio">${p}%</td></tr>`; }).join("");
   const cont = {}; I.forEach(i => (i.ods || []).forEach(n => cont[n] = (cont[n] || 0) + 1));
   const maxO = Math.max(1, ...Object.values(cont));
   $("#pubOds").innerHTML = (S.ods || []).filter(o => cont[o.numero]).map(o => `<div><span>${odsChips([o.numero])} ${esc(o.nome)}</span><div class="bar"><i style="width:${cont[o.numero] / maxO * 100}%"></i></div><b>${cont[o.numero]}</b></div>`).join("")
-    + `<p class="small">${I.filter(i => !(i.ods || []).length).length} itens sem ODS (sem relação clara; não se força vínculo). Um item pode ter mais de uma ODS.</p>`;
+    + `<p class="small">${I.filter(i => !(i.ods || []).length).length} metas e ações sem ODS (sem relação clara; não se força vínculo). Uma meta ou ação pode ter mais de uma ODS.</p>`;
   renderLista();
 }
 function card(i, restrito) {
@@ -172,10 +179,10 @@ function card(i, restrito) {
   return `<div class="card clicavel" style="--c:${c}" data-det="${esc(i.id)}" role="button" tabindex="0" title="Abrir detalhe">
     <div style="display:flex;gap:10px;align-items:baseline">${restrito && pv.prioridade ? `<span class="pri">#${pv.prioridade}</span>` : ""}<span class="id">${esc(i.id)}</span>${stChip(i)}${i.teste ? '<span class="tag demo">demonstração</span>' : ""}</div>
     <div class="t">${esc(i.titulo)}</div>
-    <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}<span class="tag">${i.origem === "plano_governo" ? "Plano de Governo " + esc(i.compromisso) : "Prêmio IGMA"}</span><span class="tag">${i.nivel === "meta" ? "Meta" : "Ação"}</span><span class="tag">${esc(i.eixo)}</span></div>
+    <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}<span class="tag">${i.origem === "plano_governo" ? "Plano de Governo " + esc(i.compromisso) : "Prêmio IGMA"}</span><span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo)}</span></div>
     ${(i.ods || []).length ? `<div class="meta">${odsChips(i.ods)}</div>` : ""}
     <div class="meta"><span>Prazo: ${fmtData(i.prazo)}</span>${(i.indicadores || []).length ? `<span>IGMA: ${i.indicadores.map(esc).join(", ")}</span>` : ""}</div>
-    <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${i.nivel === "meta" ? pctOf(i) + "% das ações concluídas" : (feito(i) ? "Feito" : "Não feito")}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
+    <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${temFilhas(i.id) ? pctOf(i) + "% das " + (i.nivel === "meta" ? "ações" : "subações") + " concluídas" : (feito(i) ? "Feito" : "Não feito")}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
     ${restrito && podeEditar(i) ? `<button class="btn ghost" data-ed="${esc(i.id)}">Atualizar</button>` : ""}
   </div>`;
 }
@@ -193,8 +200,8 @@ function bateBusca(i, q) {
 function renderLista() {
   const f = { e: $("#fEixo").value, s: $("#fSec").value, o: $("#fOrig").value, st: $("#fSt").value, ods: +$("#fOds").value || 0 };
   const r = visiveis(S.itens).filter(i => bateBusca(i, $("#fBusca").value) && (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || (i.ods || []).includes(f.ods)));
-  $("#pubCount").textContent = `${r.length} itens`;
-  $("#pubLista").innerHTML = r.map(i => card(i, !!S.user)).join("") || '<p class="small">Nenhum item com esses filtros.</p>';
+  $("#pubCount").textContent = `${r.length} metas, ações e subações`;
+  $("#pubLista").innerHTML = r.map(i => card(i, !!S.user)).join("") || '<p class="small">Nenhuma meta, ação ou subação com esses filtros.</p>';
 }
 
 // ---------- plano de governo ----------
@@ -213,20 +220,20 @@ function renderRes() {
   if (!S.user) return;
   const I = visiveis(S.itens), atr = I.filter(i => stOf(i) === "atrasado");
   $("#resImp").innerHTML = painelImportacao();
-  kpis("#resKpi", [[I.length, "itens"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
+  kpis("#resKpi", [[I.length, "metas, ações e subações"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
   // Qualidade do cadastro e ciclo de atualização, por secretaria (o que falta para cobrar com registro).
   const dias = d => d ? Math.max(0, Math.round((new Date(HOJE) - new Date(String(d).slice(0, 10))) / 864e5)) : null;
   const usC = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
   $("#resCad").innerHTML = usC.map(u => { const x = I.filter(i => uKey(i.secretaria) === u && !i.teste);
     const ult = x.map(i => i.atualizado_em).filter(Boolean).sort().pop(); const d = dias(ult);
     const semR = x.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, semP = x.filter(i => !i.prazo).length, semPr = x.filter(i => !(S.priv[i.id] || {}).prioridade).length;
-    return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Itens">${x.length}</td><td data-l="Sem responsável">${semR}</td><td data-l="Sem prazo">${semP}</td><td data-l="Sem prioridade">${semPr}</td><td data-l="Última atualização">${ult ? fmtData(String(ult).slice(0, 10)) : "—"}${d !== null && d > 30 ? ' <span class="tag demo">' + d + ' dias</span>' : ""}</td></tr>`; }).join("");
+    return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Metas e ações">${x.length}</td><td data-l="Sem responsável">${semR}</td><td data-l="Sem prazo">${semP}</td><td data-l="Sem prioridade">${semPr}</td><td data-l="Última atualização">${ult ? fmtData(String(ult).slice(0, 10)) : "—"}${d !== null && d > 30 ? ' <span class="tag demo">' + d + ' dias</span>' : ""}</td></tr>`; }).join("");
   const por = {}; atr.forEach(i => { const u = uKey(i.secretaria); por[u] = por[u] || { n: 0, d: 0 }; por[u].n++; por[u].d += diasAtraso(i); });
   const ord = Object.entries(por).sort((a, b) => b[1].d - a[1].d), max = Math.max(1, ...ord.map(x => x[1].d));
   $("#resAtrSec").className = "bars atr";
-  $("#resAtrSec").innerHTML = ord.map(([u, v]) => `<div><span>${chip(u)}</span><div class="bar"><i style="width:${v.d / max * 100}%"></i></div><b>${v.n} · ${v.d} d</b></div>`).join("") || '<p class="small">Nenhum item atrasado.</p>';
+  $("#resAtrSec").innerHTML = ord.map(([u, v]) => `<div><span>${chip(u)}</span><div class="bar"><i style="width:${v.d / max * 100}%"></i></div><b>${v.n} · ${v.d} d</b></div>`).join("") || '<p class="small">Nenhuma ação ou meta atrasada.</p>';
   $("#resAtr tbody").innerHTML = atr.filter(i => bateBusca(i, $("#rBusca")?.value)).sort((a, b) => diasAtraso(b) - diasAtraso(a)).map(i => { const pv = S.priv[i.id] || {};
-    return `<tr><td data-l="Item"><b>${esc(i.id)}</b> ${esc(i.titulo)}${i.teste ? ' <span class="tag demo">demonstração</span>' : ""}</td><td data-l="Secretaria">${chip(i.secretaria)}</td><td data-l="Responsável">${esc(pv.responsavel_nome || "a definir")}</td><td data-l="Prazo">${fmtData(i.prazo)}</td><td data-l="Dias de atraso"><b>${diasAtraso(i)}</b></td><td data-l="Atualizado">${fmtData((i.atualizado_em || "").slice(0, 10)) }</td></tr>`; }).join("") || '<tr><td colspan="6">Nenhum item atrasado.</td></tr>';
+    return `<tr><td data-l="Ação / meta"><b>${esc(i.id)}</b> ${esc(i.titulo)}${i.teste ? ' <span class="tag demo">demonstração</span>' : ""}</td><td data-l="Secretaria">${chip(i.secretaria)}</td><td data-l="Responsável">${esc(pv.responsavel_nome || "a definir")}</td><td data-l="Prazo">${fmtData(i.prazo)}</td><td data-l="Dias de atraso"><b>${diasAtraso(i)}</b></td><td data-l="Atualizado">${fmtData((i.atualizado_em || "").slice(0, 10)) }</td></tr>`; }).join("") || '<tr><td colspan="6">Nenhuma ação ou meta atrasada.</td></tr>';
   const sel = $("#rSec");
   if (!sel.options.length) { const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
     sel.innerHTML = us.map(u => `<option value="${u}">${esc(uNome(u))}</option>`).join(""); sel.value = (S.perfil && S.perfil.secretaria) || (us.includes("SSA") ? "SSA" : us[0]); sel.onchange = renderPri; }
@@ -259,24 +266,31 @@ function kpiHTML(k) {
     barra = `<div class="pbar"><i style="width:${p}%"></i></div><div class="meta"><span>base ${base} → atual ${atual} → meta ${meta} ${esc(k.unidade || "")} (${p}% do caminho)</span></div>`;
   }
   return `<div class="kpi-det"><b>${ouDef(k.nome)}</b>
-    <div class="meta"><span>Unidade: ${ouDef(k.unidade)}</span><span>Linha de base: ${base ?? "a definir"}</span><span>Meta: ${meta ?? "a definir"}</span><span>Valor atual: ${atual ?? "a definir"}</span><span>Fonte: ${ouDef(k.fonte)}</span></div>${barra}</div>`;
+    <div class="meta"><span>Unidade: ${ouDef(k.unidade)}</span><span>Linha de base: ${base ?? "a definir"}</span><span>Meta: ${meta ?? "a definir"}</span><span>Valor atual: ${atual ?? "a definir"}</span><span>Fonte: ${ouDef(k.fonte)}</span><span>Periodicidade: ${ouDef(k.periodicidade)}</span></div>${barra}</div>`;
 }
 let detalhando = null;
 async function abrirDetalhe(id) {
   const i = S.itens.find(x => x.id === id); if (!i || !podeVer(i)) return;
   detalhando = i;
   const pv = S.priv[i.id] || {}, restrito = !!S.user, p = pctOf(i);
-  const filhas = S.itens.filter(x => x.meta_pai === i.id);
+  const filhas = filhasDe(i);
+  const mae = i.nivel === "subacao" ? S.itens.find(x => x.id === i.acao_pai) : i.meta_pai ? S.itens.find(x => x.id === i.meta_pai) : null;
+  const avo = mae && mae.nivel === "acao" && mae.meta_pai ? S.itens.find(x => x.id === mae.meta_pai) : null;
+  const eixo = S.eixos.find(e => e.id === i.eixo);
+  const trilha = [eixo ? `Eixo ${esc(eixo.id)} · ${esc(eixo.nome)}` : "Sem eixo",
+    ...(avo ? [`Meta ${esc(avo.id)}`] : []), ...(mae ? [`${nivelNome(mae)} ${esc(mae.id)}`] : []),
+    `${nivelNome(i)} ${esc(i.id)}`].join(" → ");
   const resp = [...(pv.responsaveis || []), pv.responsavel_nome].filter(Boolean);
   const prosp = feito(i) ? "Concluída" : i.prazo
     ? (stOf(i) === "atrasado" ? `Prazo vencido há ${diasAtraso(i)} dia(s) — prospecção a redefinir com a secretaria` : `Conclusão prevista até ${fmtData(i.prazo)}`)
     : "a definir (sem prazo cadastrado)";
   $("#detConteudo").innerHTML = `
-    <div class="meta"><span class="id">${esc(i.id)}</span>${stChip(i)}<span class="tag">${i.nivel === "meta" ? "Meta" : "Ação"}</span><span class="tag">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
+    <div class="meta"><span class="id">${esc(i.id)}</span>${stChip(i)}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
     <h3>${esc(i.titulo || "sem título")}</h3>
+    <p class="small trilha">${trilha}</p>
     ${i.entregavel ? `<p><b>Entregável:</b> ${esc(i.entregavel)}</p>` : ""}
     <div class="pbar"><i style="width:${p}%"></i></div>
-    <div class="meta"><span>Andamento: ${i.nivel === "meta" && filhas.length ? `${filhas.filter(feito).length} de ${filhas.length} ações feitas (${p}%)` : feito(i) ? "Feito (100%)" : "Não feito (0%)"}</span></div>
+    <div class="meta"><span>Andamento: ${filhas.length ? `${filhas.filter(x => pctOf(x) === 100).length} de ${filhas.length} ${i.nivel === "meta" ? "ações" : "subações"} feitas (${p}%)` : feito(i) ? "Feito (100%)" : "Não feito (0%)"}</span></div>
     <h4>KPIs</h4>${(i.kpis || []).length ? i.kpis.map(kpiHTML).join("") : "<p>KPI a definir</p>"}
     <div class="det-grid">
       <span><b>Início/registro:</b> ${ouDef(i.criado_em ? fmtData(String(i.criado_em).slice(0, 10)) : null)}</span>
@@ -290,9 +304,12 @@ async function abrirDetalhe(id) {
       <span><b>Compromisso:</b> ${ouDef(i.compromisso)}</span>
       <span><b>Indicadores IGMA:</b> ${(i.indicadores || []).length ? i.indicadores.map(esc).join(", ") : "a definir"}</span>
     </div>
+    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${pctOf(f)}% ${stChip(f)}</li>`).join("")}</ul>` : ""}
     ${(i.ods || []).length ? `<h4>ODS</h4><div class="meta">${odsChips(i.ods)}</div>` : ""}
     ${restrito ? `<h4>Evidência</h4><p>${ouDef(pv.evidencia)}</p><h4>Histórico</h4><div id="detHist"><p class="small">carregando…</p></div>` : `<p class="meta"><span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span></p>`}`;
   $("#detEditar").hidden = !(restrito && podeEditar(i));
+  $("#detSub").hidden = !(restrito && podeEditar(i) && i.nivel !== "subacao");
+  $("#detSub").textContent = i.nivel === "meta" ? "+ Ação" : "+ Subação";
   $("#dlgDetalhe").showModal();
   if (restrito && S.fb) {
     try {
@@ -307,9 +324,17 @@ async function abrirDetalhe(id) {
 let editando = null;
 function kpiLinha(k = {}) {
   const d = document.createElement("div"); d.className = "kpi-linha";
-  d.innerHTML = ["nome|Nome do KPI", "unidade|Unidade", "linha_base|Linha de base", "meta|Meta", "valor_atual|Valor atual", "fonte|Fonte"]
-    .map(x => { const [c, r] = x.split("|"); return `<label>${r} <input data-kpi="${c}" value="${esc(k[c] ?? "")}"></label>`; }).join("")
-    + `<button type="button" class="btn ghost" data-kpi-del>Remover</button>`;
+  const L = S.listas || LISTAS_PADRAO;
+  d.innerHTML = `<label>KPI/Indicador <input data-kpi="nome" list="dlKpis" value="${esc(k.nome ?? "")}" placeholder="selecione ou digite"></label>
+    <datalist id="dlKpis">${(L.indicadores_kpi || []).map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+    <label data-sel="unidade">Unidade ${selectHTML(L.unidades_medida, k.unidade || "%")}</label>
+    <label>Linha de base <input data-kpi="linha_base" type="number" step="any" value="${esc(k.linha_base ?? "")}"></label>
+    <label>Meta <input data-kpi="meta" type="number" step="any" value="${esc(k.meta ?? "")}"></label>
+    <label>Valor atual <input data-kpi="valor_atual" type="number" step="any" value="${esc(k.valor_atual ?? "")}"></label>
+    <label data-sel="fonte">Fonte ${selectHTML(L.fontes, k.fonte || "")}</label>
+    <label data-sel="periodicidade">Periodicidade ${selectHTML(L.periodicidades, k.periodicidade || "")}</label>
+    <button type="button" class="btn ghost" data-kpi-del>Remover</button>`;
+  ligarOutro(d);
   d.querySelector("[data-kpi-del]").onclick = () => d.remove();
   return d;
 }
@@ -317,6 +342,7 @@ function lerKpis() {
   return [...document.querySelectorAll("#eKpis .kpi-linha")].map(d => {
     const o = {}; d.querySelectorAll("[data-kpi]").forEach(inp => { const v = inp.value.trim();
       o[inp.dataset.kpi] = ["linha_base", "meta", "valor_atual"].includes(inp.dataset.kpi) ? (v === "" ? null : +v) : (v || null); });
+    d.querySelectorAll("[data-sel]").forEach(l => o[l.dataset.sel] = valorSelecionavel(l));
     return o;
   }).filter(k => k.nome);
 }
@@ -339,17 +365,31 @@ function abrirEdicao(id) {
   $("#eSt").innerHTML = [["nao_iniciado", "Não feito"], ["concluido", "Feito"], ["suspenso", "Suspenso"]].map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
   $("#eSt").value = ["concluido", "suspenso"].includes(i.status) ? i.status : "nao_iniciado";
   // Meta com ações: o andamento vem das ações; o status da meta não é editado à mão.
-  $("#eSt").disabled = i.nivel === "meta" && temFilhas(i.id); $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
+  $("#eSt").disabled = temFilhas(i.id); // com filhas, andamento vem de baixo $("#ePz").value = i.prazo || ""; $("#ePr").value = pv.prioridade || "";
   $("#eRn").value = pv.responsavel_nome || ""; $("#eRe").value = pv.responsavel_email || ""; $("#eEv").value = pv.evidencia || ""; $("#eNt").value = "";
   $("#eValor").value = i.valor_disponibilizado ?? ""; $("#eSecretario").value = i.secretario_responsavel || "";
-  $("#eVis").value = visOf(i); $("#eGrupos").value = (i.grupos || []).join(", ");
+  $("#eVis").value = visOf(i);
+  const L = S.listas || LISTAS_PADRAO;
+  $("#eGruposLista").innerHTML = (L.grupos || []).map(g =>
+    `<label class="resp-item"><input type="checkbox" data-grupo="${esc(g)}" ${(i.grupos || []).includes(g) ? "checked" : ""}> ${esc(g)}</label>`).join("");
+  $("#eGruposOutro").value = (i.grupos || []).filter(g => !(L.grupos || []).includes(g)).join(", ");
+  $("#eEixo").innerHTML = `<option value="">Sem eixo</option>` + S.eixos.map(e => `<option value="${esc(e.id)}">${esc(e.id)} · ${esc(e.nome)}</option>`).join("");
+  $("#eEixo").value = i.eixo || "";
+  $("#eSecretaria").innerHTML = Object.values(S.sec).sort((a, b) => a.nome.localeCompare(b.nome))
+    .map(u => `<option value="${esc(u.codigo)}">${esc(u.nome)}</option>`).join("");
+  $("#eSecretaria").value = i.secretaria || "";
+  $("#eOdsLista").innerHTML = (S.ods || []).map(o =>
+    `<label class="resp-item"><input type="checkbox" data-ods="${o.numero}" ${(i.ods || []).includes(o.numero) ? "checked" : ""}> ODS ${o.numero} · ${esc(o.nome)}</label>`).join("");
+  $("#dlSecretarios").innerHTML = [...new Set([...(L.secretarios || []), ...S.usuarios.map(u => u.nome).filter(Boolean)])]
+    .map(n => `<option value="${esc(n)}">`).join("");
   $("#eKpis").innerHTML = ""; (i.kpis || []).forEach(k => $("#eKpis").appendChild(kpiLinha(k)));
   $("#eRespBusca").value = ""; carregarUsuarios().then(() => renderResp(pv));
   document.querySelectorAll("#dlgEdit .adm").forEach(e => e.hidden = !isAdmin()); $("#eErro").hidden = true;
   $("#dlgEdit").showModal();
 }
 async function salvarEdicao(ev) {
-  ev.preventDefault(); const i = editando, { fs, db } = S.fb || {};
+  ev.preventDefault();
+  if (ev.submitter && ev.submitter.id !== "eOk") { $("#dlgEdit").close(); return; } const i = editando, { fs, db } = S.fb || {};
   if (!fs) { $("#eErro").textContent = "Sem conexão com o Firebase."; $("#eErro").hidden = false; return; }
   if ($("#eSt").value === "concluido" && !$("#eEv").value.trim()) { $("#eErro").textContent = "Para marcar como Feito, registre a evidência (link ou descrição do documento)."; $("#eErro").hidden = false; return; }
   const agora = new Date().toISOString(), pc = $("#eSt").value === "concluido" ? 100 : 0; // binário: percentual calculado
@@ -357,7 +397,11 @@ async function salvarEdicao(ev) {
     kpis: lerKpis(), valor_disponibilizado: $("#eValor").value === "" ? null : +$("#eValor").value,
     secretario_responsavel: $("#eSecretario").value.trim() || null };
   if (isAdmin()) { pub.prazo = $("#ePz").value || null; pub.visibilidade = $("#eVis").value;
-    pub.grupos = $("#eVis").value === "grupos" ? $("#eGrupos").value.split(",").map(x => x.trim()).filter(Boolean) : []; }
+    pub.eixo = $("#eEixo").value || null; pub.secretaria = $("#eSecretaria").value || i.secretaria;
+    pub.ods = [...document.querySelectorAll("[data-ods]:checked")].map(x => +x.dataset.ods);
+    pub.grupos = $("#eVis").value === "grupos"
+      ? [...document.querySelectorAll("[data-grupo]:checked")].map(x => x.dataset.grupo)
+        .concat($("#eGruposOutro").value.split(",").map(x => x.trim()).filter(Boolean)) : []; }
   const priv = { evidencia: $("#eEv").value.trim() || null,
     responsaveis: [...document.querySelectorAll("[data-resp]:checked")].map(x => x.dataset.resp) };
   if (isAdmin()) Object.assign(priv, { prioridade: +$("#ePr").value || null, responsavel_nome: $("#eRn").value.trim() || null, responsavel_email: $("#eRe").value.trim() || null });
@@ -371,6 +415,36 @@ async function salvarEdicao(ev) {
     try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
     $("#dlgEdit").close(); renderTudo();
   } catch (e) { $("#eErro").textContent = "Não foi possível salvar: " + e.message; $("#eErro").hidden = false; }
+}
+
+async function criarSubacao(ev) {
+  ev.preventDefault();
+  const pai = detalhando, { fs, db } = S.fb || {};
+  if (!pai || !fs) return;
+  const titulo = $("#subNome").value.trim();
+  if (!titulo) { $("#subErro").textContent = "Informe o título."; $("#subErro").hidden = false; return; }
+  const nivel = pai.nivel === "meta" ? "acao" : "subacao";
+  const id = (nivel === "acao" ? "AC-" : "SUB-") + Date.now().toString(36).toUpperCase();
+  const agora = new Date().toISOString();
+  const novo = { origem: pai.origem || "lancamento", compromisso: pai.compromisso || null, titulo,
+    secretaria: pai.secretaria, corresponsaveis: pai.corresponsaveis || [], nivel,
+    meta_pai: nivel === "acao" ? pai.id : (pai.meta_pai || null),
+    acao_pai: nivel === "subacao" ? pai.id : null,
+    eixo: pai.eixo || null, indicadores: pai.indicadores || [], ods: pai.ods || [], ods_status: pai.ods_status || "proposta",
+    prazo: $("#subPrazo").value || null, status: "nao_iniciado", percentual: 0, tem_evidencia: false,
+    teste: false, kpis: [], valor_disponibilizado: null, secretario_responsavel: pai.secretario_responsavel || null,
+    visibilidade: visOf(pai), grupos: pai.grupos || [], criado_em: agora, atualizado_em: agora };
+  try {
+    const lote = fs.writeBatch(db);
+    lote.set(fs.doc(db, "itens", id), novo);
+    lote.set(fs.doc(db, "itens_privado", id), { responsavel_nome: $("#subResp").value.trim() || null, responsavel_email: null, prioridade: null, evidencia: null, responsaveis: [] });
+    await lote.commit();
+    await fs.addDoc(fs.collection(db, "itens_privado", id, "historico"),
+      { data: fs.serverTimestamp(), quem: S.user.email, mudanca: { criado: true, nivel, pai: pai.id }, nota: nivel === "acao" ? "ação criada a partir da meta" : "subação criada a partir da ação" });
+    S.itens.push({ id, ...novo }); S.priv[id] = { responsavel_nome: $("#subResp").value.trim() || null };
+    try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
+    $("#dlgSub").close(); renderTudo(); abrirDetalhe(id);
+  } catch (e) { $("#subErro").textContent = "Não foi possível criar: " + e.message; $("#subErro").hidden = false; }
 }
 
 // ---------- login ----------
@@ -426,6 +500,20 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
     const c = e.target.closest("[data-det]"); if (c) abrirDetalhe(c.dataset.det); });
   document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches?.("[data-det]")) abrirDetalhe(e.target.dataset.det); });
   $("#detFechar").onclick = () => $("#dlgDetalhe").close();
+  // Fechar/cancelar NUNCA valida nem salva (bug: botão Cancelar submetia o form method=dialog
+  // e o listener de salvar rodava, prendendo o diálogo aberto).
+  $("#eCancel").onclick = () => $("#dlgEdit").close();
+  $("#lCancel").onclick = () => $("#dlgLogin").close();
+  $("#subCancel").onclick = () => $("#dlgSub").close();
+  document.addEventListener("click", e => { const a = e.target.closest("[data-det-link]");
+    if (a) { e.preventDefault(); $("#dlgDetalhe").close(); abrirDetalhe(a.dataset.detLink); } });
+  $("#detSub").onclick = () => { if (!detalhando) return;
+    $("#subTit").textContent = detalhando.nivel === "meta" ? "Nova ação" : "Nova subação";
+    $("#subPai").textContent = `${nivelNome(detalhando)} ${detalhando.id} · ${detalhando.titulo}`;
+    $("#subNome").value = ""; $("#subPrazo").value = ""; $("#subResp").value = ""; $("#subErro").hidden = true;
+    $("#dlResponsaveis").innerHTML = S.usuarios.map(u => `<option value="${esc(u.nome || u.email)}">`).join("");
+    $("#dlgDetalhe").close(); $("#dlgSub").showModal(); };
+  $("#fSub").addEventListener("submit", criarSubacao);
   $("#detEditar").onclick = () => { $("#dlgDetalhe").close(); if (detalhando) abrirEdicao(detalhando.id); };
   $("#eKpiAdd").onclick = () => $("#eKpis").appendChild(kpiLinha());
   $("#eRespBusca").addEventListener("input", () => renderResp(S.priv[editando?.id] || {}));

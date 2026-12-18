@@ -1,5 +1,5 @@
 const ABAS = [
-  ["tproj", "O projeto"], ["tmetas", "Eixos, metas e ações"], ["tgov", "Governança"], ["tmet", "Metodologia"],
+  ["tproj", "O projeto"], ["tmetas", "Eixos, metas, ações e subações"], ["tgov", "Governança"], ["tmet", "Metodologia"],
   ["tsec", "Por secretaria"], ["tpg", "Plano de Governo × IGMA"],
   ["tig", "IGMA × Secretarias"], ["tppa", "PPA"], ["tcro", "Implantação"],
 ];
@@ -645,8 +645,8 @@ function arvore() {
   return eixos.map(e => {
     const doEixo = I.filter(i => (i.eixo || "SEM") === e.id);
     const metas = doEixo.filter(i => i.nivel === "meta").map(m => ({ id: m.id, tipo: "meta", item: m, titulo: m.titulo,
-      acoes: doEixo.filter(a => a.meta_pai === m.id) }));
-    const soltos = doEixo.filter(i => i.nivel !== "meta" && !(i.meta_pai && porId[i.meta_pai]));
+      acoes: doEixo.filter(a => a.meta_pai === m.id && a.nivel !== "subacao") }));
+    const soltos = doEixo.filter(i => i.nivel !== "meta" && i.nivel !== "subacao" && !(i.meta_pai && porId[i.meta_pai]));
     const grupos = {};
     soltos.forEach(i => { const k = i.compromisso ? "PG-AREA-" + String(i.compromisso).split(".")[0] : "OUTROS"; (grupos[k] = grupos[k] || []).push(i); });
     Object.entries(grupos).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })).forEach(([k, acoes]) => metas.push({
@@ -657,9 +657,13 @@ function arvore() {
     return { ...e, metas };
   });
 }
-const unidadesDe = m => m.semAcoes ? [m.item] : m.acoes;
+const mFilhas = i => M.itens.filter(x => i.nivel === "meta" ? (x.meta_pai === i.id && x.nivel !== "subacao") : x.acao_pai === i.id);
+const mPct = (i, p = 0) => { const f = p < 4 ? mFilhas(i) : [];
+  return f.length ? Math.round(f.reduce((a, x) => a + mPct(x, p + 1), 0) / f.length) : (mFeito(i) ? 100 : 0); };
+const mFolhas = arr => arr.flatMap(i => { const f = mFilhas(i); return f.length ? mFolhas(f) : [i]; });
+const unidadesDe = m => mFolhas(m.semAcoes ? [m.item] : m.acoes);
 const pctDe = arr => arr.length ? Math.round(arr.filter(mFeito).length / arr.length * 100) : 0;
-const barraM = (arr) => { const p = pctDe(arr); return `<div class="barra"><i style="width:${p}%"></i></div><p class="detalhe">${arr.filter(mFeito).length} de ${arr.length} ações feitas · ${p}%</p>`; };
+const barraM = (arr) => { const p = pctDe(arr); return `<div class="barra"><i style="width:${p}%"></i></div><p class="detalhe">${arr.filter(mFeito).length} de ${arr.length} entregas feitas (subações/ações) · ${p}%</p>`; };
 
 function migalhas(e, m) {
   const partes = [`<a href="#tmetas">Eixos</a>`];
@@ -669,7 +673,7 @@ function migalhas(e, m) {
 }
 
 async function vMetas() {
-  $("#app").innerHTML = heroInterno("met", "Do eixo à ação", "Eixos, metas e ações", "Escolha um eixo para ver as metas; escolha uma meta para ver as ações; escolha uma ação para ver a ficha completa: o que é, para que serve, KPI, orçamento, datas e responsável.")
+  $("#app").innerHTML = heroInterno("met", "Do eixo à subação", "Eixos, metas, ações e subações", "Escolha um eixo para ver as metas; escolha uma meta para ver as ações; escolha uma ação para ver suas subações e a ficha completa: o que é, para que serve, KPI, orçamento, datas e responsável.")
     + `<section class="bloco" id="metasBloco"><p class="aviso">Carregando metas e ações…</p></section>`;
   try { await carregarMetas(); } catch (e) {
     $("#metasBloco").innerHTML = `<p class="aviso"><strong>Não foi possível ler as metas e ações no Firebase.</strong> ${esc(e.message)}. Recarregue em instantes.</p>`; return;
@@ -677,7 +681,7 @@ async function vMetas() {
   const [, eId, mId] = location.hash.replace("#", "").split("/").map(decodeURIComponent);
   const A = arvore(), e = A.find(x => x.id === eId), m = e && e.metas.find(x => x.id === mId);
   if (eId) requestAnimationFrame(() => document.getElementById("metasBloco")?.scrollIntoView({ block: "start" }));
-  const rodape = `<p class="ajuda">Classificação de eixo e ODS proposta pelo CGGI, em validação. Andamento binário: cada ação é feita ou não feita; a meta mostra a fração das suas ações feitas. Dados lidos em ${mData(M.lido)} ${String(M.lido).slice(11, 16)}.</p>`;
+  const rodape = `<p class="ajuda">Classificação de eixo e ODS proposta pelo CGGI, em validação. Andamento binário: cada subação/ação é feita ou não feita; a ação mostra a fração das subações e a meta, a das ações. Dados lidos em ${mData(M.lido)} ${String(M.lido).slice(11, 16)}.</p>`;
   if (!e) { // nível 1: eixos
     $("#metasBloco").innerHTML = migalhas() + `<div class="grade-cartoes eixos-grade">${A.map(x => { const u = x.metas.flatMap(unidadesDe);
       return `<a class="cartao-texto nav-card" href="#tmetas/${encodeURIComponent(x.id)}"><span class="complemento">${esc(x.id === "SEM" ? "—" : "Eixo " + x.id.replace("E", ""))}</span>
@@ -696,7 +700,7 @@ async function vMetas() {
   // nível 3: ações da meta
   const lista = m.semAcoes ? [m.item] : m.acoes;
   $("#metasBloco").innerHTML = migalhas(e, m) + `<h3>${esc(m.titulo)}</h3>
-    ${m.item ? `<p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(m.item.id)}">Ver a ficha da meta</button></p>` : `<p class="ajuda">Estes itens do Plano de Governo não têm meta-mãe; estão agrupados pela área do Plano dentro do eixo.</p>`}
+    ${m.item ? `<p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(m.item.id)}">Ver a ficha da meta</button></p>` : `<p class="ajuda">Estas ações do Plano de Governo não têm meta-mãe; estão agrupados pela área do Plano dentro do eixo.</p>`}
     <p class="texto-largo"><b>ODS da meta</b> (soma das ODS das ações): ${odsChips(odsUniao([m.item, ...m.acoes].filter(Boolean)))}</p>
     <div class="lista-acoes">${lista.map(a => { const [cl, st] = mStatus(a);
       return `<button type="button" class="acao-linha" data-ficha="${esc(a.id)}"><span class="st-m st-${cl}">${st}</span>
@@ -707,21 +711,21 @@ const nomeUnidade = cod => { const u = (D.secretarias || []).find(s => s.codigo 
 const nomeIndicador = cod => { const x = D.indicadores.find(i => i.codigo === String(cod).split(" ")[0]); return x ? `${x.codigo} · ${x.nome}` : cod; };
 
 function fichaHTML(i) {
-  const [cl, st] = mStatus(i), filhas = M.itens.filter(x => x.meta_pai === i.id);
+  const [cl, st] = mStatus(i), filhas = mFilhas(i);
   const comp = i.compromisso ? D.compromissos.find(c => c.codigo === i.compromisso) : null;
-  const mae = i.meta_pai ? M.itens.find(x => x.id === i.meta_pai) : null;
+  const mae = i.nivel === "subacao" ? M.itens.find(x => x.id === i.acao_pai) : i.meta_pai ? M.itens.find(x => x.id === i.meta_pai) : null;
   const inds = (i.indicadores || []).length ? i.indicadores : (mae?.indicadores || []); // ação herda os indicadores da meta
   const kpis = (i.kpis || []).length ? i.kpis.map(k => `<li><b>${mDef(k.nome)}</b> — base ${mDef(k.linha_base)} · atual ${mDef(k.valor_atual)} · meta ${mDef(k.meta)} ${esc(k.unidade || "")}${k.fonte ? ` · fonte: ${esc(k.fonte)}` : ""}</li>`).join("")
     : inds.length ? inds.map(c => `<li>${esc(nomeIndicador(c))} <span class="ajuda">(indicador do IGMA${mae && !(i.indicadores || []).length ? " da meta" : ""}; linha de base e meta a definir)</span></li>`).join("") : "<li>KPI a definir</li>";
   const odsN = n => { const o = M.ods.find(x => x.numero === n); return o ? `ODS ${n} · ${esc(o.nome)}` : `ODS ${n}`; };
-  const odsLista = i.nivel === "meta" && filhas.length ? odsUniao([i, ...filhas]) : (i.ods || []);
-  return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${i.nivel === "meta" ? "Meta" : "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag">${esc(i.eixo)}</span>` : ""}</div>
+  const odsLista = filhas.length ? odsUniao([i, ...mFolhas(filhas)]) : (i.ods || []);
+  return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag">${esc(i.eixo)}</span>` : ""}</div>
     <h3>${esc(i.titulo)}</h3>
     <dl class="ficha-dl">
       <dt>O que é</dt><dd>${esc(i.titulo)}${i.entregavel ? `<br><span class="ajuda">Entregável: ${esc(i.entregavel)}</span>` : ""}</dd>
       <dt>Para que serve</dt><dd>${comp ? `Cumpre o compromisso <b>${esc(comp.codigo)}</b> do Plano de Governo: ${esc(comp.titulo)}.` : mae ? `Contribui para a meta <button type="button" class="link-botao" data-ficha="${esc(mae.id)}">${esc(mae.id)} · ${esc(mae.titulo)}</button>, necessária ao prêmio IGMA (Prêmio Band Cidades Excelentes); move os indicadores abaixo.` : i.origem === "premio_igma" ? "Meta necessária ao prêmio IGMA (Prêmio Band Cidades Excelentes): move os indicadores abaixo." : mDef(i.observacao)}${i.observacao && comp ? `<br><span class="ajuda">${esc(i.observacao)}</span>` : ""}</dd>
       <dt>KPI</dt><dd><ul class="ficha-kpi">${kpis}</ul></dd>
-      <dt>Andamento</dt><dd>${i.nivel === "meta" && filhas.length ? `${filhas.filter(mFeito).length} de ${filhas.length} ações feitas (${pctDe(filhas)}%)` : st}</dd>
+      <dt>Andamento</dt><dd>${filhas.length ? `${filhas.filter(f => mPct(f) === 100).length} de ${filhas.length} ${i.nivel === "meta" ? "ações" : "subações"} feitas (${mPct(i)}%)` : st}</dd>
       <dt>Orçamento</dt><dd>${mValor(i.valor_disponibilizado)}</dd>
       <dt>Data de entrada</dt><dd>${mData(i.criado_em)}</dd>
       <dt>Prazo</dt><dd>${mData(i.prazo)}</dd>
@@ -731,7 +735,7 @@ function fichaHTML(i) {
       <dt>Evidência</dt><dd>${i.tem_evidencia ? "registrada" : "não registrada"}</dd>
       <dt>ODS</dt><dd>${odsLista.length ? odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ") : "sem ODS (sem relação clara)"}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
     </dl>
-    ${i.nivel === "meta" && filhas.length ? `<h4>Ações desta meta</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mStatus(f)[1]}</li>`).join("")}</ul>` : ""}
+    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mStatus(f)[1]}</li>`).join("")}</ul>` : ""}
     <p class="ajuda">Dados pessoais (nome e e-mail de quem executa) e evidências ficam na área restrita do <a href="acompanhamento.html">acompanhamento</a>.</p>`;
 }
 document.addEventListener("click", ev => {

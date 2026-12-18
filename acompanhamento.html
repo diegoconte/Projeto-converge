@@ -30,14 +30,14 @@
   <!-- PÚBLICA -->
   <section id="vPub" class="panel on">
     <h1>Andamento das metas e ações</h1>
-    <p class="lead">Itens do Plano de Governo que são cobráveis e ações necessárias ao prêmio IGMA, organizados pelos 5 eixos. Os dados por pessoa ficam só na área restrita.</p>
+    <p class="lead">Metas e ações do Plano de Governo que são cobráveis e ações necessárias ao prêmio IGMA, organizados pelos 5 eixos. Os dados por pessoa ficam só na área restrita.</p>
     <div id="pubKpi" class="kpis"></div>
     <h2>Por eixo</h2><div id="pubEixos" class="bars"></div>
     <h2>Por Objetivo de Desenvolvimento Sustentável (ODS)</h2>
     <p class="small">Classificação proposta pelo CGGI, em validação. Contagem de metas e ações por ODS.</p>
     <div id="pubOds" class="bars"></div>
-    <h2>Por secretaria</h2><div class="tw"><table class="mx" id="pubSec"><thead><tr><th>Unidade</th><th>Itens</th><th>Concluídos</th><th>Andamento médio</th></tr></thead><tbody></tbody></table></div>
-    <h2>Itens</h2>
+    <h2>Por secretaria</h2><div class="tw"><table class="mx" id="pubSec"><thead><tr><th>Unidade</th><th>Metas e ações</th><th>Concluídos</th><th>Andamento médio</th></tr></thead><tbody></tbody></table></div>
+    <h2>Metas, ações e subações</h2>
     <div class="filt">
       <label>Buscar <input type="search" id="fBusca" placeholder="título, código, secretaria…"></label>
       <label>Eixo <select id="fEixo"><option value="">Todos</option></select></label>
@@ -54,7 +54,7 @@
   <!-- PLANO -->
   <section id="vPlano" class="panel">
     <h1>Plano de Governo: o que entra no acompanhamento</h1>
-    <p class="lead">Os 129 compromissos continuam no plano. Só os que pedem uma entrega, um resultado ou um estudo viram item cobrável. Os demais têm outro destino e não desaparecem.</p>
+    <p class="lead">Os 129 compromissos continuam no plano. Só os que pedem uma entrega, um resultado ou um estudo viram meta ou ação cobrável. Os demais têm outro destino e não desaparecem.</p>
     <div id="planoKpi" class="kpis"></div>
     <div id="planoDest" class="dest"></div>
     <p class="aviso">Classificação proposta pelo CGGI, em validação.</p>
@@ -67,9 +67,9 @@
     <div id="resKpi" class="kpis"></div>
     <h2>Cadastro e ciclo de atualização</h2>
     <p class="small">Sem responsável, prazo e prioridade não há como cobrar. Destaque: unidade sem atualização há mais de 30 dias.</p>
-    <div class="tw"><table class="mx" id="resCadT"><thead><tr><th>Unidade</th><th>Itens</th><th>Sem responsável</th><th>Sem prazo</th><th>Sem prioridade</th><th>Última atualização</th></tr></thead><tbody id="resCad"></tbody></table></div>
+    <div class="tw"><table class="mx" id="resCadT"><thead><tr><th>Unidade</th><th>Metas e ações</th><th>Sem responsável</th><th>Sem prazo</th><th>Sem prioridade</th><th>Última atualização</th></tr></thead><tbody id="resCad"></tbody></table></div>
     <h2>Atrasos por secretaria</h2><div id="resAtrSec" class="bars"></div>
-    <h2>Itens atrasados</h2><div class="tw"><table class="mx" id="resAtr"><thead><tr><th>Item</th><th>Secretaria</th><th>Responsável</th><th>Prazo</th><th>Dias de atraso</th><th>Atualizado</th></tr></thead><tbody></tbody></table></div>
+    <h2>Ações e metas atrasadas</h2><div class="tw"><table class="mx" id="resAtr"><thead><tr><th>Ação / meta</th><th>Secretaria</th><th>Responsável</th><th>Prazo</th><th>Dias de atraso</th><th>Atualizado</th></tr></thead><tbody></tbody></table></div>
     <h2>Prioridades da secretaria</h2>
     <div class="filt"><label>Buscar <input type="search" id="rBusca" placeholder="título, código, responsável…"></label><label>Secretaria <select id="rSec"></select></label></div>
     <div id="resPri" class="cards"></div>
@@ -81,7 +81,7 @@
   <label>E-mail <input type="email" id="lEmail" required autocomplete="username"></label>
   <label>Senha <input type="password" id="lSenha" required autocomplete="current-password"></label>
   <p id="lErro" class="erro" hidden></p>
-  <menu><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button id="lOk" class="btn" value="default">Entrar</button></menu>
+  <menu><button type="button" id="lCancel" class="btn ghost">Cancelar</button><button id="lOk" class="btn" value="default">Entrar</button></menu>
 </form></dialog>
 
 <dialog id="dlgEdit"><form method="dialog" id="fEdit">
@@ -95,9 +95,12 @@
     <label class="full">Evidência (link ou descrição) <input type="text" id="eEv"></label>
     <label class="full">Nota desta atualização <input type="text" id="eNt"></label>
     <label>Valor disponibilizado (R$) <input type="number" id="eValor" min="0" step="0.01" placeholder="vazio = a vincular ao PPA"></label>
-    <label>Secretário responsável <input type="text" id="eSecretario" placeholder="a definir"></label>
+    <label>Secretário responsável <input type="text" id="eSecretario" list="dlSecretarios" placeholder="selecione ou digite"><datalist id="dlSecretarios"></datalist></label>
     <label class="adm">Visibilidade <select id="eVis"><option value="publico">Público</option><option value="privado">Privado (só admin)</option><option value="grupos">Grupos selecionados</option></select></label>
-    <label class="adm">Grupos (separados por vírgula) <input type="text" id="eGrupos" placeholder="ex.: gestao, saude"></label>
+    <div class="adm"><b>Grupos</b><div id="eGruposLista"></div><label>Outro grupo <input type="text" id="eGruposOutro" placeholder="opcional"></label></div>
+    <label class="adm">Eixo <select id="eEixo"></select></label>
+    <label class="adm">Setor responsável <select id="eSecretaria"></select></label>
+    <div class="adm full"><b>ODS</b><div id="eOdsLista" class="ods-checks"></div></div>
     <div class="full"><b>Responsáveis cadastrados</b> <span class="small">(busca em usuarios; seleção múltipla)</span>
       <input type="search" id="eRespBusca" placeholder="buscar nome ou e-mail…" style="width:100%">
       <div id="eRespLista" class="resp-lista"></div></div>
@@ -106,11 +109,21 @@
       <button type="button" class="btn ghost" id="eKpiAdd">+ Adicionar KPI</button></div>
   </div>
   <p id="eErro" class="erro" hidden></p>
-  <menu><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button id="eOk" class="btn" value="default">Salvar</button></menu>
+  <menu><button type="button" id="eCancel" class="btn ghost">Fechar sem salvar</button><button id="eOk" class="btn" value="default">Salvar</button></menu>
 </form></dialog>
 
 <dialog id="dlgDetalhe"><div id="detConteudo"></div>
-  <menu><button class="btn ghost" id="detFechar">Fechar</button><button class="btn" id="detEditar" hidden>Atualizar</button></menu></dialog>
+  <menu><button class="btn ghost" id="detFechar">Fechar</button><button class="btn ghost" id="detSub" hidden>+ Subação</button><button class="btn" id="detEditar" hidden>Atualizar</button></menu></dialog>
+
+<dialog id="dlgSub"><form id="fSub">
+  <h3 id="subTit">Nova subação</h3>
+  <p class="small" id="subPai"></p>
+  <label>Subação * <input type="text" id="subNome" required placeholder="passo pequeno e verificável, ex.: treinar 20 professores"></label>
+  <label>Prazo <input type="date" id="subPrazo"></label>
+  <label>Responsável (nome) <input type="text" id="subResp" list="dlResponsaveis" placeholder="selecione ou digite"><datalist id="dlResponsaveis"></datalist></label>
+  <p id="subErro" class="erro" hidden></p>
+  <menu><button type="button" id="subCancel" class="btn ghost">Fechar sem salvar</button><button class="btn" id="subOk">Criar subação</button></menu>
+</form></dialog>
 
 <dialog id="dlgErro"><h3>Não foi possível carregar</h3>
   <p id="erroMsg"></p><p class="small">Código do erro: <code id="erroCodigo"></code></p>
