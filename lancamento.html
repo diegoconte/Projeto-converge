@@ -4,31 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lançamento de metas — Projeto Converge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="hero compacto">
-  <div class="hero-inner">
-    <div class="hero-topo">
-      <span class="selo"><span class="brasao" aria-hidden="true">🏛️</span> Horizontina · RS</span>
-      <span class="orgao">Projeto Converge · CGGI</span>
+<div class="topo-fixo">
+<header class="cabecalho">
+  <div class="cabecalho-inner">
+    <a class="marca" href="index.html#tproj" aria-label="Prefeitura de Horizontina — Projeto Converge">
+      <span class="marca-prefeitura">Prefeitura de<br>Horizontina</span>
+      <span class="marca-divisor" aria-hidden="true"></span>
+      <span class="marca-projeto">Projeto<br>Converge</span>
+    </a>
+    <div class="cabecalho-lado">
+      <span class="cabecalho-orgao">Comitê Gestor de Governança<br>e Inovação — CGGI</span>
     </div>
-    <h1>🎯 Lançamento de metas</h1>
-    <p class="subtitulo">Acesso restrito a administradores — cada meta nasce com responsável, prazo e evidência esperada.</p>
   </div>
 </header>
 
 <div class="tabbar">
   <div class="tabbar-inner">
     <nav class="abas" aria-label="Navegação">
-      <a href="index.html#tproj">← Voltar ao painel</a>
+      <a href="index.html#tproj">O projeto</a>
+      <a href="index.html#tpg">Plano de Governo × IGMA</a>
       <a href="lancamento.html" class="ativa">Lançar meta</a>
     </nav>
   </div>
 </div>
+</div>
+
+<section class="faixa-titulo">
+  <div class="faixa-titulo-inner">
+    <p class="kicker">Acesso restrito · administradores</p>
+    <h1>Lançamento de metas</h1>
+    <p>Cada meta nasce com responsável, prazo e evidência esperada. Sem isso, não é meta — é intenção.</p>
+  </div>
+</section>
 
 <main>
-  <section class="bloco" aria-labelledby="titulo-acesso">
+  <section class="bloco" style="padding-bottom:0" aria-labelledby="titulo-acesso">
+    <div class="painel" style="margin-top:0">
     <div class="secao-cabeca"><span class="eyebrow">Acesso restrito</span><h2 id="titulo-acesso">Acesso</h2></div>
     <p id="estado-acesso" class="aviso">Verificando login…</p>
     <div class="filtros">
@@ -47,9 +64,11 @@
     <p class="ajuda">Entrar não basta: a conta precisa da permissão de administrador
       (<code>admin</code>) no Firebase. Sem ela, o formulário fica bloqueado e as
       regras do Firestore recusam a gravação.</p>
+    </div>
   </section>
 
   <section class="bloco" aria-labelledby="titulo-meta">
+    <div class="painel" style="margin-top:0">
     <div class="secao-cabeca"><span class="eyebrow">Nova meta</span><h2 id="titulo-meta">Registrar meta</h2><p>Compromisso, responsável, prazo e evidência — sem isso, não é meta, é intenção.</p></div>
     <form id="form-meta" class="formulario">
       <label>Compromisso do Plano de Governo *
@@ -93,14 +112,24 @@
       <button id="salvar-meta" type="submit" disabled>Salvar meta no Firestore</button>
       <p id="estado-salvar" role="status" aria-live="polite"></p>
     </form>
+    </div>
   </section>
 </main>
 
-<footer><div class="rodape-caixa">
-  <p>As metas são gravadas na coleção <code>metas</code> do Firestore
-    (<code>projeto-converge</code>), com autor e data do lançamento.
-    Leitura e escrita dessa coleção: somente administradores.</p>
-</div></footer>
+<footer>
+  <div class="rodape-inner">
+    <div class="rodape-marca">
+      <span class="marca-prefeitura">Prefeitura de<br>Horizontina</span>
+      <span class="marca-divisor" aria-hidden="true"></span>
+      <span class="marca-projeto">Projeto<br>Converge</span>
+    </div>
+    <div class="rodape-texto">
+      <p>As metas são gravadas na coleção <code>metas</code> do Firestore
+        (<code>projeto-converge</code>), com autor e data do lançamento.</p>
+      <p>Leitura e escrita dessa coleção: somente administradores.</p>
+    </div>
+  </div>
+</footer>
 
 <script src="firebase-config.js"></script>
 <script type="module" src="lancamento.js"></script>

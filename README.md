@@ -120,3 +120,18 @@ resolve bem se cada um ficar com arquivos/secretarias diferentes por vez.
    tenta ler o Firestore e cai para os JSON se o banco estiver vazio,
    incompleto ou inacessível. Nenhum dado escrito ainda; escrita só depois
    do Auth com admin. Ver `FIREBASE.md` para regras e ordem da migração.
+
+## Identidade visual (18/12/2026)
+
+Design refeito espelhando a página de referência do Claude (Raquel):
+cabeçalho branco fixo com marca condensada “Prefeitura de Horizontina |
+Projeto Converge”, abas em texto com sublinhado na cor de cada aba, hero
+fotográfico com véu azul-marinho, título condensado branco (Oswald),
+chamada amarela (#f5c518), fundo lavanda claro (#ecebf4), cartões brancos
+de raio amplo, heros internos sólidos na cor de cada aba e diagrama do
+guarda-chuva desenhado em SVG. Sem emoji e sem gradiente decorativo.
+
+A foto aérea de Horizontina do hero é carregada de URL externa no
+`styles.css` (a integração de publicação não sobe arquivo binário);
+há cópia local em `assets/horizontina-aerea.jpg` — ao publicar pelo
+Git/VS Code, subir a foto junto e trocar a URL do CSS pelo caminho local.
