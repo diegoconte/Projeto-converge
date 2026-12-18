@@ -593,13 +593,14 @@ function nivelGestao(n) {
 addEventListener("hashchange", () => {
   const m = location.hash.match(/^#vRes\/(\w+)$/);
   if (m && NIVEL_GESTAO[m[1]]) { mostrar("vRes"); nivelGestao(m[1]); }
-  else if (location.hash === "#vRes") nivelGestao(null);
+  else if (location.hash === "#vRes") { mostrar("vRes"); nivelGestao(null); }
+  else if (location.hash === "#vPlano") mostrar("vPlano");
 });
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-nivel-gestao]"); if (!b) return;
   location.hash = "vRes/" + b.dataset.nivelGestao;
 });
-function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.setAttribute("aria-selected", t.dataset.t === id)); document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === id)); try { if (!location.hash.startsWith("#" + id + "/")) history.replaceState(null, "", "#" + id + location.search.replace(/^\?/, "?")); } catch (e) {} }
+function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.setAttribute("aria-selected", t.dataset.t === id)); document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === id)); try { if (!location.hash.startsWith("#" + id + "/")) history.replaceState(null, "", location.pathname + location.search + "#" + id); } catch (e) {} }
 
 // ---------- início ----------
 (async function () {

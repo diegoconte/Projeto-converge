@@ -4,12 +4,12 @@
    tudo é prefixado com .painel- / .grafico- e o deslocamento do conteúdo
    é um padding no body com a classe .com-painel (posta pelo js/painel.js). */
 
-:root{--painel-largura:228px}
+:root{--painel-largura:228px;--painel-recolhido:64px}
 
 .painel-lateral{
   position:fixed;inset:0 auto 0 0;width:var(--painel-largura);z-index:60;
   background:#262262;color:#fff;display:flex;flex-direction:column;
-  padding:22px 16px 18px;overflow-y:auto;
+  padding:22px 10px 18px;overflow-y:auto;overflow-x:hidden;transition:width .2s ease;
   box-shadow:2px 0 14px rgba(29,27,58,.18);
 }
 .painel-marca{font-family:"Bebas Neue",Impact,"Arial Narrow",sans-serif;
@@ -74,3 +74,18 @@
 .grafico-traco.executado{border-top-color:#1f6b3a}
 .grafico-traco.meta{border-top-style:dashed}
 .grafico-traco.ouro{border-top-color:#c9a227}
+
+/* Recolhido: só ícones; mouse por cima (ou foco) abre com os nomes */
+.painel-nav a{display:flex;align-items:center;gap:12px;white-space:nowrap}
+.painel-icone{flex:0 0 24px;text-align:center;font-size:19px;line-height:1}
+.painel-marca{display:flex;align-items:center;gap:12px;white-space:nowrap}
+.painel-marca-icone{flex:0 0 24px;text-align:center}
+@media (min-width:1024px){
+  .painel-lateral{width:var(--painel-recolhido)}
+  .painel-lateral:hover,.painel-lateral:focus-within{width:var(--painel-largura)}
+  .painel-rotulo,.painel-marca-texto,.painel-rodape{opacity:0;transition:opacity .15s ease}
+  .painel-lateral:hover .painel-rotulo,.painel-lateral:focus-within .painel-rotulo,
+  .painel-lateral:hover .painel-marca-texto,.painel-lateral:focus-within .painel-marca-texto,
+  .painel-lateral:hover .painel-rodape,.painel-lateral:focus-within .painel-rodape{opacity:1}
+  body.com-painel{padding-left:var(--painel-recolhido)}
+}

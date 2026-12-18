@@ -4,12 +4,18 @@
 // pública não carrega este script.
 (function () {
   var LINKS = [
-    { href: "index.html#tproj", rotulo: "O projeto", pagina: "index.html", hash: "#tproj" },
-    { href: "index.html#tmetas", rotulo: "Eixos, metas e ações", pagina: "index.html", hash: "#tmetas" },
-    { href: "acompanhamento.html?gestao=1#vRes", rotulo: "Gestão (restrito)", pagina: "acompanhamento.html", hash: "#vRes" },
-    { href: "acompanhamento.html?gestao=1#vPlano", rotulo: "Plano de Governo (interno)", pagina: "acompanhamento.html", hash: "#vPlano" },
-    { href: "lancamento.html", rotulo: "Lançar meta", pagina: "lancamento.html", hash: "" },
-    { href: "admin.html", rotulo: "Administração", pagina: "admin.html", hash: "" }
+    { href: "index.html#tproj", rotulo: "O projeto", icone: "⌂", pagina: "index.html", hash: "#tproj" },
+    { href: "index.html#tmetas", rotulo: "Eixos, metas, ações e subações", icone: "◎", pagina: "index.html", hash: "#tmetas" },
+    { href: "index.html#tgov", rotulo: "Governança", icone: "⬡", pagina: "index.html", hash: "#tgov" },
+    { href: "index.html#tmet", rotulo: "Metodologia", icone: "☰", pagina: "index.html", hash: "#tmet" },
+    { href: "index.html#tsec", rotulo: "Por secretaria", icone: "▦", pagina: "index.html", hash: "#tsec" },
+    { href: "index.html#tig", rotulo: "IGMA × Secretarias", icone: "◈", pagina: "index.html", hash: "#tig" },
+    { href: "index.html#tppa", rotulo: "PPA", icone: "$", pagina: "index.html", hash: "#tppa" },
+    { href: "index.html#tcro", rotulo: "Implantação", icone: "➤", pagina: "index.html", hash: "#tcro" },
+    { href: "acompanhamento.html?gestao=1#vRes", rotulo: "Gestão (restrito)", icone: "▤", pagina: "acompanhamento.html", hash: "#vRes" },
+    { href: "acompanhamento.html?gestao=1#vPlano", rotulo: "Plano de Governo (interno)", icone: "▣", pagina: "acompanhamento.html", hash: "#vPlano" },
+    { href: "lancamento.html", rotulo: "Lançar meta", icone: "+", pagina: "lancamento.html", hash: "" },
+    { href: "admin.html", rotulo: "Administração", icone: "⚙", pagina: "admin.html", hash: "" }
   ];
 
   function paginaAtual() {
@@ -43,7 +49,7 @@
     var marca = document.createElement("a");
     marca.className = "painel-marca";
     marca.href = "index.html#tproj";
-    marca.innerHTML = "Projeto<br>Converge<small>Horizontina · CGGI</small>";
+    marca.innerHTML = "<span class=\"painel-marca-icone\" aria-hidden=\"true\">C</span><span class=\"painel-marca-texto\">Projeto<br>Converge<small>Horizontina · CGGI</small></span>";
     lateral.appendChild(marca);
 
     var nav = document.createElement("nav");
@@ -52,7 +58,24 @@
     LINKS.forEach(function (l) {
       var a = document.createElement("a");
       a.href = l.href;
-      a.textContent = l.rotulo;
+      a.title = l.rotulo;
+      a.setAttribute("aria-label", l.rotulo);
+      a.innerHTML = "<span class=\"painel-icone\" aria-hidden=\"true\">" + l.icone +
+        "</span><span class=\"painel-rotulo\">" + l.rotulo + "</span>";
+      a.addEventListener("click", function (ev) {
+        if (l.pagina !== paginaAtual() || !l.hash) return; // outra página: navegação normal
+        ev.preventDefault();
+        fechar();
+        if (l.pagina === "acompanhamento.html") {
+          // As abas da gestão trocam por botão (mostrar), não por hashchange:
+          // clicar no botão correspondente alterna Gestão × Plano sempre.
+          var botaoAba = document.querySelector("button.tab[data-t=\"" + l.hash.slice(1) + "\"]");
+          if (botaoAba) { botaoAba.click(); marcarAtivo(nav); return; }
+        }
+        if (location.hash === l.hash) window.scrollTo({ top: 0 });
+        else location.hash = l.hash; // index: app.js ouve hashchange e troca a aba
+        marcarAtivo(nav);
+      });
       nav.appendChild(a);
     });
     lateral.appendChild(nav);
