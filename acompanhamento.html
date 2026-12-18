@@ -39,6 +39,7 @@
     <h2>Por secretaria</h2><div class="tw"><table class="mx" id="pubSec"><thead><tr><th>Unidade</th><th>Itens</th><th>Concluídos</th><th>Andamento médio</th></tr></thead><tbody></tbody></table></div>
     <h2>Itens</h2>
     <div class="filt">
+      <label>Buscar <input type="search" id="fBusca" placeholder="título, código, secretaria…"></label>
       <label>Eixo <select id="fEixo"><option value="">Todos</option></select></label>
       <label>Secretaria <select id="fSec"><option value="">Todas</option></select></label>
       <label>Origem <select id="fOrig"><option value="">Todas</option><option value="plano_governo">Plano de Governo</option><option value="premio_igma">Prêmio IGMA</option></select></label>
@@ -67,7 +68,7 @@
     <h2>Atrasos por secretaria</h2><div id="resAtrSec" class="bars"></div>
     <h2>Itens atrasados</h2><div class="tw"><table class="mx" id="resAtr"><thead><tr><th>Item</th><th>Secretaria</th><th>Responsável</th><th>Prazo</th><th>Dias de atraso</th><th>Atualizado</th></tr></thead><tbody></tbody></table></div>
     <h2>Prioridades da secretaria</h2>
-    <div class="filt"><label>Secretaria <select id="rSec"></select></label></div>
+    <div class="filt"><label>Buscar <input type="search" id="rBusca" placeholder="título, código, responsável…"></label><label>Secretaria <select id="rSec"></select></label></div>
     <div id="resPri" class="cards"></div>
   </section>
 </main>

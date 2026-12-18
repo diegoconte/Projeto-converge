@@ -147,9 +147,20 @@ function card(i, restrito) {
     ${restrito && podeEditar(i) ? `<button class="btn ghost" data-ed="${esc(i.id)}">Atualizar</button>` : ""}
   </div>`;
 }
+
+// Busca textual abrangente: sem acento, vários termos (todos precisam bater).
+const normTxt = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function bateBusca(i, q) {
+  const termos = normTxt(q).split(/\s+/).filter(Boolean); if (!termos.length) return true;
+  const pv = S.priv[i.id] || {};
+  const alvo = normTxt([i.id, i.titulo, i.entregavel, i.compromisso, i.eixo, uNome(uKey(i.secretaria)),
+    (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" "),
+    pv.responsavel_nome, STATUS[stOf(i)]].join(" "));
+  return termos.every(t => alvo.includes(t));
+}
 function renderLista() {
   const f = { e: $("#fEixo").value, s: $("#fSec").value, o: $("#fOrig").value, st: $("#fSt").value, ods: +$("#fOds").value || 0 };
-  const r = S.itens.filter(i => (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || (i.ods || []).includes(f.ods)));
+  const r = S.itens.filter(i => bateBusca(i, $("#fBusca").value) && (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || (i.ods || []).includes(f.ods)));
   $("#pubCount").textContent = `${r.length} itens`;
   $("#pubLista").innerHTML = r.map(i => card(i, !!S.user)).join("") || '<p class="small">Nenhum item com esses filtros.</p>';
 }
@@ -175,7 +186,7 @@ function renderRes() {
   const ord = Object.entries(por).sort((a, b) => b[1].d - a[1].d), max = Math.max(1, ...ord.map(x => x[1].d));
   $("#resAtrSec").className = "bars atr";
   $("#resAtrSec").innerHTML = ord.map(([u, v]) => `<div><span>${chip(u)}</span><div class="bar"><i style="width:${v.d / max * 100}%"></i></div><b>${v.n} · ${v.d} d</b></div>`).join("") || '<p class="small">Nenhum item atrasado.</p>';
-  $("#resAtr tbody").innerHTML = atr.sort((a, b) => diasAtraso(b) - diasAtraso(a)).map(i => { const pv = S.priv[i.id] || {};
+  $("#resAtr tbody").innerHTML = atr.filter(i => bateBusca(i, $("#rBusca")?.value)).sort((a, b) => diasAtraso(b) - diasAtraso(a)).map(i => { const pv = S.priv[i.id] || {};
     return `<tr><td data-l="Item"><b>${esc(i.id)}</b> ${esc(i.titulo)}${i.teste ? ' <span class="tag demo">demonstração</span>' : ""}</td><td data-l="Secretaria">${chip(i.secretaria)}</td><td data-l="Responsável">${esc(pv.responsavel_nome || "a definir")}</td><td data-l="Prazo">${fmtData(i.prazo)}</td><td data-l="Dias de atraso"><b>${diasAtraso(i)}</b></td><td data-l="Atualizado">${fmtData((i.atualizado_em || "").slice(0, 10)) }</td></tr>`; }).join("") || '<tr><td colspan="6">Nenhum item atrasado.</td></tr>';
   const sel = $("#rSec");
   if (!sel.options.length) { const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
@@ -184,7 +195,7 @@ function renderRes() {
 }
 function renderPri() {
   const u = $("#rSec").value;
-  const x = S.itens.filter(i => uKey(i.secretaria) === u).sort((a, b) => ((S.priv[a.id] || {}).prioridade || 999) - ((S.priv[b.id] || {}).prioridade || 999) || (a.nivel === "meta" ? -1 : 1));
+  const x = S.itens.filter(i => uKey(i.secretaria) === u && bateBusca(i, $("#rBusca")?.value)).sort((a, b) => ((S.priv[a.id] || {}).prioridade || 999) - ((S.priv[b.id] || {}).prioridade || 999) || (a.nivel === "meta" ? -1 : 1));
   $("#resPri").innerHTML = x.map(i => card(i, true)).join("");
 }
 
@@ -269,6 +280,8 @@ function mostrar(id) { document.querySelectorAll(".tab").forEach(t => t.setAttri
   $("#fOds").innerHTML += S.ods.map(o => `<option value="${o.numero}">ODS ${o.numero} · ${esc(o.nome)}</option>`).join("");
   $("#fSt").innerHTML += Object.entries(STATUS).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
   [$("#fEixo"), $("#fSec"), $("#fOrig"), $("#fSt"), $("#fOds")].forEach(s => s.onchange = renderLista);
+  $("#fBusca").addEventListener("input", renderLista);
+  $("#rBusca").addEventListener("input", renderRes);
   document.addEventListener("click", e => { const b = e.target.closest("[data-ed]"); if (b) abrirEdicao(b.dataset.ed); });
   $("#fEdit").addEventListener("submit", salvarEdicao);
   const us = [...new Set(S.itens.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
