@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Acompanhamento – Projeto Converge · Horizontina</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/acompanhamento.css">
+</head>
+<body>
+<header class="top"><div class="wrap brand">
+  <span class="pm">Prefeitura de Horizontina</span><span class="pn">Projeto Converge · Acompanhamento</span>
+  <span class="sp"></span>
+  <span id="quem" class="small"></span>
+  <button id="btnLogin" class="btn">Entrar</button><button id="btnSair" class="btn ghost" hidden>Sair</button>
+</div>
+<nav class="wrap tabs" role="tablist">
+  <button class="tab" data-t="vPub" aria-selected="true">Visão pública</button>
+  <button class="tab" data-t="vPlano">Plano de Governo: o que é cobrável</button>
+  <button class="tab" data-t="vRes" id="tabRes" hidden>Gestão (restrito)</button>
+</nav></header>
+
+<main class="wrap">
+  <p id="fonte" class="small fonte"></p>
+
+  <!-- PÚBLICA -->
+  <section id="vPub" class="panel on">
+    <h1>Andamento das metas e ações</h1>
+    <p class="lead">Itens do Plano de Governo que são cobráveis e ações necessárias ao prêmio IGMA, organizados pelos 5 eixos. Os dados por pessoa ficam só na área restrita.</p>
+    <div id="pubKpi" class="kpis"></div>
+    <h2>Por eixo</h2><div id="pubEixos" class="bars"></div>
+    <h2>Por secretaria</h2><div class="tw"><table class="mx" id="pubSec"><thead><tr><th>Unidade</th><th>Itens</th><th>Concluídos</th><th>Andamento médio</th></tr></thead><tbody></tbody></table></div>
+    <h2>Itens</h2>
+    <div class="filt">
+      <label>Eixo <select id="fEixo"><option value="">Todos</option></select></label>
+      <label>Secretaria <select id="fSec"><option value="">Todas</option></select></label>
+      <label>Origem <select id="fOrig"><option value="">Todas</option><option value="plano_governo">Plano de Governo</option><option value="premio_igma">Prêmio IGMA</option></select></label>
+      <label>Status <select id="fSt"><option value="">Todos</option></select></label>
+      <span id="pubCount" class="small"></span>
+    </div>
+    <div id="pubLista" class="cards"></div>
+    <p class="aviso">Classificação proposta pelo CGGI, em validação com as secretarias.</p>
+  </section>
+
+  <!-- PLANO -->
+  <section id="vPlano" class="panel">
+    <h1>Plano de Governo: o que entra no acompanhamento</h1>
+    <p class="lead">Os 129 compromissos continuam no plano. Só os que pedem uma entrega, um resultado ou um estudo viram item cobrável. Os demais têm outro destino e não desaparecem.</p>
+    <div id="planoKpi" class="kpis"></div>
+    <div id="planoDest" class="dest"></div>
+    <p class="aviso">Classificação proposta pelo CGGI, em validação.</p>
+  </section>
+
+  <!-- RESTRITA -->
+  <section id="vRes" class="panel">
+    <h1>Gestão e acompanhamento</h1>
+    <div id="resKpi" class="kpis"></div>
+    <h2>Atrasos por secretaria</h2><div id="resAtrSec" class="bars"></div>
+    <h2>Itens atrasados</h2><div class="tw"><table class="mx" id="resAtr"><thead><tr><th>Item</th><th>Secretaria</th><th>Responsável</th><th>Prazo</th><th>Dias de atraso</th><th>Atualizado</th></tr></thead><tbody></tbody></table></div>
+    <h2>Prioridades da secretaria</h2>
+    <div class="filt"><label>Secretaria <select id="rSec"></select></label></div>
+    <div id="resPri" class="cards"></div>
+  </section>
+</main>
+
+<dialog id="dlgLogin"><form method="dialog" id="fLogin">
+  <h3>Entrar</h3>
+  <label>E-mail <input type="email" id="lEmail" required autocomplete="username"></label>
+  <label>Senha <input type="password" id="lSenha" required autocomplete="current-password"></label>
+  <p id="lErro" class="erro" hidden></p>
+  <menu><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button id="lOk" class="btn" value="default">Entrar</button></menu>
+</form></dialog>
+
+<dialog id="dlgEdit"><form method="dialog" id="fEdit">
+  <h3 id="eTit"></h3>
+  <div class="grid2">
+    <label>Status <select id="eSt"></select></label>
+    <label>Andamento (%) <input type="number" id="ePc" min="0" max="100" step="5"></label>
+    <label class="adm">Prazo <input type="date" id="ePz"></label>
+    <label class="adm">Prioridade na secretaria <input type="number" id="ePr" min="1" step="1"></label>
+    <label class="adm full">Responsável (nome) <input type="text" id="eRn"></label>
+    <label class="adm full">Responsável (e-mail) <input type="email" id="eRe"></label>
+    <label class="full">Evidência (link ou descrição) <input type="text" id="eEv"></label>
+    <label class="full">Nota desta atualização <input type="text" id="eNt"></label>
+  </div>
+  <p id="eErro" class="erro" hidden></p>
+  <menu><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button id="eOk" class="btn" value="default">Salvar</button></menu>
+</form></dialog>
+
+<footer><div class="wrap"><p><b>Prefeitura Municipal de Horizontina/RS</b> · Comitê Gestor de Governança e Inovação (CGGI)</p>
+<p>Horizontina, meu lugar para viver e empreender.</p>
+<p>Produto elaborado pelos servidores Raquel Luciene Sawitzki Callegaro e Diego Conte e apresentado ao CGGI e à gestão.</p></div></footer>
+<script type="module" src="js/acompanhamento.js"></script>
+</body>
+</html>
