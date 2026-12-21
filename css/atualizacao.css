@@ -1,0 +1,49 @@
+/* Módulo Atualização (Diego 21/12/2026): tudo que o usuário pode editar,
+   em árvore eixo → meta → ação → subação, com andamento facilitado dentro
+   da própria ação/subação. */
+.atualizacao-intro{background:#fff;border:1px solid var(--line);border-left:7px solid var(--ind);
+  border-radius:16px;padding:16px 18px;margin:16px 0}
+.atualizacao-intro p{margin:4px 0;color:var(--soft)}
+.atualizacao-filtros{display:flex;flex-wrap:wrap;gap:12px;align-items:end;background:#fff;
+  border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:14px 0}
+.atualizacao-filtros label{display:flex;flex-direction:column;gap:4px;font-size:13px;
+  font-weight:700;color:var(--ind)}
+.atualizacao-filtros input,.atualizacao-filtros select{font:inherit;font-size:15px;
+  padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.atualizacao-filtros .so-pendentes{flex-direction:row;align-items:center;gap:8px;padding-bottom:10px}
+.atualizacao-contagem{font-weight:700;color:var(--ind)}
+.atualizacao-eixo{margin:22px 0}
+.atualizacao-eixo>h2{border-bottom-color:var(--eixo,#262262)}
+.atualizacao-meta{margin:14px 0 14px 10px;border-left:3px solid var(--eixo,#262262);padding-left:14px}
+.atualizacao-acao{margin:12px 0 12px 18px;border-left:2px solid #dcdbe8;padding-left:14px}
+.atualizacao-subacoes{margin-left:18px;border-left:2px dashed #dcdbe8;padding-left:14px}
+.atualizacao-card{background:#fff;border:1px solid var(--line);border-left:6px solid var(--eixo,#262262);
+  border-radius:14px;padding:14px 16px;margin:10px 0;display:grid;gap:7px}
+.atualizacao-card.contexto{background:#f5f5fa;border-style:dashed}
+.atualizacao-topo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.atualizacao-codigo{font:400 20px/1 "Bebas Neue",Impact,sans-serif;color:var(--ind)}
+.atualizacao-titulo{font-size:17px;font-weight:700;color:var(--ink)}
+.atualizacao-meta-linha{display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  font-size:13px;color:var(--soft)}
+.atualizacao-kpi{background:#f0eff8;border-radius:10px;padding:9px 12px;font-size:13.5px}
+.atualizacao-kpi b{color:var(--ind)}
+.andamento-rapido{border:2px solid var(--grn);background:#f2fbf5;border-radius:14px;
+  padding:12px 14px;margin-top:6px}
+.andamento-rapido h4{margin:0 0 4px;font:400 22px/1.05 "Bebas Neue",Impact,sans-serif;
+  letter-spacing:.5px;text-transform:uppercase;color:var(--grn)}
+.andamento-rapido p{margin:0 0 10px;font-size:13px;color:var(--soft)}
+.andamento-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.andamento-campos label{display:flex;flex-direction:column;gap:4px;font-size:13px;
+  font-weight:700;color:var(--ind)}
+.andamento-campos .larga{grid-column:1/-1}
+.andamento-campos input,.andamento-campos select,.andamento-campos textarea{
+  font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);
+  border-radius:8px;background:#fff;min-width:0}
+.andamento-acoes{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.andamento-msg{font-size:13.5px;font-weight:700}
+.andamento-msg.ok{color:#11643a}.andamento-msg.erro{color:#8f1d14}
+.atualizacao-vazio{background:#fff;border:1px solid var(--line);border-left:7px solid var(--gold);
+  border-radius:14px;padding:18px;margin:18px 0}
+@media(max-width:720px){
+  .atualizacao-meta,.atualizacao-acao,.atualizacao-subacoes{margin-left:4px;padding-left:10px}
+}

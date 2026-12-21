@@ -1058,6 +1058,13 @@ function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.se
   $("#erroFechar").onclick = () => $("#dlgErro").close();
   $("#fEdit").addEventListener("submit", salvarEdicao);
   renderTudo();
+  // "Editar completo" do módulo Atualização: ?editar=<id> abre a edição
+  // inteira do item (só se o perfil pode editar esse item).
+  const editarId = new URLSearchParams(location.search).get("editar");
+  if (editarId) {
+    const alvo = S.itens.find(x => x.id === editarId);
+    if (alvo && podeEditar(alvo)) abrirEdicao(editarId);
+  }
   const h = location.hash.slice(1);
   if (["vRes", "vPlano"].includes(h)) mostrar(h);
   const mg = location.hash.match(/^#vRes\/(\w+)$/);

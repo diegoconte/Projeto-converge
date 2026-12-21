@@ -1,0 +1,21 @@
+/* Sinalização de preenchimento (Diego 21/12/2026), igual em todos os
+   módulos de edição: obrigatório vazio em vermelho, opcional vazio em
+   amarelo clarinho; preenchido volta ao normal. A cor nunca é o único
+   sinal: a legenda e o selo "obrigatório/opcional" dizem o que preencher. */
+.legenda-campos{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;
+  margin:0 0 12px;padding:9px 12px;border:1px solid #dcdbe8;border-radius:10px;
+  background:#fff;color:#1d1b3a;font-size:13px;line-height:1.4;flex-basis:100%}
+.legenda-campos b{color:#262262}
+.legenda-campos .amostra{display:inline-block;width:22px;height:14px;border-radius:4px;
+  vertical-align:-2px;margin-right:6px;border:2px solid #b42318;background:#fff1f0}
+.legenda-campos .amostra-opcional{border-color:#d9a400;background:#fffbe6}
+.campo-obrigatorio-vazio{border-color:#b42318!important;background:#fff1f0!important;
+  box-shadow:0 0 0 1px #b42318 inset}
+.campo-opcional-vazio{border-color:#d9a400!important;background:#fffbe6!important}
+.campo-grupo-obrigatorio-vazio{border:2px solid #b42318!important;background:#fff1f0!important;
+  border-radius:10px;padding:8px}
+.campo-tipo{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;
+  font-size:11px;font-weight:700;line-height:1.5;vertical-align:1px;white-space:nowrap}
+.campo-tipo-obrigatorio{background:#b42318;color:#fff}
+.campo-tipo-opcional{background:#fff3bf;color:#6b4e00;border:1px solid #d9a400}
+label.campo-rotulo-obrigatorio{color:#8f1d14}

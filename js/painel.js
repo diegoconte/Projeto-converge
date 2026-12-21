@@ -12,6 +12,7 @@
     { href: "index.html#tig", rotulo: "IGMA × Secretarias", icone: "◈", pagina: "index.html", hash: "#tig" },
     { href: "index.html#tppa", rotulo: "PPA", icone: "$", pagina: "index.html", hash: "#tppa" },
     { href: "index.html#tcro", rotulo: "Implantação", icone: "➤", pagina: "index.html", hash: "#tcro" },
+    { href: "atualizacao.html", rotulo: "Atualização", icone: "✎", pagina: "atualizacao.html", hash: "", soEditavel: true },
     { href: "acompanhamento.html?gestao=1#vRes", rotulo: "Gestão (restrito)", icone: "▤", pagina: "acompanhamento.html", hash: "#vRes" },
     { href: "acompanhamento.html?gestao=1#vPlano", rotulo: "Plano de Governo (interno)", icone: "▣", pagina: "acompanhamento.html", hash: "#vPlano" },
     { href: "lancamento.html", rotulo: "Lançar meta", icone: "+", pagina: "lancamento.html", hash: "", soAdmin: true },
@@ -22,6 +23,9 @@
   var papelMarca = null;
   try { papelMarca = localStorage.getItem("converge-sessao"); } catch (e) {}
   if (papelMarca !== "admin") LINKS = LINKS.filter(function (l) { return !l.soAdmin; });
+  // Atualização é módulo de edição: visualizador (só vê) não recebe a porta.
+  if (papelMarca !== "admin" && papelMarca !== "secretaria")
+    LINKS = LINKS.filter(function (l) { return !l.soEditavel; });
 
   function paginaAtual() {
     var p = location.pathname.split("/").pop();
