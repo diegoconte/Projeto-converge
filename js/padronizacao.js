@@ -159,35 +159,31 @@
   }
 
 
-  // Árvore de processo (Diego 21/12/2026): toda subação tem ação, toda ação
-  // tem meta, toda meta tem indicador. Nomenclatura sempre em níveis:
-  // Indicador → Meta → Ação → Subação. Órfão nunca aparece solto: entra sob
-  // meta/ação/indicador de enquadramento nomeado pelo objetivo.
+  // Árvore de processo (Diego 21/12/2026): a hierarquia é
+  // eixo → meta → ação → subação. Indicador/KPI é atributo da meta (régua
+  // de medição), nunca nível da árvore. Órfão nunca aparece solto: entra sob
+  // meta/ação de enquadramento nomeada pelo objetivo.
   function codIndicador(c) { return String(c || "").trim().split(/\s+/)[0] || ""; }
-  function indicadorEnquadramento(i) {
-    var a = areaDe(i || {}), eixo = (i && i.eixo) || "SEM";
-    return { id: "IND-ENQ-" + eixo + "-" + (a || "GERAL"), codigo: "ENQ-" + eixo.replace(/^E/, ""),
-      nome: a ? AREAS[a].objetivo : (OBJETIVO_EIXO[eixo] || "Entregar o resultado combinado para a população"),
-      enquadramento: true, eixo: eixo };
-  }
+  // Indicador/KPI associado à meta (ou herdado das ações), só como atributo.
+  // Sem indicador cadastrado, devolve null — não inventa nível nem código.
   function indicadorDe(i, itens, catalogo) {
     var porId = {}; (itens || []).forEach(function (x) { porId[x.id] = x; });
     var atual = i, guarda = 0;
     while (atual && guarda++ < 6) {
       var cod = (atual.indicadores || []).map(codIndicador).filter(Boolean)[0];
-      if (cod) {
+      if (cod && !/^ENQ-/.test(cod)) {
         var cat = (catalogo || []).find(function (x) { return x.codigo === cod || x.id === cod; });
         return { id: "IND-" + cod, codigo: cod, nome: cat ? cat.nome : cod,
-          enquadramento: /^ENQ-/.test(cod), eixo: (i && i.eixo) || null };
+          eixo: (i && i.eixo) || null };
       }
       atual = porId[atual.acao_pai] || porId[atual.meta_pai];
     }
-    // Meta sem indicador próprio: vale o indicador das suas ações.
     if (i && i.nivel === "meta") {
-      var filha = (itens || []).find(function (x) { return x.meta_pai === i.id && (x.indicadores || []).length; });
+      var filha = (itens || []).find(function (x) { return x.meta_pai === i.id
+        && (x.indicadores || []).map(codIndicador).some(function (c) { return c && !/^ENQ-/.test(c); }); });
       if (filha) return indicadorDe(filha, itens, catalogo);
     }
-    return indicadorEnquadramento(i || {});
+    return null;
   }
   function orfaosDe(itens) {
     var porId = {}; (itens || []).forEach(function (x) { porId[x.id] = x; });
@@ -195,13 +191,12 @@
       acaoSemMeta: (itens || []).filter(function (i) { return i.nivel !== "meta" && i.nivel !== "subacao"
         && !(i.meta_pai && porId[i.meta_pai] && porId[i.meta_pai].nivel === "meta"); }).length,
       subSemAcao: (itens || []).filter(function (i) { return i.nivel === "subacao"
-        && !(i.acao_pai && porId[i.acao_pai] && porId[i.acao_pai].nivel !== "meta"); }).length,
-      metaSemIndicador: (itens || []).filter(function (i) { return i.nivel === "meta"
-        && !(i.indicadores || []).map(codIndicador).filter(Boolean).length; }).length
+        && !(i.acao_pai && porId[i.acao_pai] && porId[i.acao_pai].nivel !== "meta"); }).length
     };
   }
-  // Monta indicador → meta → ação → subação. `filtro` recorta itens reais;
-  // nós de enquadramento só existem se tiverem filho visível.
+  // Monta eixo → meta → ação → subação. `filtro` recorta itens reais;
+  // nós de enquadramento só existem se tiverem filho visível. O indicador
+  // acompanha a meta como atributo (`meta.indicador`), sem virar nível.
   function montarArvore(itens, catalogo, filtro) {
     itens = itens || []; filtro = filtro || function () { return true; };
     var porId = {}; itens.forEach(function (x) { porId[x.id] = x; });
@@ -212,7 +207,7 @@
       if (!nosMeta[chave]) nosMeta[chave] = { id: chave, nivel: "meta", item: item || null,
         grupo: grupo || null, eixo: eixo || (item && item.eixo) || "SEM",
         titulo: item ? tituloClaro(item) : grupo.titulo, ods: item ? odsEfetivas(item, itens) : grupo.ods,
-        acoes: [], _acoes: {} };
+        indicador: null, acoes: [], _acoes: {} };
       return nosMeta[chave];
     }
     function noAcao(meta, chave, item, virtual) {
@@ -255,25 +250,22 @@
     Object.values(nosMeta).forEach(function (meta) {
       var ref = meta.item || (meta.acoes[0] && meta.acoes[0].item) ||
         (meta.acoes[0] && meta.acoes[0].subacoes[0]) || { eixo: meta.eixo };
-      var ind = indicadorDe(meta.item || ref, itens, catalogo);
+      meta.indicador = indicadorDe(meta.item || ref, itens, catalogo);
       var eixo = meta.eixo || "SEM";
-      porEixo[eixo] = porEixo[eixo] || {};
-      var chaveInd = ind.id;
-      if (!porEixo[eixo][chaveInd]) porEixo[eixo][chaveInd] =
-        { id: ind.id, nivel: "indicador", codigo: ind.codigo, nome: ind.nome,
-          enquadramento: !!ind.enquadramento, eixo: eixo, metas: [] };
-      porEixo[eixo][chaveInd].metas.push(meta);
+      porEixo[eixo] = porEixo[eixo] || [];
+      porEixo[eixo].push(meta);
       delete meta._acoes;
     });
     var eixos = Object.keys(porEixo).sort().map(function (eixo) {
-      return { id: eixo, indicadores: Object.values(porEixo[eixo])
-        .sort(function (a, b) { return String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }); }) };
+      return { id: eixo, metas: porEixo[eixo]
+        .sort(function (a, b) { return String(a.titulo).localeCompare(String(b.titulo), "pt-BR", { numeric: true }); }) };
     });
     return { eixos: eixos, orfaosAntes: orfaosDe(itens), orfaosDepois: 0 };
   }
   // Vínculos propostos para gravar (botão do admin): cria meta/ação de
   // enquadramento determinística e só preenche campo vazio/inválido —
   // vínculo válido e edição manual nunca são sobrescritos. Idempotente.
+  // Indicador/KPI não entra: é atributo da meta, não nível da árvore.
   function vinculosPropostos(itens) {
     itens = itens || [];
     var porId = {}; itens.forEach(function (x) { porId[x.id] = x; });
@@ -283,8 +275,7 @@
       var g = grupoDe(i);
       if (!porId[g.id] && !criar[g.id]) criar[g.id] = { id: g.id, nivel: "meta", titulo: g.titulo,
         eixo: g.eixo === "SEM" ? null : g.eixo, ods: g.ods, ods_status: "proposta",
-        indicadores: [indicadorDe(i, itens, []).codigo], enquadramento: true,
-        origem: "enquadramento_arvore", secretaria: i.secretaria || null };
+        enquadramento: true, origem: "enquadramento_arvore", secretaria: i.secretaria || null };
       return g.id;
     }
     itens.forEach(function (i) {
@@ -299,23 +290,53 @@
         if (!porId[acaoId] && !criar[acaoId]) criar[acaoId] = { id: acaoId, nivel: "acao",
           titulo: "Executar as entregas da meta de enquadramento", meta_pai: maeId, acao_pai: null,
           eixo: i.eixo || null, ods: odsEfetivas(i, itens), ods_status: "proposta",
-          indicadores: [indicadorDe(i, itens, []).codigo], enquadramento: true,
-          origem: "enquadramento_arvore", secretaria: i.secretaria || null };
+          enquadramento: true, origem: "enquadramento_arvore", secretaria: i.secretaria || null };
         patch(i.id, { acao_pai: acaoId, meta_pai: maeId });
       }
-      if (i.nivel === "meta" && !(i.indicadores || []).map(codIndicador).filter(Boolean).length)
-        patch(i.id, { indicadores: [indicadorDe(i, itens, []).codigo] });
     });
     return { criar: Object.values(criar),
       patches: Object.keys(patches).map(function (id) { return { id: id, patch: patches[id] }; }),
       orfaosAntes: orfaosDe(itens) };
   }
+
+  // Auditoria de vínculos da retrospectiva (Diego 21/12/2026): na exibição,
+  // notícia de item RETRO-xx só aparece se estiver na lista auditada de
+  // data/retrospectiva-2025-2026.json. Vínculo velho gravado no Firestore
+  // fora da auditoria não exibe — mesmo antes de clicar em "Corrigir
+  // vínculos" para limpar o banco. Se a lista não carregar, falha fechado:
+  // nenhuma notícia de RETRO aparece.
+  var auditoriaNoticias = null, auditoriaPromessa = null;
+  function normalizarLink(u) { return String(u || "").trim().replace(/\/+$/, ""); }
+  function carregarAuditoriaNoticias() {
+    if (auditoriaNoticias) return Promise.resolve(auditoriaNoticias);
+    if (!auditoriaPromessa) auditoriaPromessa = fetch("data/retrospectiva-2025-2026.json", { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("auditoria de notícias indisponível"); return r.json(); })
+      .then(function (dados) {
+        auditoriaNoticias = {};
+        (dados.linhas || []).forEach(function (l, idx) {
+          var id = "RETRO-" + String(idx + 1).padStart(2, "0");
+          auditoriaNoticias[id] = new Set([l.link_noticia].concat(l.links_noticia || [])
+            .map(normalizarLink).filter(Boolean));
+        });
+        return auditoriaNoticias;
+      })
+      .catch(function () { auditoriaNoticias = {}; return auditoriaNoticias; });
+    return auditoriaPromessa;
+  }
+  function linksNoticiaAuditados(i, links) {
+    links = links || [];
+    if (!i || !/^RETRO-\d+$/.test(String(i.id || ""))) return links;
+    if (!auditoriaNoticias) { carregarAuditoriaNoticias(); return []; }
+    var permitidos = auditoriaNoticias[i.id];
+    if (!permitidos) return [];
+    return links.filter(function (u) { return permitidos.has(normalizarLink(u)); });
+  }
   var LEGENDA = '<footer class="legenda-padrao" aria-label="Como ler a numeração do Converge">' +
     '<b>Como ler o código:</b> <span class="legenda-cod">M2.4.A1.S1</span> = ' +
     '<b>M</b>eta <b>4</b> do <b>Eixo 2</b> · <b>A1</b> = Ação 1 dessa meta · <b>S1</b> = Subação 1 dessa ação. ' +
-    'A relação é <b>indicador → meta → ação → subação</b> (dentro do eixo): toda subação tem uma ação, toda ação tem uma meta e toda meta tem um indicador — nada fica solto. A subação feita alimenta a ação, as ações alimentam a meta e as metas alimentam o eixo — o percentual sobe de baixo para cima e a folha é feita ou não feita. ' +
+    'A hierarquia é <b>eixo → meta → ação → subação</b>: toda subação tem uma ação, toda ação tem uma meta e toda meta está num eixo — nada fica solto. A subação feita alimenta a ação, as ações alimentam a meta e as metas alimentam o eixo — o percentual sobe de baixo para cima e a folha é feita ou não feita. ' +
     '<b>ODS</b> é o Objetivo de Desenvolvimento Sustentável da ONU ligado à entrega (selo na meta, na ação e na subação). ' +
-    '<b>KPI</b> é o indicador que mede o resultado, sempre selecionado entre os cadastrados em Cadastros. ' +
+    '<b>Indicador/KPI</b> é atributo da meta — a régua que mede o resultado, sempre selecionado entre os cadastrados em Cadastros; não é nível da árvore. ' +
     '<b>Referência da entrega</b> é a prova do que foi feito: o que foi comprado/entregue, quando, valor investido, empenho e link da notícia.' +
     '</footer>';
   function inserirLegenda() {
@@ -332,7 +353,8 @@
     areaDe: areaDe, odsValidas: odsValidas, odsPadrao: odsPadrao, odsEfetivas: odsEfetivas,
     tituloClaro: tituloClaro, grupoDe: grupoDe, mapaCodigos: mapaCodigos,
     validarMetaNova: validarMetaNova, proximoCodigoMeta: proximoCodigoMeta, legendaHTML: LEGENDA,
-    codIndicador: codIndicador, indicadorDe: indicadorDe, indicadorEnquadramento: indicadorEnquadramento,
+    codIndicador: codIndicador, indicadorDe: indicadorDe,
+    carregarAuditoriaNoticias: carregarAuditoriaNoticias, linksNoticiaAuditados: linksNoticiaAuditados,
     orfaosDe: orfaosDe, montarArvore: montarArvore, vinculosPropostos: vinculosPropostos
   };
 })();

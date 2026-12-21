@@ -66,39 +66,45 @@ const codigos = () => { if (_codigos && _codigos.n === S.itens.length) return _c
   _codigos = { n: S.itens.length, mapa }; return mapa; };
 const codDe = i => codigos()[i.id] || i.codigo_padrao || i.id;
 const titDe = i => P.tituloClaro(i);
-// Árvore de processo (Diego 21/12/2026): indicador → meta → ação → subação,
+// Árvore de processo (Diego 21/12/2026): eixo → meta → ação → subação,
 // recuo por nível, nada solto fora da meta (órfão sob enquadramento).
+// Indicador/KPI é atributo da meta, não nível da árvore.
 const indicadorDe = i => P.indicadorDe(i, S.itens, []);
-const rotuloIndicador = ind => `Indicador ${ind.codigo} · ${ind.nome}${ind.enquadramento ? " (enquadramento)" : ""}`;
+const rotuloIndicador = ind => ind ? `Indicador/KPI da meta: ${ind.codigo} · ${ind.nome}` : "Indicador/KPI da meta: a definir";
 function caminhoArvore(i) {
   const porId = Object.fromEntries(S.itens.map(x => [x.id, x]));
-  const partes = [rotuloIndicador(indicadorDe(i))];
+  const eixo = (S.eixos || []).find(e => e.id === i.eixo);
+  const partes = [eixo ? `Eixo ${eixo.id.replace(/^E/, "")} · ${eixo.nome}` : (i.eixo ? `Eixo ${String(i.eixo).replace(/^E/, "")}` : "Sem eixo definido")];
   const meta = i.nivel === "meta" ? i : porId[i.meta_pai];
   const acao = i.nivel === "subacao" ? porId[i.acao_pai] : null;
-  if (meta && meta.nivel === "meta") partes.push(`Meta ${codDe(meta)}`);
-  else if (i.nivel !== "meta") partes.push(`Meta ${codDe(P.grupoDe(acao || i))} (enquadramento)`);
-  if (acao && acao.nivel !== "meta") partes.push(`Ação ${codDe(acao)}`);
-  else if (i.nivel === "subacao") partes.push("Ação de enquadramento");
+  if (i.nivel !== "meta") {
+    if (meta && meta.nivel === "meta") partes.push(`Meta ${codDe(meta)}`);
+    else partes.push(`Meta ${codDe(P.grupoDe(acao || i))} (enquadramento)`);
+  }
+  if (i.nivel === "subacao") partes.push(acao && acao.nivel !== "meta" ? `Ação ${codDe(acao)}` : "Ação de enquadramento");
   partes.push(`${nivelNome(i)} ${codDe(i)}`);
   return partes.join(" → ");
 }
 const recuoNivel = i => i.nivel === "meta" ? 1 : i.nivel === "subacao" ? 3 : 2;
-// Lista em árvore: agrupa por indicador e meta, ordena meta → ação →
-// subação e recua cada nível. Item filtrado continua sob sua mãe/indicador.
+// Lista em árvore eixo → meta → ação → subação. Item filtrado continua sob
+// sua meta (real ou de enquadramento); indicador aparece só como atributo.
 function listaArvoreHTML(itens, restrito) {
-  const ordem = { meta: 0, acao: 1, subacao: 2 };
-  const grupos = new Map();
-  itens.forEach(i => { const ind = indicadorDe(i);
-    if (!grupos.has(ind.id)) grupos.set(ind.id, { ind, itens: [] });
-    grupos.get(ind.id).itens.push(i); });
-  return [...grupos.values()]
-    .sort((a, b) => String(a.ind.codigo).localeCompare(String(b.ind.codigo), "pt-BR", { numeric: true }))
-    .map(g => `<section class="arvore-indicador"><h4 class="arvore-nivel-indicador">${esc(rotuloIndicador(g.ind))}</h4>
-      <div class="arvore-lista">${g.itens
-        .sort((a, b) => (ordem[a.nivel] ?? 1) - (ordem[b.nivel] ?? 1)
-          || String(codDe(a)).localeCompare(String(codDe(b)), "pt-BR", { numeric: true }))
-        .map(i => `<div class="arvore-item" style="margin-left:${recuoNivel(i) * 22}px">${card(i, restrito)}</div>`).join("")}
-      </div></section>`).join("");
+  const visiveis = new Set(itens.map(i => i.id));
+  const arvore = P.montarArvore(S.itens, [], i => visiveis.has(i.id));
+  const nomeEixo = id => { const e = (S.eixos || []).find(x => x.id === id);
+    return e ? `Eixo ${e.id.replace(/^E/, "")} · ${e.nome}` : (id === "SEM" ? "Sem eixo definido" : `Eixo ${String(id).replace(/^E/, "")}`); };
+  const itemHTML = i => `<div class="arvore-item" style="margin-left:${recuoNivel(i) * 22}px">${card(i, restrito)}</div>`;
+  const acaoHTML = no => (no.item ? itemHTML(no.item)
+      : `<h5 class="arvore-nivel arvore-nivel-acao" style="margin-left:44px">Ação de enquadramento · ${esc(no.titulo)}</h5>`)
+    + no.subacoes.map(itemHTML).join("");
+  const metaHTML = no => `<section class="arvore-meta">
+      ${no.item ? itemHTML(no.item)
+        : `<h4 class="arvore-nivel arvore-nivel-meta" style="margin-left:22px">Meta ${esc(codDe(no))} (enquadramento) · ${esc(no.titulo)}</h4>`}
+      <p class="small" style="margin-left:22px">${esc(rotuloIndicador(no.indicador))}</p>
+      <div class="arvore-lista">${no.acoes.map(acaoHTML).join("")}</div></section>`;
+  return arvore.eixos.map(e => `<section class="arvore-eixo">
+      <h4 class="arvore-nivel arvore-nivel-eixo">${esc(nomeEixo(e.id))}</h4>
+      ${e.metas.map(metaHTML).join("")}</section>`).join("");
 }
 const temFilhas = id => { const i = S.itens.find(x => x.id === id); return i ? filhasDe(i).length > 0 : false; };
 // Andamento binário sobe: subação feito/não; ação = % das subações; meta = média das ações.
@@ -137,7 +143,7 @@ const urlSegura = u => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
 const fmtValorRef = v => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 function referenciaEntregaHTML(i, detalhada = false) {
   if (!i) return "";
-  const links = [...new Set([i.link_noticia, ...(Array.isArray(i.links_noticia) ? i.links_noticia : [])].map(urlSegura).filter(Boolean))];
+  const links = P.linksNoticiaAuditados(i, [...new Set([i.link_noticia, ...(Array.isArray(i.links_noticia) ? i.links_noticia : [])].map(urlSegura).filter(Boolean))]);
   const valor = i.valor_investido === null || i.valor_investido === undefined || i.valor_investido === "" || isNaN(+i.valor_investido) ? null : +i.valor_investido;
   const temReferencia = !!(i.data_conclusao || i.referencia_empenho || links.length || (valor !== null && valor > 0) || i.situacao_proposta || i.cruzamento);
   if (!temReferencia && !i.entregavel) return "";
@@ -218,6 +224,7 @@ async function carregarBase() {
 
 // Carga completa: cache do dia → Firebase → último cache válido.
 async function carregarTudo(forcarFirebase) {
+  await P.carregarAuditoriaNoticias(); // notícia RETRO fora da auditoria não exibe
   const forcar = forcarFirebase || new URLSearchParams(location.search).has("atualizar");
   const cache = lerCacheAcomp();
   if (!forcar && cache && cache.salvoEm && Date.now() - cache.salvoEm < CACHE_MS) { usarCache(cache, "Firebase (cache de até 1h)"); return; }

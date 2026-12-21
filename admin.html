@@ -53,7 +53,6 @@
   .metas-arvore,.metas-arvore ul{list-style:none;margin:0;padding-left:22px;border-left:2px solid #e3e1f2}
   .metas-arvore{border-left:0}
   .no-virtual>.meta-linha{background:#f5f5fa;border-style:dashed}
-  .meta-nivel-indicador{background:#c9a227;color:#1d1b3a}
   .metas-arvore{padding-left:0}
   .meta-linha{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
   .meta-topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -176,7 +175,7 @@ h2{color:#262262}
 
     <dialog class="admin-modal" id="modal-metas" aria-labelledby="metas-admin"><div class="admin-modal-topo"><b>Metas, ações e subações</b><button type="button" class="admin-modal-fechar" data-fechar-modal>Fechar ✕</button></div>
     <div class="admin-bloco bloco-metas"><h2 id="metas-admin">Metas, ações e subações</h2>
-    <p class="lead">Visualize e edite aqui mesmo, sem sair do admin: árvore de processo por eixo (indicador abre metas, meta abre ações, ação abre subações; nada fica solto fora da meta), percentual calculado das filhas, prazo e responsável. Folha é feito/não feito/suspenso — feito exige evidência.</p>
+    <p class="lead">Visualize e edite aqui mesmo, sem sair do admin: árvore de processo eixo → meta → ação → subação (eixo abre metas, meta abre ações, ação abre subações; nada fica solto fora da meta; indicador/KPI é atributo da meta), percentual calculado das filhas, prazo e responsável. Folha é feito/não feito/suspenso — feito exige evidência.</p>
     <div class="filt">
       <label>Buscar <input type="search" id="metasBusca" placeholder="título, código, responsável…"></label>
       <label>Nível <select id="metasNivel"><option value="">todos</option><option value="meta">Meta</option><option value="acao">Ação</option><option value="subacao">Subação</option></select></label>
@@ -187,7 +186,7 @@ h2{color:#262262}
       <button class="btn ghost" id="bTitulosRetrospectiva" type="button">Atualizar títulos da retrospectiva</button>
       <button class="btn ghost" id="bVinculosRetrospectiva" type="button">Corrigir vínculos da retrospectiva</button>
       <button class="btn ghost" id="bPadronizar" type="button">Aplicar padronização (código, nome e ODS)</button>
-      <button class="btn ghost" id="bVinculosArvore" type="button">Gravar vínculos da árvore (indicador → meta → ação → subação)</button>
+      <button class="btn ghost" id="bVinculosArvore" type="button">Gravar vínculos da árvore (eixo → meta → ação → subação)</button>
     </div>
     <p class="small">Retrospectiva aprovada por Diego: grava as 45 linhas de 2025–2026 como RETRO-01 a RETRO-45, com notícia, empenho, valor, data e GPS. Clicar de novo não duplica nem apaga o que já existe.</p>
     <p class="small" id="metasAdminMsg">Carregando metas…</p>

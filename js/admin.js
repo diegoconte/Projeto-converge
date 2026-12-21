@@ -573,8 +573,8 @@ const metasOdsChips = i => metasOdsDe(i).map(n =>
 const metasData = d => d ? String(d).slice(0, 10).split("-").reverse().join("/") : "sem prazo";
 // Referência da entrega na própria linha do admin (Diego 21/12/2026).
 function metasReferenciaHTML(i) {
-  const links = [...new Set([i.link_noticia, ...(Array.isArray(i.links_noticia) ? i.links_noticia : [])]
-    .filter(u => /^https?:\/\//i.test(String(u || ""))))];
+  const links = P.linksNoticiaAuditados(i, [...new Set([i.link_noticia, ...(Array.isArray(i.links_noticia) ? i.links_noticia : [])]
+    .filter(u => /^https?:\/\//i.test(String(u || ""))))]);
   const valor = i.valor_investido === null || i.valor_investido === undefined || i.valor_investido === "" || isNaN(+i.valor_investido) ? null : +i.valor_investido;
   if (!(i.data_conclusao || i.referencia_empenho || links.length || (valor !== null && valor > 0) || i.situacao_proposta || i.cruzamento || i.entregavel)) return "";
   const entregue = i.entregavel || i.observacao || i.titulo;
@@ -591,7 +591,7 @@ async function metasAdminCarregar() {
   const lista = $("#metasAdminLista"), msg = $("#metasAdminMsg");
   if (!lista) return;
   try {
-    const [itensSnap, privSnap, cfg] = await Promise.all([
+    const [, itensSnap, privSnap, cfg] = await Promise.all([P.carregarAuditoriaNoticias(),
       getDocs(collection(db, "itens")),
       getDocs(collection(db, "itens_privado")).catch(() => ({ docs: [] })),
       getDoc(doc(db, "config", "acompanhamento")).catch(() => null),
@@ -729,16 +729,16 @@ function metasAdminRender() {
     .map(i => { const g = P.grupoDe(i); return [g.id, g]; })).values()]);
   metasAdmin.temFilhas = Object.fromEntries(todas.map(i => [i.id, metasFilhas(i).length > 0]));
   if (vis) metasAdmin.itens = todas.filter(i => vis.has(i.id));
-  // Árvore de processo (Diego 21/12/2026): eixo → indicador → meta → ação
-  // → subação, recuo por nível, nada solto fora da meta. Órfão entra sob
-  // meta/ação/indicador de enquadramento nomeado pelo objetivo.
+  // Árvore de processo (Diego 21/12/2026): eixo → meta → ação → subação,
+  // recuo por nível, nada solto fora da meta. Órfão entra sob meta/ação de
+  // enquadramento nomeada pelo objetivo. Indicador/KPI é atributo da meta.
   const arvore = P.montarArvore(todas, [], mostrar);
   const nomeEixo = e => { const x = metasAdmin.eixos.find(y => y.id === e);
     return x ? x.nome : (e === "SEM" ? "Sem eixo definido" : e); };
   const noVirtual = (chave, nivel, codigo, titulo, filhos, eixo, nota) => {
     const aberta = metasAdmin.filtrando || metasAdmin.abertos.has(chave);
     return `<li><details class="meta-sanfona no-virtual" data-sanfona="${escC(chave)}" style="${estiloEixo(eixo)}"${aberta ? " open" : ""}>
-      <summary class="meta-linha"><div class="meta-topo"><span class="meta-nivel meta-nivel-${nivel}">${{indicador:"Indicador",meta:"Meta",acao:"Ação"}[nivel]}</span>
+      <summary class="meta-linha"><div class="meta-topo"><span class="meta-nivel meta-nivel-${nivel}">${{meta:"Meta",acao:"Ação"}[nivel]}</span>
       <span class="small">${escC(codigo)}</span><span class="titulo">${escC(titulo)}</span></div>
       ${nota ? `<div class="meta-topo"><small>${escC(nota)}</small></div>` : ""}</summary>
       <ul>${filhos}</ul></details></li>`; };
@@ -758,14 +758,12 @@ function metasAdminRender() {
       const aberta = metasAdmin.filtrando || metasAdmin.abertos.has(chave);
       const folhas = todas.filter(i => (i.eixo || "SEM") === e.id && mostrar(i) && !metasFilhas(i).length);
       const pct = folhas.length ? Math.round(folhas.filter(x => x.status === "concluido").length / folhas.length * 100) : 0;
-      const nMetas = e.indicadores.reduce((a, x) => a + x.metas.length, 0);
+      const nMetas = e.metas.length;
       return `<details class="eixo-sanfona" data-sanfona="${escC(chave)}" style="${estiloEixo(e.id)}"${aberta ? " open" : ""}>
       <summary class="eixo-titulo"><span class="tag tag-eixo" style="${estiloEixo(e.id)}">${escC(e.id)}</span>
       ${escC(nomeEixo(e.id))}
-      <span class="small">· ${e.indicadores.length} indicador(es) · ${nMetas} meta(s) · ${pct}%</span></summary>
-      <ul class="metas-arvore">${e.indicadores.map(ind => noVirtual(ind.id + ":" + e.id, "indicador",
-        ind.codigo, ind.nome, ind.metas.map(metaHTML).join(""), e.id,
-        ind.enquadramento ? "Indicador de enquadramento pelo objetivo, até a meta ganhar indicador próprio." : "")).join("")}</ul></details>`; }).join("")
+      <span class="small">· ${nMetas} meta(s) · ${pct}%</span></summary>
+      <ul class="metas-arvore">${e.metas.map(metaHTML).join("")}</ul></details>`; }).join("")
     || '<p class="small">Nenhuma meta/ação/subação com esses filtros.</p>';
   metasAdmin.itens = todas;
   if (msg) msg.textContent = `${metasAdmin.itens.length} itens acompanhados (${metasAdmin.itens.filter(i=>i.nivel==="meta").length} metas · ${metasAdmin.itens.filter(i=>i.nivel!=="meta"&&i.nivel!=="subacao").length} ações · ${metasAdmin.itens.filter(i=>i.nivel==="subacao").length} subações) no Firebase` +
@@ -1087,13 +1085,13 @@ async function aplicarPadronizacao() {
 $("#bPadronizar")?.addEventListener("click", aplicarPadronizacao);
 
 
-// Vínculos da árvore (Diego 21/12/2026): toda subação tem ação, toda ação
-// tem meta, toda meta tem indicador. Cria meta/ação de enquadramento
+// Vínculos da árvore (Diego 21/12/2026): eixo → meta → ação → subação;
+// toda subação tem ação e toda ação tem meta. Cria meta/ação de enquadramento
 // determinística e só preenche vínculo vazio/inválido — edição manual e
 // vínculo válido nunca são sobrescritos. Idempotente.
 async function gravarVinculosArvore() {
   const btn = $("#bVinculosArvore"), msg = $("#metasAdminMsg");
-  if (!confirm("Gravar os vínculos da árvore (indicador → meta → ação → subação)? Ação sem meta e subação sem ação ganham enquadramento nomeado pelo objetivo; meta sem indicador ganha o indicador das ações ou de enquadramento. Vínculo válido e edição manual não são sobrescritos.")) return;
+  if (!confirm("Gravar os vínculos da árvore (eixo → meta → ação → subação)? Ação sem meta e subação sem ação ganham enquadramento nomeado pelo objetivo. Indicador/KPI é atributo da meta, não nível. Vínculo válido e edição manual não são sobrescritos.")) return;
   btn.disabled = true;
   try {
     if (!metasAdmin.itens.length) await metasAdminCarregar();
@@ -1119,7 +1117,7 @@ async function gravarVinculosArvore() {
         { responsavel_nome: null, responsavel_email: null, prioridade: null, evidencia: null, responsaveis: [] });
       lote.set(doc(collection(db, "itens_privado", novo.id, "historico")),
         { data: serverTimestamp(), quem: usuario.email,
-          mudanca: { criado: true, nivel: novo.nivel }, nota: "enquadramento da árvore indicador/meta/ação/subação" });
+          mudanca: { criado: true, nivel: novo.nivel }, nota: "enquadramento da árvore eixo/meta/ação/subação" });
       await lote.commit(); criados++;
     }
     for (let k = 0; k < proposta.patches.length; k += 100) {
@@ -1129,12 +1127,12 @@ async function gravarVinculosArvore() {
         lote.set(doc(db, "itens", id), { ...andamento(atual), ...patch, atualizado_em: agora }, { merge: true });
         lote.set(doc(collection(db, "itens_privado", id, "historico")),
           { data: serverTimestamp(), quem: usuario.email, mudanca: patch,
-            nota: "vínculo da árvore indicador/meta/ação/subação" });
+            nota: "vínculo da árvore eixo/meta/ação/subação" });
       });
       await lote.commit(); vinculados += Math.min(100, proposta.patches.length - k);
     }
     const o = proposta.orfaosAntes;
-    const txt = `Vínculos da árvore gravados: ${criados} enquadramento(s) criado(s), ${vinculados} item(ns) vinculado(s). Antes: ${o.acaoSemMeta} ação(ões) sem meta, ${o.subSemAcao} subação(ões) sem ação, ${o.metaSemIndicador} meta(s) sem indicador. Na exibição, órfãos: 0.`;
+    const txt = `Vínculos da árvore gravados: ${criados} enquadramento(s) criado(s), ${vinculados} item(ns) vinculado(s). Antes: ${o.acaoSemMeta} ação(ões) sem meta, ${o.subSemAcao} subação(ões) sem ação. Na exibição, órfãos: 0.`;
     log(txt); if (msg) msg.textContent = txt;
     await metasAdminCarregar();
   } catch (e) {
