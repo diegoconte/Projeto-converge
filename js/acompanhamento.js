@@ -84,6 +84,33 @@ const andamentoTxt = i => { const f = filhasDe(i), p = pctOf(i);
     : feito(i) ? "Feito (100%)" : i.status === "suspenso" ? "Suspenso (0%)" : "Não feito (0%)"; };
 const diasAtraso = i => Math.max(0, Math.round((new Date(HOJE) - new Date(i.prazo)) / 864e5));
 const fmtData = d => d ? d.split("-").reverse().join("/") : "sem prazo";
+// Referência da entrega visível no card, na lista e no modal (Diego
+// 21/12/2026): o que foi comprado/entregue, quando, valor, empenho e
+// notícia clicável. Vale para RETRO e qualquer item com esses campos.
+const urlSegura = u => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
+const fmtValorRef = v => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+function referenciaEntregaHTML(i, detalhada = false) {
+  if (!i) return "";
+  const links = [...new Set([i.link_noticia, ...(Array.isArray(i.links_noticia) ? i.links_noticia : [])].map(urlSegura).filter(Boolean))];
+  const valor = i.valor_investido === null || i.valor_investido === undefined || i.valor_investido === "" || isNaN(+i.valor_investido) ? null : +i.valor_investido;
+  const temReferencia = !!(i.data_conclusao || i.referencia_empenho || links.length || (valor !== null && valor > 0) || i.situacao_proposta || i.cruzamento);
+  if (!temReferencia && !i.entregavel) return "";
+  const entregue = i.entregavel || i.observacao || i.titulo;
+  const linhas = [
+    entregue ? `<span><b>O que foi comprado/entregue:</b> ${esc(entregue)}</span>` : "",
+    `<span><b>Quando:</b> ${i.data_conclusao ? fmtData(String(i.data_conclusao).slice(0, 10)) : "data de conclusão não registrada"}</span>`,
+    valor !== null && valor > 0 ? `<span><b>Valor investido:</b> ${fmtValorRef(valor)}</span>` : "",
+    i.referencia_empenho ? `<span><b>Empenho:</b> ${esc(i.referencia_empenho)}</span>` : "",
+    links.length ? `<span><b>Notícia:</b> <a href="${esc(links[0])}" target="_blank" rel="noopener">abrir notícia da entrega</a>${links.length > 1 ? ` <span class="small">(+${links.length - 1} relacionada(s) no detalhe)</span>` : ""}</span>` : "",
+  ].filter(Boolean);
+  const extras = detalhada ? [
+    i.situacao_proposta ? `<span><b>Situação registrada:</b> ${esc(i.situacao_proposta)}</span>` : "",
+    i.cruzamento ? `<span><b>Cruzamento:</b> ${esc(i.cruzamento)}</span>` : "",
+    links.length > 1 ? `<span><b>Notícias relacionadas:</b> ${links.slice(1).map((u, n) => `<a href="${esc(u)}" target="_blank" rel="noopener">notícia ${n + 2}</a>`).join(" · ")}</span>` : "",
+  ].filter(Boolean) : [];
+  return `<div class="referencia-entrega${detalhada ? " referencia-detalhada" : ""}"><b class="referencia-titulo">Referência da entrega</b>${[...linhas, ...extras].join("")}</div>`;
+}
+const mesExecucao = i => feito(i) ? (mesDe(i.data_conclusao) || mesDe(i.atualizado_em)) : null;
 
 // ---------- dados ----------
 
@@ -218,6 +245,7 @@ function card(i, restrito) {
     <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}${seloPlano(i)}${i.origem === "premio_igma" ? '<span class="tag">Metodologia IGMA</span>' : ""}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo || "sem eixo")}</span></div>
     ${(i.ods || []).length ? `<div class="meta">${odsChips(i.ods)}</div>` : ""}
     <div class="meta"><span>Prazo: ${fmtData(i.prazo)}</span>${(i.indicadores || []).length ? `<span>IGMA: ${i.indicadores.map(esc).join(", ")}</span>` : ""}</div>
+    ${referenciaEntregaHTML(i)}
     <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${andamentoTxt(i)}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
     ${restrito && podeEditar(i) ? `<button class="btn ghost" data-ed="${esc(i.id)}">Atualizar</button>` : ""}
   </div>`;
@@ -230,7 +258,7 @@ function bateBusca(i, q) {
   const pv = S.priv[i.id] || {};
   const alvo = normTxt([i.id, i.titulo, i.entregavel, objetivoPublicoDe(i), i.compromisso, i.eixo,
     i.secretaria, uNome(uKey(i.secretaria)), (i.corresponsaveis || []).join(" "),
-    i.secretario_responsavel, i.origem, nivelNome(i),
+    i.secretario_responsavel, i.origem, i.referencia_empenho, i.data_conclusao, i.observacao, nivelNome(i),
     (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" "),
     pv.responsavel_nome, STATUS[stOf(i)]].join(" "));
   return termos.every(t => alvo.includes(t));
@@ -285,7 +313,8 @@ function graficoLinha(titulo, sub, rotulos, series) {
     return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e1f2" stroke-width="1"/>` +
       `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#5a5874">${v}</text>`;
   }).join("");
-  const idxRot = [...new Set([0, Math.floor((n - 1) / 2), n - 1])];
+  const passoRot = Math.max(1, Math.ceil((n - 1) / 5));
+  const idxRot = [...new Set([...Array(n).keys()].filter(i => i % passoRot === 0 || i === n - 1))];
   const rotX = idxRot.map(i =>
     `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="#5a5874">${esc(rotulos[i])}</text>`).join("");
   const linhas = series.map(s => {
@@ -316,19 +345,24 @@ function renderGraficos(I) {
   const folhas = unidades(I.filter(i => !i.teste));
   if (!folhas.length) { el.innerHTML = ""; return; }
   const comPrazo = folhas.filter(i => mesDe(i.prazo));
-  const concluidas = comPrazo.filter(feito);
-  const semData = concluidas.filter(i => !mesDe(i.atualizado_em)).length;
+  const concluidas = folhas.filter(feito);
+  const comDataExecucao = concluidas.filter(i => mesExecucao(i));
+  const semData = concluidas.filter(i => !mesExecucao(i)).length;
   const mesesP = comPrazo.map(i => mesDe(i.prazo)).sort();
-  const mesesE = concluidas.map(i => mesDe(i.atualizado_em)).filter(Boolean).sort();
-  const meses = mesesP.length ? mesesEntre([mesesP[0], mesesE[0]].filter(Boolean).sort()[0], mesesP[mesesP.length - 1]) : [];
+  const mesesE = comDataExecucao.map(mesExecucao).sort();
+  // Controle desde a primeira ação datada: conclusão histórica de 2025
+  // abre o eixo em 2025, mesmo que os prazos futuros sejam de 2027.
+  const mesesDatados = [...mesesP, ...mesesE].sort();
+  let meses = mesesDatados.length ? mesesEntre(mesesDatados[0], mesesDatados[mesesDatados.length - 1]) : [];
+  if (meses.length === 1) meses = mesesEntre(somaMes(meses[0], -1), somaMes(meses[0], 1));
   let cartao1;
-  if (comPrazo.length && meses.length >= 2) {
+  if (meses.length >= 2) {
     const meta = meses.map(m => comPrazo.filter(i => mesDe(i.prazo) <= m).length);
-    const exec = meses.map(m => concluidas.filter(i => mesDe(i.atualizado_em) && mesDe(i.atualizado_em) <= m).length);
+    const exec = meses.map(m => comDataExecucao.filter(i => mesExecucao(i) <= m).length);
     cartao1 = graficoLinha("Meta × executado",
-      `Entregas acumuladas por mês, só as ${comPrazo.length} de ${folhas.length} com prazo definido (sem demonstração). ` +
-      `Meta = entregas vencendo até o mês; executado = concluídas até o mês, pela data de atualização registrada` +
-      (semData ? ` (${semData} concluída(s) sem data de atualização fora da linha)` : "") + ".",
+      `Entregas acumuladas por mês desde ${rotuloMes(meses[0])}, primeira ação datada (sem demonstração). ` +
+      `Meta = ${comPrazo.length} entregas com prazo vencendo até o mês; executado = ${comDataExecucao.length} concluídas até o mês, pela data de conclusão registrada (sem ela, pela última atualização), inclusive concluídas sem prazo` +
+      (semData ? ` (${semData} concluída(s) sem data fora da linha)` : "") + ".",
       meses.map(rotuloMes),
       [{ nome: "Meta (prazo acumulado)", cor: "#262262", tracejado: true, classe: "meta", pontos: meta },
        { nome: "Executado (concluídas)", cor: "#1f6b3a", area: true, classe: "executado", pontos: exec }]);
@@ -349,18 +383,14 @@ function renderGraficos(I) {
   // ordem dos eixos como leitura de volume.
   const eixosGraf = [...S.eixos.map(e => e.id),
     ...(folhas.some(i => !S.eixos.some(e => e.id === i.eixo)) ? ["SEM"] : [])];
-  const mesesConcl = folhas.filter(i => feito(i) && mesDe(i.atualizado_em)).map(i => mesDe(i.atualizado_em)).sort();
-  const meses2 = mesesConcl.length
-    ? mesesEntre([meses[0], mesesConcl[0]].filter(Boolean).sort()[0],
-        [meses[meses.length - 1], mesesConcl[mesesConcl.length - 1]].filter(Boolean).sort().pop()) : meses;
+  const meses2 = meses; // mesmo período do meta × executado: desde a primeira ação
   let cartao2;
   if (meses2.length >= 2) {
     cartao2 = graficoLinha("Concluídas por eixo (acumulado)",
-      "Entregas-folha concluídas acumuladas por mês, uma linha por eixo na cor padrão do eixo. Sem demonstração; concluída sem data de atualização fora da linha.",
+      `Entregas-folha concluídas acumuladas por mês desde ${rotuloMes(meses2[0])}, uma linha por eixo na cor padrão do eixo. Sem demonstração; data de conclusão manda, concluída sem data fora da linha.`,
       meses2.map(rotuloMes),
       eixosGraf.map(id => ({ nome: id === "SEM" ? "Sem eixo" : id, cor: corEixo(id),
-        pontos: meses2.map(m => folhas.filter(i => (i.eixo || "SEM") === id && feito(i) &&
-          mesDe(i.atualizado_em) && mesDe(i.atualizado_em) <= m).length) })));
+        pontos: meses2.map(m => folhas.filter(i => (i.eixo || "SEM") === id && mesExecucao(i) && mesExecucao(i) <= m).length) })));
   } else {
     const gruposEixo = eixosGraf.map(id => ({ rotulo: id === "SEM" ? "Sem eixo" : id,
       teste: i => (i.eixo || "SEM") === id }));
@@ -391,16 +421,16 @@ function graficoSelecao(folhasItem, prazoFallback, eixoId) {
   const feitas = folhas.filter(feito).length;
   const prazoDe = i => mesDe(i.prazo) || mesDe(prazoFallback);
   const comPrazo = folhas.filter(i => prazoDe(i));
-  if (!folhas.length || !comPrazo.length) {
+  const concluidas = folhas.filter(feito);
+  const comDataExecucao = concluidas.filter(i => mesExecucao(i));
+  if (!folhas.length || (!comPrazo.length && !comDataExecucao.length)) {
     return `<div class="grafico-cartao"><h3>Prazo × executado</h3>` +
       `<p class="grafico-sub">Estado atual: ${feitas} de ${folhas.length} entrega(s)-folha feita(s). ` +
-      `Sem prazo definido nas entregas, a linha de prazo acumulado não é desenhada — data não se inventa. ` +
-      `Defina o prazo na edição e o gráfico aparece.</p></div>`;
+      `Sem prazo nem data de conclusão nas entregas, a linha temporal não é desenhada — data não se inventa. ` +
+      `Defina o prazo ou a data de conclusão e o gráfico aparece.</p></div>`;
   }
-  const concluidas = comPrazo.filter(feito);
-  const semData = concluidas.filter(i => !mesDe(i.atualizado_em)).length;
-  const mesesItem = [...comPrazo.map(prazoDe),
-    ...concluidas.map(i => mesDe(i.atualizado_em)).filter(Boolean)].sort();
+  const semData = concluidas.filter(i => !mesExecucao(i)).length;
+  const mesesItem = [...comPrazo.map(prazoDe), ...comDataExecucao.map(mesExecucao)].sort();
   let ini = mesesItem[0], fim = mesesItem[mesesItem.length - 1];
   if (ini === fim) { ini = somaMes(ini, -1); fim = somaMes(fim, 1); }
   const meses = mesesEntre(ini, fim);
@@ -408,15 +438,15 @@ function graficoSelecao(folhasItem, prazoFallback, eixoId) {
   return graficoLinha("Prazo × executado",
     `Executado atual: ${feitas} de ${folhas.length} entrega(s)-folha feita(s) (${folhas.length ? Math.round(feitas / folhas.length * 100) : 0}%). Entregas-folha acumuladas por mês: ${comPrazo.length} de ${folhas.length} deste item com prazo` +
     (prazoFallback && folhas.some(i => !mesDe(i.prazo)) ? " (folha sem prazo usa o prazo do item selecionado)" : "") +
-    `; total geral = ${total.length} entregas-folha do sistema. Executado = concluídas pela data de atualização registrada` +
-    (semData ? ` (${semData} concluída(s) sem data fora da linha)` : "") + ".",
+    `; total geral = ${total.length} entregas-folha do sistema. Executado = concluídas pela data de conclusão registrada (sem ela, pela última atualização)` +
+    (semData ? ` (${semData} concluída(s) sem data fora da linha)` : "") + `. Período desde ${rotuloMes(ini)}, primeira ação datada deste item.`,
     meses.map(rotuloMes),
     [{ nome: "Total geral (prazo acumulado)", cor: "#c9a227", tracejado: true, classe: "meta ouro",
        pontos: acum(total, i => mesDe(i.prazo)) },
      { nome: "Prazo acumulado deste item", cor: "#262262", tracejado: true, classe: "meta",
        pontos: acum(comPrazo, prazoDe) },
      { nome: "Executado deste item", cor: corEixo(eixoId || (folhas[0] || {}).eixo), area: true, classe: "executado",
-       pontos: acum(concluidas, i => mesDe(i.atualizado_em)) }]);
+       pontos: acum(concluidas, mesExecucao) }]);
 }
 const codIndicador = c => String(c || "").split(" ")[0];
 function abrirIndicador(cod) {
@@ -431,7 +461,7 @@ function abrirIndicador(cod) {
     <p class="small">Régua de medição (metodologia IGMA), não o objetivo. O gráfico soma as entregas-folha das metas e ações ligadas a este indicador.</p>
     ${graficoSelecao(folhas, null)}
     <h4>Metas e ações ligadas (${ligados.length})</h4>
-    ${ligados.length ? `<ul>${ligados.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}</li>`).join("")}</ul>`
+    ${ligados.length ? `<ul>${ligados.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>`
       : "<p>Nenhuma meta ou ação ligada a este indicador no acompanhamento.</p>"}`;
   $("#detEditar").hidden = true; $("#detSub").hidden = true;
   if (!$("#dlgDetalhe").open) $("#dlgDetalhe").showModal();
@@ -555,7 +585,10 @@ function renderMapaGestao(I) {
   el.dataset.mapaAssinatura = assinatura;
   if (!window.ConvergeMapa) { msg.innerHTML += '<p class="erro">Mapa indisponível nesta página.</p>'; return; }
   window.ConvergeMapa.montarMapa(caixa, pinos.map(i => ({ ...i,
-    resumo: `${nivelNome(i)} · ${andamentoTxt(i)} · ${uCurto(uKey(i.secretaria))} · prazo ${fmtData(i.prazo)}` })))
+    resumo: `${nivelNome(i)} · ${andamentoTxt(i)} · ${uCurto(uKey(i.secretaria))}` +
+      (i.data_conclusao ? ` · concluída em ${fmtData(String(i.data_conclusao).slice(0, 10))}` : ` · prazo ${fmtData(i.prazo)}`) +
+      (i.valor_investido > 0 ? ` · ${fmtValorRef(i.valor_investido)}` : "") +
+      (i.referencia_empenho ? ` · empenho ${i.referencia_empenho}` : "") })))
     .catch(e => { el.dataset.mapaAssinatura = ""; msg.innerHTML += `<p class="erro">${esc(e.message)}. Os demais gráficos continuam valendo.</p>`; });
 }
 
@@ -637,6 +670,7 @@ async function abrirDetalhe(id) {
     ${i.origem === "plano_governo" ? `<p class="small">${seloPlano(i)} Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso ${esc(i.compromisso)})` : ""} — compromisso assumido publicamente com a população.</p>` : ""}
     <p class="small trilha">${trilha}</p>
     ${i.entregavel ? `<p><b>Entregável:</b> ${esc(i.entregavel)}</p>` : ""}
+    ${referenciaEntregaHTML(i, true)}
     <div class="pbar"><i style="width:${p}%"></i></div>
     <div class="meta"><span>Andamento: ${andamentoTxt(i)}${filhas.length ? " · percentual calculado de baixo para cima, peso igual; a folha continua feita ou não feita" : ""}</span></div>
     ${graficoSelecao(folhasDoItem(i), i.prazo, i.eixo)}
@@ -647,10 +681,6 @@ async function abrirDetalhe(id) {
       <span><b>Prazo:</b> ${fmtData(i.prazo)}</span>
       <span><b>Prospecção de conclusão:</b> ${esc(prosp)}</span>
       <span><b>Valor disponibilizado:</b> ${fmtValor(i.valor_disponibilizado)}</span>
-      ${i.valor_investido != null ? `<span><b>Valor investido:</b> ${fmtValor(i.valor_investido)}</span>` : ""}
-      ${i.referencia_empenho ? `<span><b>Empenho:</b> ${esc(i.referencia_empenho)}</span>` : ""}
-      ${i.data_conclusao ? `<span><b>Data de conclusão:</b> ${fmtData(i.data_conclusao)}</span>` : ""}
-      ${i.link_noticia ? `<span><b>Notícia:</b> <a href="${esc(i.link_noticia)}" target="_blank" rel="noopener">abrir notícia da entrega</a></span>` : ""}
       <span><b>Setor responsável:</b> ${esc(uNome(uKey(i.secretaria)))}${(i.corresponsaveis || []).length ? " · corresponsáveis: " + i.corresponsaveis.map(u => esc(uCurto(u))).join(", ") : ""}</span>
       <span><b>Secretário responsável:</b> ${ouDef(i.secretario_responsavel)}</span>
       <span><b>Responsáveis:</b> ${resp.length ? resp.map(esc).join(", ") : "a definir"}</span>
@@ -658,7 +688,7 @@ async function abrirDetalhe(id) {
       <span><b>Localização:</b> ${window.ConvergeMapa?.coordDoItem(i) ? esc(i.lat + ", " + i.lng) + (i.gps_padrao ? " (padrão da Prefeitura)" : "") : "sem coordenada marcada"}</span>
       <span><b>Indicadores IGMA:</b> ${(i.indicadores || []).length ? i.indicadores.map(c => `<button type="button" class="link-botao" data-indicador="${esc(c)}" title="Ver gráfico do indicador">${esc(c)}</button>`).join(", ") : "a definir"}</span>
     </div>
-    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}</li>`).join("")}</ul>` : ""}
+    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>` : ""}
     ${(i.ods || []).length ? `<h4>ODS</h4><div class="meta">${odsChips(i.ods)}</div>` : ""}
     ${restrito ? `<h4>Evidência</h4><p>${ouDef(pv.evidencia)}</p><h4>Histórico</h4><div id="detHist"><p class="small">carregando…</p></div>` : `<p class="meta"><span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span></p>`}`;
   $("#detEditar").hidden = !(restrito && podeEditar(i));
@@ -903,6 +933,7 @@ function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.se
   $("#rBusca").addEventListener("input", renderRes);
   document.addEventListener("click", e => { const b = e.target.closest("[data-ed]");
     if (b) { e.stopPropagation(); abrirEdicao(b.dataset.ed); return; }
+    if (e.target.closest("a[href]")) return; // notícia da referência abre a notícia, não o detalhe
     const c = e.target.closest("[data-det]"); if (c) abrirDetalhe(c.dataset.det); });
   document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches?.("[data-det]")) abrirDetalhe(e.target.dataset.det); });
   $("#detFechar").onclick = () => $("#dlgDetalhe").close();

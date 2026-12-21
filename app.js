@@ -658,6 +658,31 @@ const mStatus = i => mFeito(i) ? ["feito", "Feito"] : i.status === "suspenso" ? 
 const mData = d => d ? String(d).slice(0, 10).split("-").reverse().join("/") : "a definir";
 const mValor = v => (v === null || v === undefined || v === "" || isNaN(+v)) ? "a vincular ao PPA" : (+v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const mDef = v => (v === null || v === undefined || v === "") ? "a definir" : esc(v);
+// Referência da entrega visível na própria ação/subação (Diego 21/12/2026):
+// o que foi comprado/entregue, quando, quanto, empenho e notícia — sem
+// precisar abrir a ficha para descobrir. Só aparece quando há referência.
+const mUrlSegura = u => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
+function referenciaEntregaHTML(i, detalhada = false) {
+  if (!i) return "";
+  const links = [...new Set([i.link_noticia, ...(Array.isArray(i.links_noticia) ? i.links_noticia : [])].map(mUrlSegura).filter(Boolean))];
+  const valor = i.valor_investido === null || i.valor_investido === undefined || i.valor_investido === "" || isNaN(+i.valor_investido) ? null : +i.valor_investido;
+  const temReferencia = !!(i.data_conclusao || i.referencia_empenho || links.length || (valor !== null && valor > 0) || i.situacao_proposta || i.cruzamento);
+  if (!temReferencia && !i.entregavel) return "";
+  const entregue = i.entregavel || i.observacao || i.titulo;
+  const linhas = [
+    entregue ? `<span><b>O que foi comprado/entregue:</b> ${esc(entregue)}</span>` : "",
+    `<span><b>Quando:</b> ${i.data_conclusao ? mData(i.data_conclusao) : "data de conclusão não registrada"}</span>`,
+    valor !== null && valor > 0 ? `<span><b>Valor investido:</b> ${mValor(valor)}</span>` : "",
+    i.referencia_empenho ? `<span><b>Empenho:</b> ${esc(i.referencia_empenho)}</span>` : "",
+    links.length ? `<span><b>Notícia:</b> <a href="${esc(links[0])}" target="_blank" rel="noopener">abrir notícia da entrega</a>${links.length > 1 ? ` <span class="ajuda">(+${links.length - 1} notícia(s) relacionada(s) na ficha)</span>` : ""}</span>` : "",
+  ].filter(Boolean);
+  const extras = detalhada ? [
+    i.situacao_proposta ? `<span><b>Situação registrada:</b> ${esc(i.situacao_proposta)}</span>` : "",
+    i.cruzamento ? `<span><b>Cruzamento:</b> ${esc(i.cruzamento)}</span>` : "",
+    links.length > 1 ? `<span><b>Notícias relacionadas:</b> ${links.slice(1).map((u, n) => `<a href="${esc(u)}" target="_blank" rel="noopener">notícia ${n + 2}</a>`).join(" · ")}</span>` : "",
+  ].filter(Boolean) : [];
+  return `<div class="referencia-entrega${detalhada ? " referencia-detalhada" : ""}"><b class="referencia-titulo">Referência da entrega</b>${[...linhas, ...extras].join("")}</div>`;
+}
 const odsUniao = arr => [...new Set(arr.flatMap(i => i.ods || []))].sort((a, b) => a - b);
 const nomeArea = cod => { const a = String(cod || "").split(".")[0]; const c = D.compromissos.find(x => String(x.codigo).split(".")[0] === a); return c ? String(c.area).replace(/^\d+\s*·\s*/, "") : "Área " + a; };
 
@@ -745,7 +770,8 @@ function graficoLinhaSel(titulo, sub, rotulos, series) {
   const grade = [0, .25, .5, .75, 1].map(f => { const v = Math.round(ymax * f);
     return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e1f2"/>` +
       `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#5a5874">${v}</text>`; }).join("");
-  const rotX = [...new Set([0, Math.floor((n - 1) / 2), n - 1])].map(i =>
+  const passoRot = Math.max(1, Math.ceil((n - 1) / 5));
+  const rotX = [...new Set([...Array(n).keys()].filter(i => i % passoRot === 0 || i === n - 1))].map(i =>
     `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="#5a5874">${esc(rotulos[i])}</text>`).join("");
   const linhas = series.map(ser => {
     const pts = ser.pontos.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
@@ -766,16 +792,19 @@ function graficoSelecao(folhasItem, prazoFallback, eixoId) {
   const total = M.itens.filter(i => !mFilhas(i).length); // folhas da base, órfã incluída (igual à gestão)
   const feitas = folhas.filter(mFeito).length;
   const prazoDe = i => gMesDe(i.prazo) || gMesDe(prazoFallback);
+  const execucaoDe = i => mFeito(i) ? (gMesDe(i.data_conclusao) || gMesDe(i.atualizado_em)) : null;
   const comPrazo = folhas.filter(i => prazoDe(i));
-  if (!folhas.length || !comPrazo.length) {
+  const concluidas = folhas.filter(mFeito);
+  const comDataExecucao = concluidas.filter(i => execucaoDe(i));
+  if (!folhas.length || (!comPrazo.length && !comDataExecucao.length)) {
     return `<div class="grafico-cartao"><h3>Prazo × executado</h3>` +
       `<p class="grafico-sub">Estado atual: ${feitas} de ${folhas.length} entrega(s)-folha feita(s). ` +
-      `Sem prazo definido nas entregas, a linha de prazo acumulado não é desenhada — data não se inventa.</p></div>`;
+      `Sem prazo nem data de conclusão nas entregas, a linha temporal não é desenhada — data não se inventa.</p></div>`;
   }
-  const concluidas = comPrazo.filter(mFeito);
-  const semData = concluidas.filter(i => !gMesDe(i.atualizado_em)).length;
-  const mesesItem = [...comPrazo.map(prazoDe),
-    ...concluidas.map(i => gMesDe(i.atualizado_em)).filter(Boolean)].sort();
+  const semData = concluidas.filter(i => !execucaoDe(i)).length;
+  // O controle começa na primeira ação datada (conclusão de 2025 entra em
+  // 2025), não no ano do prazo futuro.
+  const mesesItem = [...comPrazo.map(prazoDe), ...comDataExecucao.map(execucaoDe)].sort();
   let ini = mesesItem[0], fim = mesesItem[mesesItem.length - 1];
   if (ini === fim) { ini = gSomaMes(ini, -1); fim = gSomaMes(fim, 1); }
   const meses = gMesesEntre(ini, fim);
@@ -783,15 +812,15 @@ function graficoSelecao(folhasItem, prazoFallback, eixoId) {
   return graficoLinhaSel("Prazo × executado",
     `Executado atual: ${feitas} de ${folhas.length} entrega(s)-folha feita(s) (${folhas.length ? Math.round(feitas / folhas.length * 100) : 0}%). Entregas-folha acumuladas por mês: ${comPrazo.length} de ${folhas.length} deste item com prazo` +
     (prazoFallback && folhas.some(i => !gMesDe(i.prazo)) ? " (folha sem prazo usa o prazo do item selecionado)" : "") +
-    `; total geral = ${total.length} entregas-folha do sistema. Executado = concluídas pela data de atualização registrada` +
-    (semData ? ` (${semData} concluída(s) sem data fora da linha)` : "") + ".",
+    `; total geral = ${total.length} entregas-folha do sistema. Executado = concluídas pela data de conclusão registrada (sem ela, pela última atualização)` +
+    (semData ? ` (${semData} concluída(s) sem data fora da linha)` : "") + `. Período desde ${gRotuloMes(ini)}, primeira ação datada deste item.`,
     meses.map(gRotuloMes),
     [{ nome: "Total geral (prazo acumulado)", cor: "#c9a227", tracejado: true, classe: "meta ouro",
        pontos: acum(total, i => gMesDe(i.prazo)) },
      { nome: "Prazo acumulado deste item", cor: "#262262", tracejado: true, classe: "meta",
        pontos: acum(comPrazo, prazoDe) },
      { nome: "Executado deste item", cor: corEixo(eixoId || (folhas[0] || {}).eixo), area: true, classe: "executado",
-       pontos: acum(concluidas, i => gMesDe(i.atualizado_em)) }]);
+       pontos: acum(concluidas, execucaoDe) }]);
 }
 const codIndicador = c => String(c || "").split(" ")[0];
 function indicadorHTML(cod) {
@@ -805,7 +834,7 @@ function indicadorHTML(cod) {
     ${graficoSelecao(folhas, null)}
     <h4>Metas e ações ligadas (${ligados.length})</h4>
     ${ligados.length ? `<ul class="ficha-filhas">${ligados.map(f =>
-      `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mAndamentoTxt(f)}</li>`).join("")}</ul>`
+      `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mAndamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>`
       : "<p>Nenhuma meta ou ação ligada a este indicador no acompanhamento.</p>"}`;
 }
 
@@ -829,11 +858,12 @@ function cardsMetas(e, base) {
     || "<p>Nenhuma meta neste eixo neste recorte.</p>"}</div>`;
 }
 function listaAcoes(acoes, base) {
-  return `<div class="lista-acoes">${acoes.map(a => { const [cl, st] = mStatusExibicao(a), subs = mFilhas(a);
-    return `<a class="acao-linha" href="${base}/${enc(a.id)}" style="text-decoration:none;color:inherit;${estiloEixo(a.eixo)}"><span class="st-m st-${cl}">${st}</span>
-      <span class="acao-tit"><b>${esc(a.id)}</b> ${esc(a.titulo)} ${seloPlano(a)}</span>
+  return `<div class="lista-acoes">${acoes.map(a => { const [cl, st] = mStatusExibicao(a);
+    return `<article class="acao-linha" style="${estiloEixo(a.eixo)}"><span class="st-m st-${cl}">${st}</span>
+      <span class="acao-tit"><a href="${base}/${enc(a.id)}"><b>${esc(a.id)}</b> ${esc(a.titulo)}</a> ${seloPlano(a)}</span>
       <span class="acao-meta">${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mAndamentoTxt(a)}</span>
-      <span class="ods-linha">${odsChips(a.ods)}</span></a>`; }).join("") || "<p>Nenhuma ação aqui.</p>"}</div>`;
+      ${referenciaEntregaHTML(a)}
+      <span class="ods-linha">${odsChips(a.ods)}</span></article>`; }).join("") || "<p>Nenhuma ação aqui.</p>"}</div>`;
 }
 function nivelAcao(a, mig) {
   const subs = mFilhas(a);
@@ -841,12 +871,14 @@ function nivelAcao(a, mig) {
     <p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(a.id)}">Ver a ficha completa</button></p>
     <p class="texto-largo"><b>Objetivo (interesse público):</b> ${esc(objetivoPublicoDe(a))}</p>
     <p class="texto-largo"><b>Andamento:</b> ${mAndamentoTxt(a)}</p>
+    ${referenciaEntregaHTML(a, true)}
     <div class="barra" style="height:10px;background:#e8e7f2;border-radius:9px;overflow:hidden;max-width:560px"><i style="display:block;height:100%;background:#1f6b3a;width:${mPct(a)}%"></i></div>
     ${subs.length ? `<h4>Subações</h4><div class="lista-acoes">${subs.map(x => { const [cl, st] = mStatus(x);
-      return `<button type="button" class="acao-linha" data-ficha="${esc(x.id)}"><span class="st-m st-${cl}">${st}</span>
-        <span class="acao-tit"><b>${esc(x.id)}</b> ${esc(x.titulo)}</span>
+      return `<article class="acao-linha"><span class="st-m st-${cl}">${st}</span>
+        <span class="acao-tit"><button type="button" class="link-botao" data-ficha="${esc(x.id)}"><b>${esc(x.id)}</b> ${esc(x.titulo)}</button></span>
         <span class="acao-meta">${chip(nomeUnidade(x.secretaria))} · prazo ${mData(x.prazo)}</span>
-        <span class="ods-linha">${odsChips(x.ods)}</span></button>`; }).join("")}</div>`
+        ${referenciaEntregaHTML(x)}
+        <span class="ods-linha">${odsChips(x.ods)}</span></article>`; }).join("")}</div>`
     : `<p class="ajuda">Esta ação ainda não tem subações cadastradas. Subação é o passo pequeno e verificável que alimenta a ação, a meta e o KPI — cadastra-se na área restrita de gestão.</p>`}`;
 }
 function buscaHTML() {
@@ -879,7 +911,8 @@ function ligarBusca() {
     const r = M.itens.filter(i => {
       const alvo = norm([i.id, i.titulo, i.entregavel, objetivoPublicoDe(i), i.compromisso,
         i.secretaria, nomeUnidade(i.secretaria), (i.corresponsaveis || []).join(" "),
-        i.secretario_responsavel, i.origem, {meta:"meta",acao:"acao",subacao:"subacao"}[i.nivel] || "acao",
+        i.secretario_responsavel, i.origem, i.referencia_empenho, i.data_conclusao, i.observacao,
+        {meta:"meta",acao:"acao",subacao:"subacao"}[i.nivel] || "acao",
         i.eixo, (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" ")].join(" "));
       return q.every(t => alvo.includes(t)) && (!f.e || i.eixo === f.e)
         && (!f.s || secCod(i) === f.s) && (!f.o || i.origem === f.o)
@@ -887,10 +920,11 @@ function ligarBusca() {
     });
     $("#ap-contador").textContent = `${r.length} de ${M.itens.length}`;
     $("#ap-lista").innerHTML = r.map(a => { const [cl, st] = mStatusExibicao(a);
-      return `<button type="button" class="acao-linha" data-ficha="${esc(a.id)}"><span class="st-m st-${cl}">${st}</span>
-        <span class="acao-tit"><b>${esc(a.id)}</b> ${esc(a.titulo)} ${seloPlano(a)}</span>
+      return `<article class="acao-linha"><span class="st-m st-${cl}">${st}</span>
+        <span class="acao-tit"><button type="button" class="link-botao" data-ficha="${esc(a.id)}"><b>${esc(a.id)}</b> ${esc(a.titulo)}</button> ${seloPlano(a)}</span>
         <span class="acao-meta">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[a.nivel] || "Ação"} · ${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mAndamentoTxt(a)}</span>
-        <span class="ods-linha">${odsChips(a.ods)}</span></button>`; }).join("")
+        ${referenciaEntregaHTML(a)}
+        <span class="ods-linha">${odsChips(a.ods)}</span></article>`; }).join("")
       || `<p class="ajuda">Nenhuma meta, ação ou subação com esses filtros.</p>`;
   };
   ["ap-busca", "ap-eixo", "ap-sec", "ap-origem", "ap-ods", "ap-status"].forEach(id =>
@@ -1011,6 +1045,7 @@ function fichaHTML(i) {
   return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo)}</span>` : ""}${seloPlano(i)}</div>
     <h3>${esc(i.titulo)}</h3>
     <div class="objetivo-publico"><span>Objetivo (interesse público)</span><p>${esc(objetivoPublicoDe(i))}</p></div>
+    ${referenciaEntregaHTML(i, true)}
     <dl class="ficha-dl">
       <dt>O que é</dt><dd>${esc(i.titulo)}${i.entregavel ? `<br><span class="ajuda">Entregável: ${esc(i.entregavel)}</span>` : ""}</dd>
       <dt>Para que serve</dt><dd>${i.origem === "plano_governo" ? `Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso <b>${esc(i.compromisso)}</b>)` : ""}: compromisso assumido publicamente com a população, acompanhado aqui pelo seu resultado.` : mae ? `Contribui para a meta <button type="button" class="link-botao" data-ficha="${esc(mae.id)}">${esc(mae.id)} · ${esc(mae.titulo)}</button>. Os indicadores abaixo são a régua de medição (metodologia IGMA), não o objetivo.` : i.origem === "premio_igma" ? "Acompanhada com indicadores de metodologia externa (IGMA) como régua de medição; o objetivo é o interesse público acima." : mDef(i.observacao)}${i.observacao && i.origem === "plano_governo" ? `<br><span class="ajuda">${esc(i.observacao)}</span>` : ""}</dd>
@@ -1022,14 +1057,12 @@ function fichaHTML(i) {
       <dt>Última atualização</dt><dd>${mData(i.atualizado_em)}</dd>
       <dt>Setor responsável</dt><dd>${chip(nomeUnidade(i.secretaria))}${(i.corresponsaveis || []).length ? ` · corresponsáveis: ${i.corresponsaveis.map(u => esc(nomeUnidade(u))).join(", ")}` : ""}</dd>
       <dt>Responsável</dt><dd>${mDef(i.secretario_responsavel)}</dd>
-      <dt>Evidência</dt><dd>${i.tem_evidencia ? "registrada" : "não registrada"}${i.link_noticia ? `<br><a href="${esc(i.link_noticia)}" target="_blank" rel="noopener">Notícia da entrega</a>` : ""}</dd>
-      ${i.valor_investido != null ? `<dt>Valor investido</dt><dd>${mValor(i.valor_investido)}${i.referencia_empenho ? `<br><span class="ajuda">Empenho: ${esc(i.referencia_empenho)}</span>` : ""}</dd>` : ""}
-      ${i.data_conclusao ? `<dt>Data de conclusão</dt><dd>${mData(i.data_conclusao)}</dd>` : ""}
+      <dt>Evidência</dt><dd>${i.tem_evidencia ? "registrada" : "não registrada"}</dd>
       ${i.lat != null && i.lng != null ? `<dt>Localização</dt><dd>${esc(i.lat + ", " + i.lng)}${i.gps_padrao ? ' <span class="ajuda">(coordenada padrão da Prefeitura)</span>' : ""}</dd>` : ""}
       <dt>ODS</dt><dd>${odsLista.length ? odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ") : "sem ODS (sem relação clara)"}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
     </dl>
     ${graficoSelecao(mFolhas([i]), i.prazo, i.eixo)}
-    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mAndamentoTxt(f)}</li>`).join("")}</ul>` : ""}
+    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mAndamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>` : ""}
     <p class="ajuda">Dados pessoais (nome e e-mail de quem executa) e evidências ficam na <a href="acompanhamento.html?gestao=1#vRes">área restrita de gestão</a>.</p>`;
 }
 document.addEventListener("click", async ev => {

@@ -563,6 +563,21 @@ const METAS_ROTULO = { nao_iniciado: "Não feito", parcial: "Parcial", concluido
 const metasResp = i => { const pv = metasAdmin.priv[i.id] || {};
   return pv.responsavel_nome || (pv.responsaveis || []).join(", ") || "a definir"; };
 const metasData = d => d ? String(d).slice(0, 10).split("-").reverse().join("/") : "sem prazo";
+// Referência da entrega na própria linha do admin (Diego 21/12/2026).
+function metasReferenciaHTML(i) {
+  const links = [...new Set([i.link_noticia, ...(Array.isArray(i.links_noticia) ? i.links_noticia : [])]
+    .filter(u => /^https?:\/\//i.test(String(u || ""))))];
+  const valor = i.valor_investido === null || i.valor_investido === undefined || i.valor_investido === "" || isNaN(+i.valor_investido) ? null : +i.valor_investido;
+  if (!(i.data_conclusao || i.referencia_empenho || links.length || (valor !== null && valor > 0) || i.situacao_proposta || i.cruzamento || i.entregavel)) return "";
+  const entregue = i.entregavel || i.observacao || i.titulo;
+  return `<div class="referencia-entrega"><b class="referencia-titulo">Referência da entrega</b>` +
+    (entregue ? `<span><b>O que foi comprado/entregue:</b> ${escC(entregue)}</span>` : "") +
+    `<span><b>Quando:</b> ${i.data_conclusao ? metasData(i.data_conclusao) : "data de conclusão não registrada"}</span>` +
+    (valor !== null && valor > 0 ? `<span><b>Valor investido:</b> ${valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>` : "") +
+    (i.referencia_empenho ? `<span><b>Empenho:</b> ${escC(i.referencia_empenho)}</span>` : "") +
+    (links.length ? `<span><b>Notícia:</b> <a href="${escC(links[0])}" target="_blank" rel="noopener">abrir notícia da entrega</a>${links.length > 1 ? ` (+${links.length - 1} relacionada(s))` : ""}</span>` : "") +
+    `</div>`;
+}
 
 async function metasAdminCarregar() {
   const lista = $("#metasAdminLista"), msg = $("#metasAdminMsg");
@@ -595,7 +610,8 @@ function metasVisiveis() {
   const bate = i => (!nivel || i.nivel === nivel) && (!sec || i.secretaria === sec)
     && (!st || metasStatusEfetivo(i) === st)
     && termos.every(t => normTitulo([i.id, i.titulo, i.secretaria, i.eixo, i.compromisso,
-      i.objetivo_publico, i.secretario_responsavel, metasResp(i)].join(" ")).includes(t));
+      i.objetivo_publico, i.secretario_responsavel, i.referencia_empenho, i.data_conclusao,
+      i.observacao, metasResp(i)].join(" ")).includes(t));
   metasAdmin.filtrando = !!(q || nivel || sec || st);
   metasAdmin.acertos = new Set(); metasAdmin.abrirBusca = new Set();
   if (!metasAdmin.filtrando) return null; // sem filtro: sanfonas fechadas
@@ -653,7 +669,8 @@ function metasLinhaHTML(i) {
     <div class="meta-barra"><i style="width:${p}%"></i></div>
     <div class="meta-topo"><small>${escC(i.secretaria || "sem secretaria")} · prazo: ${metasData(i.prazo)} ·
       responsável: ${escC(metasResp(i))}${pv.prioridade ? ` · prioridade ${escC(pv.prioridade)}` : ""}${i.teste ? " · demonstração" : ""}</small>
-    <span style="margin-left:auto"><button class="btn ghost" type="button" data-meta-editar="${escC(i.id)}">${editando ? "Fechar" : "Editar"}</button></span></div>`;
+    <span style="margin-left:auto"><button class="btn ghost" type="button" data-meta-editar="${escC(i.id)}">${editando ? "Fechar" : "Editar"}</button></span></div>
+    ${metasReferenciaHTML(i)}`;
   const classes = "meta-linha" + (metasAdmin.acertos.has(i.id) ? " meta-acerto" : "");
   const estilo = estiloEixo(i.eixo);
   if (!f.length && !editando)
@@ -709,6 +726,7 @@ function metasAdminRender() {
     if (d.open) metasAdmin.abertos.add(d.dataset.sanfona);
     else metasAdmin.abertos.delete(d.dataset.sanfona);
   }));
+  lista.querySelectorAll(".referencia-entrega a").forEach(a => a.onclick = ev => ev.stopPropagation());
   lista.querySelectorAll("[data-meta-editar]").forEach(b => b.onclick = ev => {
     ev.preventDefault(); ev.stopPropagation(); // botão no summary não fecha a sanfona
     metasAdmin.editando = metasAdmin.editando === b.dataset.metaEditar ? null : b.dataset.metaEditar;
