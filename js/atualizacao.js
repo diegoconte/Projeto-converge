@@ -242,13 +242,18 @@ async function salvarAndamento(form) {
 }
 
 // ---------- árvore eixo → meta → ação → subação ----------
-function cardHTML(i, contexto = false) {
+// Cada nível é um bloco próprio: eixo e meta são sanfonas (details),
+// ação e subação são cartões recuados dentro da mãe, todos com borda e
+// cor do eixo. Estado aberto/fechado sobrevive ao render (ex.: salvar
+// andamento não fecha a sanfona que o usuário estava usando).
+const sanfonasAbertas = new Set();
+const buscando = () => !!normTxt($("#buscaAtualizacao").value).trim();
+const aberta = chave => buscando() || sanfonasAbertas.has(chave);
+function cabecalhoHTML(i, contexto = false) {
   const pv = S.priv[i.id] || {};
-  const editavel = podeEditar(i);
-  return `<article class="atualizacao-card${contexto ? " contexto" : ""}" style="${estiloEixo(i.eixo)}">
-    <div class="atualizacao-topo">
+  return `<div class="atualizacao-topo">
       <span class="atualizacao-codigo">${esc(codDe(i))}</span>
-      <span class="tag">${NIVEL[i.nivel] || "Ação"}</span>
+      <span class="tag tag-nivel">${NIVEL[i.nivel] || "Ação"}</span>
       <span class="st st-${statusEfetivo(i)}">${statusEfetivo(i) === "parcial"
         ? pctOf(i) + "% concluído" : STATUS[statusEfetivo(i)]}</span>
       ${contexto ? '<span class="tag">contexto — edição é das filhas abaixo</span>' : ""}
@@ -261,10 +266,15 @@ function cardHTML(i, contexto = false) {
       ${pv.responsavel_nome ? `<span>Responsável: ${esc(pv.responsavel_nome)}</span>` : ""}
       ${odsChips(i)}
     </div>
-    <div class="pbar"><i style="width:${pctOf(i)}%"></i></div>
-    ${referenciaHTML(i)}
-    ${kpiHTML(i)}
-    ${editavel && !contexto ? andamentoRapidoHTML(i) : ""}
+    <div class="pbar"><i style="width:${pctOf(i)}%"></i></div>`;
+}
+function corpoHTML(i, contexto = false) {
+  return `${referenciaHTML(i)}${kpiHTML(i)}
+    ${podeEditar(i) && !contexto ? andamentoRapidoHTML(i) : ""}`;
+}
+function cardHTML(i, contexto = false) {
+  return `<article class="atualizacao-card nivel-${i.nivel || "acao"}${contexto ? " contexto" : ""}" style="${estiloEixo(i.eixo)}">
+    ${cabecalhoHTML(i, contexto)}${corpoHTML(i, contexto)}
   </article>`;
 }
 function visiveisNaArvore(editaveis) {
@@ -310,30 +320,53 @@ function render() {
     return e ? `Eixo ${String(e.id).replace(/^E/, "")} · ${e.nome}`
       : id === "SEM" ? "Sem eixo definido" : `Eixo ${String(id).replace(/^E/, "")}`;
   };
+  const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
   const subHTML = s => cardHTML(s);
-  const acaoHTML = no => `<div class="atualizacao-acao">
+  const acaoHTML = no => `<div class="atualizacao-acao" style="${estiloEixo(no.item?.eixo || no.eixo)}">
       ${no.item ? cardHTML(no.item, !podeEditar(no.item))
-        : `<article class="atualizacao-card contexto"><div class="atualizacao-topo">
-             <span class="tag">Ação de enquadramento</span></div>
+        : `<article class="atualizacao-card nivel-acao contexto"><div class="atualizacao-topo">
+             <span class="tag tag-nivel">Ação de enquadramento</span></div>
            <div class="atualizacao-titulo">${esc(no.titulo)}</div>
            <div class="atualizacao-meta-linha"><span>Reúne subações ainda sem ação-mãe própria; a edição é das subações abaixo.</span></div></article>`}
-      ${no.subacoes.length ? `<div class="atualizacao-subacoes">${no.subacoes.map(subHTML).join("")}</div>` : ""}
+      ${no.subacoes.length ? `<div class="atualizacao-subacoes">
+        <p class="atualizacao-nivel-rotulo">Subações${no.item ? " de " + esc(codDe(no.item)) : ""} · ${plural(no.subacoes.length, "subação", "subações")}</p>
+        ${no.subacoes.map(subHTML).join("")}</div>` : ""}
     </div>`;
-  const metaHTML = no => `<section class="atualizacao-meta" style="${estiloEixo(no.eixo)}">
-      ${no.item ? cardHTML(no.item, !podeEditar(no.item))
-        : `<article class="atualizacao-card contexto"><div class="atualizacao-topo">
-             <span class="atualizacao-codigo">${esc(codigos()[no.id] || "")}</span>
-             <span class="tag">Meta de enquadramento</span>${odsChips({ ods: no.ods })}</div>
-           <div class="atualizacao-titulo">${esc(no.titulo)}</div>
-           <div class="atualizacao-meta-linha"><span>Reúne ações ainda sem meta-mãe própria; a edição é das ações abaixo.</span></div></article>`}
-      <p class="small">Indicador/KPI da meta: ${no.indicador
-        ? `${esc(no.indicador.codigo)} · ${esc(no.indicador.nome)}` : "a definir"}</p>
-      ${no.acoes.map(acaoHTML).join("")}
-    </section>`;
-  $("#arvoreAtualizacao").innerHTML = arvore.eixos.map(e =>
-    `<section class="atualizacao-eixo" style="${estiloEixo(e.id)}">
-       <h2>${esc(nomeEixo(e.id))}</h2>${e.metas.map(metaHTML).join("")}
-     </section>`).join("");
+  const metaHTML = no => {
+    const chave = "meta:" + (no.item?.id || no.id);
+    const cab = no.item ? cabecalhoHTML(no.item, !podeEditar(no.item))
+      : `<div class="atualizacao-topo">
+           <span class="atualizacao-codigo">${esc(codigos()[no.id] || "")}</span>
+           <span class="tag tag-nivel">Meta de enquadramento</span>${odsChips({ ods: no.ods })}</div>
+         <div class="atualizacao-titulo">${esc(no.titulo)}</div>
+         <div class="atualizacao-meta-linha"><span>Reúne ações ainda sem meta-mãe própria; a edição é das ações abaixo.</span></div>`;
+    return `<details class="atualizacao-meta" data-sanfona="${esc(chave)}" style="${estiloEixo(no.eixo)}"${aberta(chave) ? " open" : ""}>
+      <summary class="atualizacao-meta-cab">${cab}
+        <span class="atualizacao-contagem-nivel">${plural(no.acoes.length, "ação", "ações")}</span>
+        <span class="atualizacao-seta" aria-hidden="true"></span></summary>
+      <div class="atualizacao-meta-corpo">
+        ${no.item ? corpoHTML(no.item, !podeEditar(no.item)) : ""}
+        <p class="atualizacao-indicador">Indicador/KPI da meta: ${no.indicador
+          ? `${esc(no.indicador.codigo)} · ${esc(no.indicador.nome)}` : "a definir"}</p>
+        ${no.acoes.length ? `<p class="atualizacao-nivel-rotulo">Ações desta meta</p>
+        <div class="atualizacao-acoes">${no.acoes.map(acaoHTML).join("")}</div>` : ""}
+      </div>
+    </details>`;
+  };
+  $("#arvoreAtualizacao").innerHTML = arvore.eixos.map(e => {
+    const chave = "eixo:" + e.id;
+    const nAcoes = e.metas.reduce((a, m) => a + m.acoes.length, 0);
+    const nSubs = e.metas.reduce((a, m) => a + m.acoes.reduce((b, x) => b + x.subacoes.length, 0), 0);
+    return `<details class="atualizacao-eixo" data-sanfona="${esc(chave)}" style="${estiloEixo(e.id)}"${aberta(chave) ? " open" : ""}>
+       <summary class="atualizacao-eixo-cab">
+         <span class="tag tag-eixo" style="${estiloEixo(e.id)}">${esc(e.id)}</span>
+         <span class="atualizacao-eixo-titulo">${esc(nomeEixo(e.id))}</span>
+         <span class="atualizacao-contagem-nivel">${plural(e.metas.length, "meta", "metas")} · ${plural(nAcoes, "ação", "ações")}${nSubs ? " · " + plural(nSubs, "subação", "subações") : ""}</span>
+         <span class="atualizacao-seta" aria-hidden="true"></span>
+       </summary>
+       <div class="atualizacao-eixo-corpo">${e.metas.map(metaHTML).join("")}</div>
+     </details>`;
+  }).join("");
   window.ConvergeCampos?.pintarTudo();
 }
 
@@ -392,5 +425,11 @@ function render() {
     if (feitoAgora && !data.value) data.value = HOJE;
     window.ConvergeCampos?.pintarRaiz(form);
   });
+  document.addEventListener("toggle", e => {
+    const d = e.target.closest?.("[data-sanfona]");
+    if (!d) return;
+    if (d.open) sanfonasAbertas.add(d.dataset.sanfona);
+    else sanfonasAbertas.delete(d.dataset.sanfona);
+  }, true);
   render();
 })();
