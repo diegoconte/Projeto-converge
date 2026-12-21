@@ -109,3 +109,37 @@ details[open]>.atualizacao-meta-cab .atualizacao-seta{transform:rotate(225deg)}
   .atualizacao-eixo-titulo{font-size:24px}
   .atualizacao-contagem-nivel{white-space:normal}
 }
+
+/* Aviso de pendências no topo (Diego 21/12/2026) */
+.aviso-pendencias{background:#fff8e6;border:2px solid var(--gold,#c9a227);
+  border-left:8px solid var(--gold,#c9a227);border-radius:16px;
+  padding:16px 18px;margin:16px 0;min-width:0}
+.aviso-pendencias.sem-pendencias{background:#f2fbf5;border-color:var(--grn);
+  border-left-color:var(--grn)}
+.aviso-pendencias h2{margin:0 0 6px;font-size:19px;color:var(--ink);
+  overflow-wrap:break-word}
+.aviso-pendencias p{margin:0 0 12px;color:var(--soft);font-size:14px}
+.aviso-por-secretaria{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.aviso-sec{font:inherit;text-align:left;cursor:pointer;background:#fff;
+  border:1px solid var(--line);border-radius:10px;padding:8px 11px;
+  display:grid;gap:2px;min-width:0}
+.aviso-sec b{color:var(--ind);font-size:13.5px;overflow-wrap:break-word}
+.aviso-sec span{color:var(--soft);font-size:12.5px}
+.aviso-sec:hover,.aviso-sec:focus-visible{border-color:var(--ind);outline:2px solid var(--ind)}
+.aviso-lista{display:grid;gap:8px}
+.aviso-item{font:inherit;text-align:left;cursor:pointer;background:#fff;
+  border:1px solid var(--line);border-left:6px solid var(--eixo,#262262);
+  border-radius:12px;padding:10px 13px;display:grid;gap:4px;min-width:0;width:100%}
+.aviso-item:hover,.aviso-item:focus-visible{border-color:var(--eixo,#262262);
+  outline:2px solid var(--eixo,#262262)}
+.aviso-item-topo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+  font-size:13px;color:var(--soft)}
+.aviso-item-topo b{font:400 18px/1 "Bebas Neue",Impact,sans-serif;color:var(--ind)}
+.aviso-item-titulo{font-weight:700;color:var(--ink);overflow-wrap:break-word}
+.aviso-item-motivos{display:flex;flex-wrap:wrap;gap:6px}
+.aviso-motivo{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px}
+.aviso-motivo.campo{background:#fdecea;color:#8f1d14;border:1px solid #e5a49d}
+.aviso-motivo.atualizacao{background:#fff3cd;color:#7a5b00;border:1px solid var(--gold,#c9a227)}
+.aviso-mais{margin-top:12px}
+.atualizacao-destaque{outline:3px solid var(--gold,#c9a227)!important;
+  outline-offset:3px;transition:outline-color .3s}

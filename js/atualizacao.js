@@ -241,6 +241,121 @@ async function salvarAndamento(form) {
   }
 }
 
+
+// ---------- aviso de pendências (Diego 21/12/2026) ----------
+// No topo: "Você tem X campos obrigatórios não preenchidos e Y
+// atualizações periódicas pendentes", contado só sobre o que o usuário
+// pode editar (admin: tudo, com total por secretaria; secretaria: só a
+// sua; visualizador: sem aviso). Campo obrigatório vazio = prazo,
+// responsável, KPI, evidência de feito e ODS. Não há ciclo de
+// atualização cadastrado, então atualização pendente NÃO inventa prazo:
+// é prazo vencido sem concluir e feito sem evidência registrada.
+let mostrarTodasPendencias = false;
+function pendenciasDoItem(i) {
+  const pv = S.priv[i.id] || {};
+  const campos = [];
+  if (!i.prazo) campos.push("prazo");
+  if (!(pv.responsavel_nome || pv.responsavel_email || (pv.responsaveis || []).length
+      || i.responsavel_nome || i.responsavel_email)) campos.push("responsável");
+  if (!(i.kpis || []).some(k => k && (k.nome || k.indicador))) campos.push("KPI");
+  const feitoSemEvidencia = i.status === "concluido" && !i.tem_evidencia && !pv.evidencia;
+  if (feitoSemEvidencia) campos.push("evidência do feito");
+  if (!P.odsEfetivas(i, S.itens).length) campos.push("ODS");
+  const atualizacoes = [];
+  if (statusEfetivo(i) === "atrasado")
+    atualizacoes.push(`prazo vencido em ${fmtData(i.prazo)}`);
+  if (feitoSemEvidencia) atualizacoes.push("feito sem evidência");
+  return { item: i, campos, atualizacoes };
+}
+function renderAvisoPendencias(editaveis) {
+  const el = $("#avisoPendencias");
+  if (!el) return;
+  const base = editaveis.filter(i => !i.teste);
+  if (!base.length || S.papel === "visualizador") { el.hidden = true; el.innerHTML = ""; return; }
+  const lista = base.map(pendenciasDoItem)
+    .filter(x => x.campos.length || x.atualizacoes.length)
+    .sort((a, b) => b.atualizacoes.length - a.atualizacoes.length
+      || b.campos.length - a.campos.length
+      || String(a.item.prazo || "9999").localeCompare(String(b.item.prazo || "9999"))
+      || codDe(a.item).localeCompare(codDe(b.item), "pt-BR"));
+  const totalCampos = lista.reduce((a, x) => a + x.campos.length, 0);
+  const totalAtualizacoes = lista.reduce((a, x) => a + x.atualizacoes.length, 0);
+  el.hidden = false;
+  el.classList.toggle("sem-pendencias", !lista.length);
+  if (!lista.length) {
+    el.innerHTML = `<h2>Tudo preenchido</h2>
+      <p>Você não tem campos obrigatórios vazios nem atualizações pendentes
+      ${S.papel === "secretaria" ? `na <b>${esc(uNome(S.perfil.secretaria))}</b>` : "em nenhuma secretaria"}.</p>`;
+    return;
+  }
+  const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
+  // Admin: total por secretaria (clique filtra a árvore na secretaria).
+  let porSecretaria = "";
+  if (isAdmin()) {
+    const mapa = new Map();
+    lista.forEach(x => {
+      const cod = P.secretariaDoItem(x.item, S.itens) || x.item.secretaria || "";
+      const chave = cod ? uKey(cod) : "SEM";
+      const atual = mapa.get(chave) || { campos: 0, atualizacoes: 0, itens: 0 };
+      atual.campos += x.campos.length;
+      atual.atualizacoes += x.atualizacoes.length;
+      atual.itens += 1;
+      mapa.set(chave, atual);
+    });
+    porSecretaria = `<div class="aviso-por-secretaria" aria-label="Pendências por secretaria">${
+      [...mapa.entries()].sort((a, b) => b[1].atualizacoes - a[1].atualizacoes
+        || b[1].campos - a[1].campos || a[0].localeCompare(b[0]))
+        .map(([cod, t]) => `<button type="button" class="aviso-sec" data-pendencia-secretaria="${esc(cod === "SEM" ? "" : cod)}"
+          title="Filtrar a árvore nesta secretaria"><b>${esc(cod === "SEM" ? "Sem secretaria" : uNome(cod))}</b>
+          <span>${plural(t.campos, "campo", "campos")} · ${plural(t.atualizacoes, "atualização", "atualizações")} · ${plural(t.itens, "item", "itens")}</span></button>`)
+        .join("")}</div>`;
+  }
+  const visiveis = mostrarTodasPendencias ? lista : lista.slice(0, 10);
+  el.innerHTML = `<h2>Você tem ${plural(totalCampos, "campo obrigatório não preenchido", "campos obrigatórios não preenchidos")}
+      e ${plural(totalAtualizacoes, "atualização periódica pendente", "atualizações periódicas pendentes")}</h2>
+    <p>${S.papel === "secretaria"
+      ? `Contando só o que compete à <b>${esc(uNome(S.perfil.secretaria))}</b>. `
+      : "Contando todas as secretarias. "}
+      Campo obrigatório: prazo, responsável, KPI, evidência de feito e ODS.
+      Atualização pendente: prazo vencido sem concluir e feito sem evidência.
+      Clique num item para abrir direto na árvore.</p>
+    ${porSecretaria}
+    <div class="aviso-lista">${visiveis.map(x => `<button type="button" class="aviso-item"
+        data-pendencia-item="${esc(x.item.id)}" style="${estiloEixo(x.item.eixo)}">
+        <span class="aviso-item-topo"><b>${esc(codDe(x.item))}</b>
+          <span class="tag tag-nivel">${NIVEL[x.item.nivel] || "Ação"}</span>
+          ${isAdmin() ? `<span>${esc(uNome(P.secretariaDoItem(x.item, S.itens) || x.item.secretaria))}</span>` : ""}</span>
+        <span class="aviso-item-titulo">${esc(P.tituloClaro(x.item))}</span>
+        <span class="aviso-item-motivos">${[
+          ...x.atualizacoes.map(m => `<span class="aviso-motivo atualizacao">${esc(m)}</span>`),
+          ...x.campos.map(c => `<span class="aviso-motivo campo">sem ${esc(c)}</span>`),
+        ].join("")}</span>
+      </button>`).join("")}</div>
+    ${lista.length > 10 ? `<button type="button" class="btn ghost aviso-mais" data-pendencias-mais>
+      ${mostrarTodasPendencias ? "Mostrar só os 10 primeiros" : `Mostrar todos os ${lista.length} itens pendentes`}</button>` : ""}`;
+}
+// Clique na lista: limpa filtros, abre eixo/meta da árvore e destaca o item.
+function abrirItemDaPendencia(id) {
+  ["buscaAtualizacao", "eixoAtualizacao", "statusAtualizacao"]
+    .forEach(campo => { $("#" + campo).value = ""; });
+  $("#pendentesAtualizacao").checked = false;
+  render();
+  const alvo = document.querySelector(`[data-item-id="${CSS.escape(id)}"]`);
+  if (!alvo) return;
+  let no = alvo;
+  while (no) {
+    if (no.tagName === "DETAILS") {
+      no.open = true;
+      if (no.dataset.sanfona) sanfonasAbertas.add(no.dataset.sanfona);
+    }
+    no = no.parentElement;
+  }
+  alvo.classList.add("atualizacao-destaque");
+  alvo.scrollIntoView({ behavior: "smooth", block: "center" });
+  setTimeout(() => alvo.classList.remove("atualizacao-destaque"), 3500);
+  alvo.querySelector("[data-andamento-status], a, button")?.focus({ preventScroll: true });
+}
+
 // ---------- árvore eixo → meta → ação → subação ----------
 // Cada nível é um bloco próprio: eixo e meta são sanfonas (details),
 // ação e subação são cartões recuados dentro da mãe, todos com borda e
@@ -273,7 +388,7 @@ function corpoHTML(i, contexto = false) {
     ${podeEditar(i) && !contexto ? andamentoRapidoHTML(i) : ""}`;
 }
 function cardHTML(i, contexto = false) {
-  return `<article class="atualizacao-card nivel-${i.nivel || "acao"}${contexto ? " contexto" : ""}" style="${estiloEixo(i.eixo)}">
+  return `<article class="atualizacao-card nivel-${i.nivel || "acao"}${contexto ? " contexto" : ""}" data-item-id="${esc(i.id)}" tabindex="-1" style="${estiloEixo(i.eixo)}">
     ${cabecalhoHTML(i, contexto)}${corpoHTML(i, contexto)}
   </article>`;
 }
@@ -295,6 +410,7 @@ function visiveisNaArvore(editaveis) {
 }
 function render() {
   const editaveis = S.itens.filter(podeEditar);
+  renderAvisoPendencias(editaveis);
   const vis = visiveisNaArvore(editaveis);
   $("#contagemAtualizacao").textContent = editaveis.length
     ? `${vis.size} de ${editaveis.length} itens que você pode editar`
@@ -340,7 +456,7 @@ function render() {
            <span class="tag tag-nivel">Meta de enquadramento</span>${odsChips({ ods: no.ods })}</div>
          <div class="atualizacao-titulo">${esc(no.titulo)}</div>
          <div class="atualizacao-meta-linha"><span>Reúne ações ainda sem meta-mãe própria; a edição é das ações abaixo.</span></div>`;
-    return `<details class="atualizacao-meta" data-sanfona="${esc(chave)}" style="${estiloEixo(no.eixo)}"${aberta(chave) ? " open" : ""}>
+    return `<details class="atualizacao-meta" data-sanfona="${esc(chave)}"${no.item ? ` data-item-id="${esc(no.item.id)}"` : ""} style="${estiloEixo(no.eixo)}"${aberta(chave) ? " open" : ""}>
       <summary class="atualizacao-meta-cab">${cab}
         <span class="atualizacao-contagem-nivel">${plural(no.acoes.length, "ação", "ações")}</span>
         <span class="atualizacao-seta" aria-hidden="true"></span></summary>
@@ -407,6 +523,15 @@ function render() {
     `<option value="${esc(e.id)}">${esc(e.id)} · ${esc(e.nome)}</option>`).join("");
   ["buscaAtualizacao", "eixoAtualizacao", "statusAtualizacao", "pendentesAtualizacao"]
     .forEach(id => $("#" + id).addEventListener("input", render));
+  document.addEventListener("click", e => {
+    const item = e.target.closest("[data-pendencia-item]");
+    if (item) { abrirItemDaPendencia(item.dataset.pendenciaItem); return; }
+    const sec = e.target.closest("[data-pendencia-secretaria]");
+    if (sec) { $("#buscaAtualizacao").value = sec.dataset.pendenciaSecretaria; render(); return; }
+    if (e.target.closest("[data-pendencias-mais]")) {
+      mostrarTodasPendencias = !mostrarTodasPendencias; render();
+    }
+  });
   document.addEventListener("submit", e => {
     const form = e.target.closest("[data-andamento-form]");
     if (!form) return;
