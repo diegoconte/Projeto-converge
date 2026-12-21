@@ -1,0 +1,15 @@
+{
+  "name": "Projeto Converge – Horizontina",
+  "short_name": "Converge",
+  "description": "Plano de Governo, PPA e indicadores sob o guarda-chuva do CGGI.",
+  "lang": "pt-BR",
+  "start_url": "entrada.html",
+  "scope": ".",
+  "display": "standalone",
+  "theme_color": "#262262",
+  "background_color": "#262262",
+  "icons": [
+    { "src": "assets/logo-cggi.webp", "sizes": "640x603", "type": "image/webp", "purpose": "any" },
+    { "src": "assets/brasao-municipio-horizontina.webp", "sizes": "720x436", "type": "image/webp", "purpose": "any" }
+  ]
+}
