@@ -683,8 +683,22 @@ function referenciaEntregaHTML(i, detalhada = false) {
   ].filter(Boolean) : [];
   return `<div class="referencia-entrega${detalhada ? " referencia-detalhada" : ""}"><b class="referencia-titulo">Referência da entrega</b>${[...linhas, ...extras].join("")}</div>`;
 }
-const odsUniao = arr => [...new Set(arr.flatMap(i => i.ods || []))].sort((a, b) => a - b);
-const nomeArea = cod => { const a = String(cod || "").split(".")[0]; const c = D.compromissos.find(x => String(x.codigo).split(".")[0] === a); return c ? String(c.area).replace(/^\d+\s*·\s*/, "") : "Área " + a; };
+const P = window.ConvergePadrao;
+const odsDe = i => P.odsEfetivas(i, M.itens || []);
+const odsUniao = arr => [...new Set(arr.flatMap(i => odsDe(i)))].sort((a, b) => a - b);
+let _codigos = null;
+function codigos() {
+  if (_codigos) return _codigos;
+  const porId = Object.fromEntries(M.itens.map(i => [i.id, i]));
+  const grupos = [...new Map(M.itens.filter(i => i.nivel !== "meta"
+    && !(i.meta_pai && porId[i.meta_pai]?.nivel === "meta")
+    && (i.nivel !== "subacao" || !porId[i.acao_pai]))
+    .map(i => { const g = P.grupoDe(i); return [g.id, g]; })).values()];
+  _codigos = P.mapaCodigos(M.itens, grupos);
+  return _codigos;
+}
+const codDe = i => codigos()[(i && i.id) || i] || (i && i.id) || i;
+const titDe = i => P.tituloClaro(i);
 
 // Monta a árvore: eixo → metas → ações.
 // Metas do prêmio = itens nivel "meta" (ações pelo meta_pai). Itens do Plano de Governo e lançados
@@ -707,17 +721,16 @@ function arvore(filtro = () => true) {
       // também entra quando só a subação dela passa no recorte (sec/ODS).
       const acoes = M.itens.filter(a => a.meta_pai === m.id && a.nivel !== "subacao"
         && (filtro(a) || mFilhas(a).some(filtro)));
-      if (filtro(m) || acoes.length) metas.push({ id: m.id, tipo: "meta", item: m, titulo: m.titulo, acoes });
+      if (filtro(m) || acoes.length) metas.push({ id: m.id, tipo: "meta", item: m, titulo: titDe(m), ods: odsDe(m), acoes });
     });
     const soltos = M.itens.filter(i => (i.eixo || "SEM") === e.id && i.nivel !== "meta"
       && (filtro(i) || mFilhas(i).some(filtro))
       && !(i.meta_pai && porId[i.meta_pai]?.nivel === "meta")
       && (i.nivel !== "subacao" || !porId[i.acao_pai] || porId[i.acao_pai].nivel === "meta")); // subação órfã não some da árvore
     const grupos = {};
-    soltos.forEach(i => { const k = i.compromisso ? "PG-AREA-" + String(i.compromisso).split(".")[0] : "OUTROS"; (grupos[k] = grupos[k] || []).push(i); });
-    Object.entries(grupos).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })).forEach(([k, acoes]) => metas.push({
-      id: k, tipo: "grupo", item: null, acoes,
-      titulo: k === "OUTROS" ? "Outras ações" : nomeArea(acoes[0].compromisso) }));
+    soltos.forEach(i => { const g = P.grupoDe(i); (grupos[g.id] = grupos[g.id] || { ...g, acoes: [] }).acoes.push(i); });
+    Object.values(grupos).sort((a, b) => a.id.localeCompare(b.id, "pt-BR", { numeric: true })).forEach(g => metas.push({
+      id: g.id, tipo: "grupo", item: null, acoes: g.acoes, titulo: g.titulo, ods: g.ods }));
     metas.forEach(m => { if (m.tipo === "meta" && !m.acoes.length) m.semAcoes = true; });
     return { ...e, metas };
   }).filter(e => e.metas.length);
@@ -834,7 +847,7 @@ function indicadorHTML(cod) {
     ${graficoSelecao(folhas, null)}
     <h4>Metas e ações ligadas (${ligados.length})</h4>
     ${ligados.length ? `<ul class="ficha-filhas">${ligados.map(f =>
-      `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mAndamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>`
+      `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(codDe(f))} · ${esc(titDe(f))}</button> — ${mAndamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>`
       : "<p>Nenhuma meta ou ação ligada a este indicador no acompanhamento.</p>"}`;
 }
 
@@ -853,21 +866,21 @@ function cardsEixos(A, base) {
 }
 function cardsMetas(e, base) {
   return `<div class="grade-cartoes">${e.metas.map(x => { const u = unidadesDe(x);
-    return cardNav(`${base}/${enc(x.id)}`, x.tipo === "grupo" ? "Compromissos agrupados por área" : "Meta " + x.id.replace(/^PR-|^PG-/, ""), x.titulo,
-      `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " entregas-folha"}</p>${x.item ? `<div class="barra"><i style="width:${mPct(x.item)}%"></i></div><p class="detalhe">${mAndamentoTxt(x.item)}</p>` : barraM(u)}<div class="ods-linha">${odsChips(odsUniao([x.item, ...mFolhas(x.acoes)].filter(Boolean)))}</div>`, estiloEixo(e.id)); }).join("")
+    return cardNav(`${base}/${enc(x.id)}`, "Meta " + codDe(x), x.titulo,
+      `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " entregas-folha"}</p>${x.item ? `<div class="barra"><i style="width:${mPct(x.item)}%"></i></div><p class="detalhe">${mAndamentoTxt(x.item)}</p>` : barraM(u)}<div class="ods-linha">${odsChips([...new Set([...(x.ods || []), ...odsUniao([x.item, ...mFolhas(x.acoes)].filter(Boolean))])].sort((a, b) => a - b))}</div>`, estiloEixo(e.id)); }).join("")
     || "<p>Nenhuma meta neste eixo neste recorte.</p>"}</div>`;
 }
 function listaAcoes(acoes, base) {
   return `<div class="lista-acoes">${acoes.map(a => { const [cl, st] = mStatusExibicao(a);
     return `<article class="acao-linha" style="${estiloEixo(a.eixo)}"><span class="st-m st-${cl}">${st}</span>
-      <span class="acao-tit"><a href="${base}/${enc(a.id)}"><b>${esc(a.id)}</b> ${esc(a.titulo)}</a> ${seloPlano(a)}</span>
+      <span class="acao-tit"><a href="${base}/${enc(a.id)}"><b>${esc(codDe(a))}</b> ${esc(titDe(a))}</a> ${seloPlano(a)}</span>
       <span class="acao-meta">${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mAndamentoTxt(a)}</span>
       ${referenciaEntregaHTML(a)}
-      <span class="ods-linha">${odsChips(a.ods)}</span></article>`; }).join("") || "<p>Nenhuma ação aqui.</p>"}</div>`;
+      <span class="ods-linha">${odsChips(odsDe(a))}</span></article>`; }).join("") || "<p>Nenhuma ação aqui.</p>"}</div>`;
 }
 function nivelAcao(a, mig) {
   const subs = mFilhas(a);
-  return mig + `<h3>${esc(a.id)} · ${esc(a.titulo)}</h3>${seloPlano(a)}
+  return mig + `<h3>${esc(codDe(a))} · ${esc(titDe(a))}</h3><div class="ods-linha">${odsChips(odsDe(a))}</div>${seloPlano(a)}
     <p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(a.id)}">Ver a ficha completa</button></p>
     <p class="texto-largo"><b>Objetivo (interesse público):</b> ${esc(objetivoPublicoDe(a))}</p>
     <p class="texto-largo"><b>Andamento:</b> ${mAndamentoTxt(a)}</p>
@@ -875,15 +888,15 @@ function nivelAcao(a, mig) {
     <div class="barra" style="height:10px;background:#e8e7f2;border-radius:9px;overflow:hidden;max-width:560px"><i style="display:block;height:100%;background:#1f6b3a;width:${mPct(a)}%"></i></div>
     ${subs.length ? `<h4>Subações</h4><div class="lista-acoes">${subs.map(x => { const [cl, st] = mStatus(x);
       return `<article class="acao-linha"><span class="st-m st-${cl}">${st}</span>
-        <span class="acao-tit"><button type="button" class="link-botao" data-ficha="${esc(x.id)}"><b>${esc(x.id)}</b> ${esc(x.titulo)}</button></span>
+        <span class="acao-tit"><button type="button" class="link-botao" data-ficha="${esc(x.id)}"><b>${esc(codDe(x))}</b> ${esc(titDe(x))}</button></span>
         <span class="acao-meta">${chip(nomeUnidade(x.secretaria))} · prazo ${mData(x.prazo)}</span>
         ${referenciaEntregaHTML(x)}
-        <span class="ods-linha">${odsChips(x.ods)}</span></article>`; }).join("")}</div>`
+        <span class="ods-linha">${odsChips(odsDe(x))}</span></article>`; }).join("")}</div>`
     : `<p class="ajuda">Esta ação ainda não tem subações cadastradas. Subação é o passo pequeno e verificável que alimenta a ação, a meta e o KPI — cadastra-se na área restrita de gestão.</p>`}`;
 }
 function buscaHTML() {
   const secs = [...new Set(M.itens.map(secCod).filter(Boolean))].sort((a, b) => nomeUnidade(a).localeCompare(nomeUnidade(b)));
-  const contOds = {}; M.itens.forEach(i => (i.ods || []).forEach(n => contOds[n] = 1));
+  const contOds = {}; M.itens.forEach(i => odsDe(i).forEach(n => contOds[n] = 1));
   return `<div class="filtros">
       <input id="ap-busca" type="search" placeholder="Buscar por título, código, secretaria, objetivo…">
       <select id="ap-eixo"><option value="">Eixo: todos</option>${M.eixos.map(e => `<option value="${esc(e.id)}">${esc(e.id)} · ${esc(e.nome)}</option>`).join("")}</select>
@@ -913,18 +926,18 @@ function ligarBusca() {
         i.secretaria, nomeUnidade(i.secretaria), (i.corresponsaveis || []).join(" "),
         i.secretario_responsavel, i.origem, i.referencia_empenho, i.data_conclusao, i.observacao,
         {meta:"meta",acao:"acao",subacao:"subacao"}[i.nivel] || "acao",
-        i.eixo, (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" ")].join(" "));
+        i.eixo, (i.indicadores || []).join(" "), odsDe(i).map(n => "ods " + n).join(" ")].join(" "));
       return q.every(t => alvo.includes(t)) && (!f.e || i.eixo === f.e)
         && (!f.s || secCod(i) === f.s) && (!f.o || i.origem === f.o)
-        && (!f.ods || (i.ods || []).includes(f.ods)) && (!f.st || mStatusExibicao(i)[0] === f.st);
+        && (!f.ods || odsDe(i).includes(f.ods)) && (!f.st || mStatusExibicao(i)[0] === f.st);
     });
     $("#ap-contador").textContent = `${r.length} de ${M.itens.length}`;
     $("#ap-lista").innerHTML = r.map(a => { const [cl, st] = mStatusExibicao(a);
       return `<article class="acao-linha"><span class="st-m st-${cl}">${st}</span>
-        <span class="acao-tit"><button type="button" class="link-botao" data-ficha="${esc(a.id)}"><b>${esc(a.id)}</b> ${esc(a.titulo)}</button> ${seloPlano(a)}</span>
+        <span class="acao-tit"><button type="button" class="link-botao" data-ficha="${esc(a.id)}"><b>${esc(codDe(a))}</b> ${esc(titDe(a))}</button> ${seloPlano(a)}</span>
         <span class="acao-meta">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[a.nivel] || "Ação"} · ${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mAndamentoTxt(a)}</span>
         ${referenciaEntregaHTML(a)}
-        <span class="ods-linha">${odsChips(a.ods)}</span></article>`; }).join("")
+        <span class="ods-linha">${odsChips(odsDe(a))}</span></article>`; }).join("")
       || `<p class="ajuda">Nenhuma meta, ação ou subação com esses filtros.</p>`;
   };
   ["ap-busca", "ap-eixo", "ap-sec", "ap-origem", "ap-ods", "ap-status"].forEach(id =>
@@ -985,14 +998,14 @@ async function vMetas() {
   } else if (partes[0] === "ods") {
     const n = +partes[1] || 0;
     if (!n) {
-      const cont = {}; M.itens.forEach(i => (i.ods || []).forEach(x => cont[x] = (cont[x] || 0) + 1));
+      const cont = {}; M.itens.forEach(i => odsDe(i).forEach(x => cont[x] = (cont[x] || 0) + 1));
       B.innerHTML = migalhasGen([...raiz, ["Por ODS", null]]) + `<h3>Objetivos de Desenvolvimento Sustentável</h3>
         <div class="grade-cartoes">${Object.keys(cont).sort((a, b) => a - b).map(x =>
           cardNav(`#tmetas/ods/${x}`, `ODS ${x}`, ODS_NOME[x] || "ODS " + x, `<p>${cont[x]} metas, ações e subações</p>`)).join("")}</div>
-        <p class="ajuda">${M.itens.filter(i => !(i.ods || []).length).length} metas e ações sem ODS (sem relação clara; não se força vínculo).</p>` + rodape;
+        <p class="ajuda">Toda meta, ação e subação tem ODS selecionada; faltando no item, herda da meta ou da área/eixo.</p>` + rodape;
       return;
     }
-    filtro = i => (i.ods || []).includes(n); base = `#tmetas/ods/${n}`;
+    filtro = i => odsDe(i).includes(n); base = `#tmetas/ods/${n}`;
     mig = [...raiz, ["Por ODS", "#tmetas/ods"], [`ODS ${n} · ${ODS_NOME[n] || ""}`, base]];
     resto = partes.slice(2);
   }
@@ -1017,18 +1030,18 @@ async function vMetas() {
   const baseMeta = `${base}/${enc(e.id)}/${enc(m.id)}`;
   if (!aId) { // ações da meta
     const lista = m.semAcoes ? [m.item] : m.acoes;
-    B.innerHTML = migalhasGen([...mig, [nomeE, `${base}/${enc(e.id)}`], [m.titulo, null]])
-      + `<h3>${esc(m.titulo)}</h3>
+    B.innerHTML = migalhasGen([...mig, [nomeE, `${base}/${enc(e.id)}`], [`Meta ${codDe(m)} · ${m.titulo}`, null]])
+      + `<h3>Meta ${esc(codDe(m))} · ${esc(m.titulo)}</h3>
       ${m.item ? `<p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(m.item.id)}">Ver a ficha da meta</button></p>
         <p class="texto-largo"><b>Objetivo (interesse público):</b> ${esc(objetivoPublicoDe(m.item))}</p>`
-      : `<p class="ajuda">Estas ações não têm meta-mãe; estão agrupadas por área dentro do eixo. O selo indica as pactuadas no Plano de Governo.</p>`}
-      <p class="texto-largo"><b>ODS da meta</b> (soma das ODS das ações): ${odsChips(odsUniao([m.item, ...m.acoes].filter(Boolean)))}</p>`
+      : `<p class="ajuda">Meta de agrupamento pelo objetivo: reúne ações do Plano de Governo e entregas ainda sem meta-mãe própria neste eixo. O selo indica as pactuadas no Plano de Governo.</p>`}
+      <p class="texto-largo"><b>ODS da meta</b> (soma das ODS das ações): ${odsChips([...new Set([...(m.ods || []), ...odsUniao([m.item, ...m.acoes].filter(Boolean))])].sort((a, b) => a - b))}</p>`
       + listaAcoes(lista, baseMeta) + rodape;
     return;
   }
   const a = M.itens.find(x => x.id === aId);
-  if (!a) { B.innerHTML = migalhasGen([...mig, [nomeE, `${base}/${enc(e.id)}`], [m.titulo, baseMeta]]) + `<p class="aviso">Ação não encontrada. <a href="${baseMeta}">Voltar às ações</a>.</p>`; return; }
-  B.innerHTML = nivelAcao(a, migalhasGen([...mig, [nomeE, `${base}/${enc(e.id)}`], [m.titulo, baseMeta], [`${a.id} · ${a.titulo}`, null]])) + rodape;
+  if (!a) { B.innerHTML = migalhasGen([...mig, [nomeE, `${base}/${enc(e.id)}`], [`Meta ${codDe(m)} · ${m.titulo}`, baseMeta]]) + `<p class="aviso">Ação não encontrada. <a href="${baseMeta}">Voltar às ações</a>.</p>`; return; }
+  B.innerHTML = nivelAcao(a, migalhasGen([...mig, [nomeE, `${base}/${enc(e.id)}`], [`Meta ${codDe(m)} · ${m.titulo}`, baseMeta], [`${codDe(a)} · ${titDe(a)}`, null]])) + rodape;
 }
 const nomeUnidade = cod => { const u = (D.secretarias || []).find(s => s.codigo === String(cod || "").split(":")[0]); return u ? u.nome.replace(/^Secretaria de /, "").replace("Secretaria-Geral de Governo", "Secretaria-Geral") : (cod || "—"); };
 const nomeIndicador = cod => { const x = D.indicadores.find(i => i.codigo === String(cod).split(" ")[0]); return x ? `${x.codigo} · ${x.nome}` : cod; };
@@ -1041,14 +1054,14 @@ function fichaHTML(i) {
   const kpis = (i.kpis || []).length ? i.kpis.map(k => `<li><b>${mDef(k.nome)}</b> — base ${mDef(k.linha_base)} · atual ${mDef(k.valor_atual)} · meta ${mDef(k.meta)} ${esc(k.unidade || "")}${k.fonte ? ` · fonte: ${esc(k.fonte)}` : ""}</li>`).join("")
     : inds.length ? inds.map(c => `<li><button type="button" class="link-botao" data-indicador="${esc(c)}" title="Ver gráfico do indicador">${esc(nomeIndicador(c))}</button> <span class="ajuda">(indicador do IGMA${mae && !(i.indicadores || []).length ? " da meta" : ""}; linha de base e meta a definir)</span></li>`).join("") : "<li>KPI a definir</li>";
   const odsN = n => { const o = M.ods.find(x => x.numero === n); return o ? `ODS ${n} · ${esc(o.nome)}` : `ODS ${n}`; };
-  const odsLista = filhas.length ? odsUniao([i, ...mFolhas(filhas)]) : (i.ods || []);
-  return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${esc(i.id)}</span>${i.eixo ? `<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo)}</span>` : ""}${seloPlano(i)}</div>
-    <h3>${esc(i.titulo)}</h3>
+  const odsLista = filhas.length ? [...new Set([...odsDe(i), ...odsUniao(mFolhas(filhas))])].sort((a, b) => a - b) : odsDe(i);
+  return `<div class="ficha-cab"><span class="st-m st-${cl}">${st}</span><span class="tag">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${esc(codDe(i))}</span>${i.eixo ? `<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo)}</span>` : ""}${seloPlano(i)}</div>
+    <h3>${esc(codDe(i))} · ${esc(titDe(i))}</h3>
     <div class="objetivo-publico"><span>Objetivo (interesse público)</span><p>${esc(objetivoPublicoDe(i))}</p></div>
     ${referenciaEntregaHTML(i, true)}
     <dl class="ficha-dl">
-      <dt>O que é</dt><dd>${esc(i.titulo)}${i.entregavel ? `<br><span class="ajuda">Entregável: ${esc(i.entregavel)}</span>` : ""}</dd>
-      <dt>Para que serve</dt><dd>${i.origem === "plano_governo" ? `Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso <b>${esc(i.compromisso)}</b>)` : ""}: compromisso assumido publicamente com a população, acompanhado aqui pelo seu resultado.` : mae ? `Contribui para a meta <button type="button" class="link-botao" data-ficha="${esc(mae.id)}">${esc(mae.id)} · ${esc(mae.titulo)}</button>. Os indicadores abaixo são a régua de medição (metodologia IGMA), não o objetivo.` : i.origem === "premio_igma" ? "Acompanhada com indicadores de metodologia externa (IGMA) como régua de medição; o objetivo é o interesse público acima." : mDef(i.observacao)}${i.observacao && i.origem === "plano_governo" ? `<br><span class="ajuda">${esc(i.observacao)}</span>` : ""}</dd>
+      <dt>O que é</dt><dd>${esc(titDe(i))}${i.entregavel ? `<br><span class="ajuda">Entregável: ${esc(i.entregavel)}</span>` : ""}</dd>
+      <dt>Para que serve</dt><dd>${i.origem === "plano_governo" ? `Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso <b>${esc(i.compromisso)}</b>)` : ""}: compromisso assumido publicamente com a população, acompanhado aqui pelo seu resultado.` : mae ? `Contribui para a meta <button type="button" class="link-botao" data-ficha="${esc(mae.id)}">${esc(codDe(mae))} · ${esc(titDe(mae))}</button>. Os indicadores abaixo são a régua de medição (metodologia IGMA), não o objetivo.` : i.origem === "premio_igma" ? "Acompanhada com indicadores de metodologia externa (IGMA) como régua de medição; o objetivo é o interesse público acima." : mDef(i.observacao)}${i.observacao && i.origem === "plano_governo" ? `<br><span class="ajuda">${esc(i.observacao)}</span>` : ""}</dd>
       <dt>KPI</dt><dd><ul class="ficha-kpi">${kpis}</ul></dd>
       <dt>Andamento</dt><dd>${mAndamentoTxt(i)}<div class="barra" style="height:10px;background:#e8e7f2;border-radius:9px;overflow:hidden;max-width:420px;margin-top:6px"><i style="display:block;height:100%;background:#1f6b3a;width:${mPct(i)}%"></i></div>${filhas.length ? '<span class="ajuda">Percentual calculado de baixo para cima, peso igual por ' + (i.nivel === "meta" ? "ação" : "subação") + '; a folha continua feita ou não feita.</span>' : ""}</dd>
       <dt>Orçamento</dt><dd>${mValor(i.valor_disponibilizado)}</dd>
@@ -1059,10 +1072,10 @@ function fichaHTML(i) {
       <dt>Responsável</dt><dd>${mDef(i.secretario_responsavel)}</dd>
       <dt>Evidência</dt><dd>${i.tem_evidencia ? "registrada" : "não registrada"}</dd>
       ${i.lat != null && i.lng != null ? `<dt>Localização</dt><dd>${esc(i.lat + ", " + i.lng)}${i.gps_padrao ? ' <span class="ajuda">(coordenada padrão da Prefeitura)</span>' : ""}</dd>` : ""}
-      <dt>ODS</dt><dd>${odsLista.length ? odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ") : "sem ODS (sem relação clara)"}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
+      <dt>ODS</dt><dd>${odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ")}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
     </dl>
     ${graficoSelecao(mFolhas([i]), i.prazo, i.eixo)}
-    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(f.id)} · ${esc(f.titulo)}</button> — ${mAndamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>` : ""}
+    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul class="ficha-filhas">${filhas.map(f => `<li><button type="button" class="link-botao" data-ficha="${esc(f.id)}">${esc(codDe(f))} · ${esc(titDe(f))}</button> — ${mAndamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>` : ""}
     <p class="ajuda">Dados pessoais (nome e e-mail de quem executa) e evidências ficam na <a href="acompanhamento.html?gestao=1#vRes">área restrita de gestão</a>.</p>`;
 }
 document.addEventListener("click", async ev => {

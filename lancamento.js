@@ -18,6 +18,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
+const P = window.ConvergePadrao;
 const app = initializeApp(window.CONVERGE_FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -31,7 +32,8 @@ function desenharMaes() {
   const quer = nivel === "acao" ? "meta" : "acao";
   $("#meta-pai").innerHTML = `<option value="">Sem mãe (avulsa no eixo)</option>` +
     maesLancamento.filter(i => (i.nivel || "acao") === quer)
-      .map(i => `<option value="${i.id}" data-nivel="${i.nivel || "acao"}" data-eixo="${i.eixo || ""}" data-meta-pai="${i.meta_pai || ""}">${i.nivel === "meta" ? "Meta" : "Ação"} ${i.id} — ${String(i.titulo).slice(0, 70).replaceAll('"', "&quot;")}</option>`).join("");
+      .map(i => { const cod = P.mapaCodigos(maesLancamento, [])[i.id] || i.codigo_padrao || i.id;
+        return `<option value="${i.id}" data-nivel="${i.nivel || "acao"}" data-eixo="${i.eixo || ""}" data-meta-pai="${i.meta_pai || ""}">${i.nivel === "meta" ? "Meta" : "Ação"} ${cod} — ${String(P.tituloClaro(i)).slice(0, 70).replaceAll('"', "&quot;")}</option>`; }).join("");
 }
 
 function mostrarAcesso(texto) {
@@ -78,6 +80,12 @@ async function carregarOpcoes() {
       ? ([c.unidade, c.fonte, c.periodicidade, c.variaveis].filter(Boolean).join(" · ")
         || "sem unidade/fonte/periodicidade no cadastro")
       : "unidade, fonte, periodicidade e variáveis vêm do cadastro";
+  });
+  $("#meta-ods-lista").innerHTML = Object.entries(P.ODS_NOME).map(([n, nome]) =>
+    `<label><input type="checkbox" data-meta-ods="${n}"> ODS ${n} · ${nome}</label>`).join(" ");
+  $("#meta-compromisso").addEventListener("change", ev => {
+    const padrao = P.odsPadrao({ compromisso: ev.target.value });
+    document.querySelectorAll("[data-meta-ods]").forEach(c => { c.checked = padrao.includes(+c.dataset.metaOds); });
   });
   ligarOutro($("#form-meta"));
   $("#dl-secretarios").innerHTML = (listas.secretarios || []).map(n => `<option value="${String(n).replaceAll('"', "&quot;")}">`).join("");
@@ -169,7 +177,7 @@ $("#form-meta").addEventListener("submit", async evento => {
       meta_pai: nivel === "acao" && paiId ? paiId : nivel === "subacao" && paiId ? (paiSel.dataset.metaPai || null) : null,
       acao_pai: nivel === "subacao" && paiId ? paiId : null,
       eixo: $("#meta-eixo").value || paiSel?.dataset.eixo || pgd.eixo || null, indicadores: (cd.indicadores || []).map(x => String(x).split(" ")[0]),
-      ods: cd.ods ?? pgd.ods ?? [], ods_status: "proposta", prazo: $("#meta-prazo").value || null,
+      ods: [...document.querySelectorAll("[data-meta-ods]:checked")].map(x => +x.dataset.metaOds), ods_status: "selecionada", prazo: $("#meta-prazo").value || null,
       // Evidência esperada (não feita) não é evidência registrada.
       status: feito ? "concluido" : "nao_iniciado", percentual: feito ? 100 : 0, tem_evidencia: feito && !!evidencia,
       teste: false, observacao: [$("#meta-observacoes").value.trim(),
@@ -186,6 +194,15 @@ $("#form-meta").addEventListener("submit", async evento => {
           meta: $("#meta-kpi-meta").value === "" ? null : +$("#meta-kpi-meta").value,
           valor_atual: null }] : []; })(),
     };
+    if (!item.ods.length) item.ods = P.odsValidas(cd.ods).length ? P.odsValidas(cd.ods)
+      : P.odsValidas(pgd.ods).length ? P.odsValidas(pgd.ods) : P.odsPadrao(item);
+    // Padrão obrigatório de meta nova (Diego 21/12/2026).
+    if (nivel === "meta") {
+      const erros = P.validarMetaNova(item, maesLancamento);
+      if (erros.length) { estado.textContent = "Meta nova fora do padrão: " + erros.join("; ") + "."; return; }
+    }
+    item.codigo_padrao = nivel === "meta" ? P.proximoCodigoMeta(item.eixo, maesLancamento)
+      : (P.mapaCodigos([...maesLancamento, { id, ...item }], [])[id] || null);
     item.objetivo_publico = gerarObjetivoPublico(item); // finalidade pública, nunca o prêmio
     const lote = writeBatch(db);
     lote.set(doc(db, "itens", id), item);
@@ -193,7 +210,7 @@ $("#form-meta").addEventListener("submit", async evento => {
     lote.set(doc(collection(db, "itens_privado", id, "historico")), { data: serverTimestamp(), quem: usuarioAdmin.email, mudanca: { criado: true, status: item.status }, nota: "lançado por lancamento.html" });
     await lote.commit();
     avisar("Meta/ação lançada", `${id} ligado ao compromisso ${codigo}`, { email: usuarioAdmin.email });
-    estado.textContent = `Lançado no acompanhamento como ${id}, ligado ao compromisso ${codigo}.`;
+    estado.textContent = `Lançado no acompanhamento como ${item.codigo_padrao || id}, ligado ao compromisso ${codigo}.`;
     evento.target.reset(); desenharMaes();
   } catch (e) {
     estado.textContent = e.code === "permission-denied"

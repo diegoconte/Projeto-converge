@@ -8,6 +8,7 @@
 import { exigirLogin, sair } from "./acesso.js";
 import { avisar } from "./alerta.js";
 import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, LISTAS_PADRAO, objetivoPublicoDe, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
+const P = window.ConvergePadrao;
 const FBV = "https://www.gstatic.com/firebasejs/10.12.2/";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -43,7 +44,7 @@ const stOf = i => i.status === "concluido" ? "concluido" : i.status === "suspens
   : (i.prazo && String(i.prazo).slice(0, 10) < HOJE) ? "atrasado" : "nao_iniciado"; // legado em_andamento/atrasado = não feito
 // Selo oficial ODS (ONU, link público) + chip numerado colorido como reserva se a imagem falhar.
 const ODS_IMG = n => `https://sdgs.un.org/sites/default/files/goals/E_SDG_Icons-${String(n).padStart(2, "0")}.jpg`;
-const odsChips = v => (v || []).map(n => { const o = (S.ods || []).find(x => x.numero === n);
+const odsChips = v => (v || []).map(n => { const o = (S.ods || []).find(x => x.numero === n) || { nome: P.ODS_NOME[n] };
   return `<span class="ods-chip ods-${n}" title="ODS ${n}${o ? " · " + esc(o.nome) : ""}"><img class="ods-img" src="${ODS_IMG(n)}" alt="" loading="lazy" onerror="this.remove()">ODS ${n}</span>`; }).join("");
 // Andamento (decisão do Diego, 18/12/2026): a folha é binária (feito/não
 // feito, percentual gravado 0/100); quem tem filhas mostra percentual
@@ -54,6 +55,17 @@ const NIVEL = { meta: "Meta", acao: "Ação", subacao: "Subação" };
 const nivelNome = i => NIVEL[i.nivel] || "Ação";
 // Filhas diretas: meta -> ações (meta_pai); ação -> subações (acao_pai).
 const filhasDe = i => S.itens.filter(x => i.nivel === "meta" ? (x.meta_pai === i.id && x.nivel !== "subacao") : x.acao_pai === i.id);
+const odsDe = i => P.odsEfetivas(i, S.itens);
+let _codigos = null;
+const codigos = () => { if (_codigos && _codigos.n === S.itens.length) return _codigos.mapa;
+  const porId = Object.fromEntries(S.itens.map(i => [i.id, i]));
+  const mapa = P.mapaCodigos(S.itens, [...new Map(S.itens.filter(i => i.nivel !== "meta"
+    && !(i.meta_pai && porId[i.meta_pai]?.nivel === "meta")
+    && (i.nivel !== "subacao" || !porId[i.acao_pai]))
+    .map(i => { const g = P.grupoDe(i); return [g.id, g]; })).values()]);
+  _codigos = { n: S.itens.length, mapa }; return mapa; };
+const codDe = i => codigos()[i.id] || i.codigo_padrao || i.id;
+const titDe = i => P.tituloClaro(i);
 const temFilhas = id => { const i = S.itens.find(x => x.id === id); return i ? filhasDe(i).length > 0 : false; };
 // Andamento binário sobe: subação feito/não; ação = % das subações; meta = média das ações.
 function pctOf(i, prof = 0) {
@@ -230,20 +242,20 @@ function renderPub() {
   const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
   $("#pubSec tbody").innerHTML = us.map(u => { const x = I.filter(i => uKey(i.secretaria) === u); const p = pctAcoes(x);
     return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Metas e ações">${x.length}</td><td data-l="Concluídos">${contFeitas(x)}</td><td data-l="Andamento médio">${p}%</td></tr>`; }).join("");
-  const cont = {}; I.forEach(i => (i.ods || []).forEach(n => cont[n] = (cont[n] || 0) + 1));
+  const cont = {}; I.forEach(i => odsDe(i).forEach(n => cont[n] = (cont[n] || 0) + 1));
   const maxO = Math.max(1, ...Object.values(cont));
   $("#pubOds").innerHTML = (S.ods || []).filter(o => cont[o.numero]).map(o => `<div><span>${odsChips([o.numero])} ${esc(o.nome)}</span><div class="bar"><i style="width:${cont[o.numero] / maxO * 100}%"></i></div><b>${cont[o.numero]}</b></div>`).join("")
-    + `<p class="small">${I.filter(i => !(i.ods || []).length).length} metas e ações sem ODS (sem relação clara; não se força vínculo). Uma meta ou ação pode ter mais de uma ODS.</p>`;
+    + `<p class="small">Toda meta, ação e subação tem ODS selecionada; faltando no item, herda da meta ou da área/eixo. Uma meta ou ação pode ter mais de uma ODS.</p>`;
   renderLista();
 }
 function card(i, restrito) {
   const [c] = COR[uKey(i.secretaria)] || ["#546e7a"];
   const pv = S.priv[i.id] || {};
   return `<div class="card clicavel" style="--c:${c}" data-det="${esc(i.id)}" role="button" tabindex="0" title="Abrir detalhe">
-    <div style="display:flex;gap:10px;align-items:baseline">${restrito && pv.prioridade ? `<span class="pri">#${pv.prioridade}</span>` : ""}<span class="id">${esc(i.id)}</span>${stChipExibicao(i)}${i.teste ? '<span class="tag demo">demonstração</span>' : ""}</div>
-    <div class="t">${esc(i.titulo)}</div>
-    <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}${seloPlano(i)}${i.origem === "premio_igma" ? '<span class="tag">Metodologia IGMA</span>' : ""}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo || "sem eixo")}</span></div>
-    ${(i.ods || []).length ? `<div class="meta">${odsChips(i.ods)}</div>` : ""}
+    <div style="display:flex;gap:10px;align-items:baseline">${restrito && pv.prioridade ? `<span class="pri">#${pv.prioridade}</span>` : ""}<span class="id" title="id no banco: ${esc(i.id)}">${esc(codDe(i))}</span>${stChipExibicao(i)}${i.teste ? '<span class="tag demo">demonstração</span>' : ""}</div>
+    <div class="t">${esc(titDe(i))}</div>
+    <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}${seloPlano(i)}${i.origem === "premio_igma" ? '<span class="tag">Metodologia IGMA</span>' : ""}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(codigos()[i.acao_pai] || i.acao_pai)}</span>` : ""}<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo || "sem eixo")}</span></div>
+    <div class="meta">${odsChips(odsDe(i))}</div>
     <div class="meta"><span>Prazo: ${fmtData(i.prazo)}</span>${(i.indicadores || []).length ? `<span>IGMA: ${i.indicadores.map(esc).join(", ")}</span>` : ""}</div>
     ${referenciaEntregaHTML(i)}
     <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${andamentoTxt(i)}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
@@ -256,17 +268,17 @@ const normTxt = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u
 function bateBusca(i, q) {
   const termos = normTxt(q).split(/\s+/).filter(Boolean); if (!termos.length) return true;
   const pv = S.priv[i.id] || {};
-  const alvo = normTxt([i.id, i.titulo, i.entregavel, objetivoPublicoDe(i), i.compromisso, i.eixo,
+  const alvo = normTxt([i.id, codDe(i), i.titulo, titDe(i), i.entregavel, objetivoPublicoDe(i), i.compromisso, i.eixo,
     i.secretaria, uNome(uKey(i.secretaria)), (i.corresponsaveis || []).join(" "),
     i.secretario_responsavel, i.origem, i.referencia_empenho, i.data_conclusao, i.observacao, nivelNome(i),
-    (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" "),
+    (i.indicadores || []).join(" "), odsDe(i).map(n => "ods " + n).join(" "),
     pv.responsavel_nome, STATUS[stOf(i)]].join(" "));
   return termos.every(t => alvo.includes(t));
 }
 function renderLista() {
   if (!document.querySelector("#pubLista")) return;
   const f = { e: $("#fEixo").value, s: $("#fSec").value, o: $("#fOrig").value, st: $("#fSt").value, ods: +$("#fOds").value || 0 };
-  const r = visiveis(S.itens).filter(i => bateBusca(i, $("#fBusca").value) && (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || (i.ods || []).includes(f.ods)));
+  const r = visiveis(S.itens).filter(i => bateBusca(i, $("#fBusca").value) && (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || odsDe(i).includes(f.ods)));
   $("#pubCount").textContent = `${r.length} metas, ações e subações`;
   $("#pubLista").innerHTML = r.map(i => card(i, !!S.user)).join("") || '<p class="small">Nenhuma meta, ação ou subação com esses filtros.</p>';
 }
@@ -461,7 +473,7 @@ function abrirIndicador(cod) {
     <p class="small">Régua de medição (metodologia IGMA), não o objetivo. O gráfico soma as entregas-folha das metas e ações ligadas a este indicador.</p>
     ${graficoSelecao(folhas, null)}
     <h4>Metas e ações ligadas (${ligados.length})</h4>
-    ${ligados.length ? `<ul>${ligados.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>`
+    ${ligados.length ? `<ul>${ligados.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(codDe(f))}</b> ${esc(titDe(f))}</a> — ${andamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>`
       : "<p>Nenhuma meta ou ação ligada a este indicador no acompanhamento.</p>"}`;
   $("#detEditar").hidden = true; $("#detSub").hidden = true;
   if (!$("#dlgDetalhe").open) $("#dlgDetalhe").showModal();
@@ -657,15 +669,15 @@ async function abrirDetalhe(id) {
   const avo = mae && mae.nivel === "acao" && mae.meta_pai ? S.itens.find(x => x.id === mae.meta_pai) : null;
   const eixo = S.eixos.find(e => e.id === i.eixo);
   const trilha = [eixo ? `Eixo ${esc(eixo.id)} · ${esc(eixo.nome)}` : "Sem eixo",
-    ...(avo ? [`Meta ${esc(avo.id)}`] : []), ...(mae ? [`${nivelNome(mae)} ${esc(mae.id)}`] : []),
-    `${nivelNome(i)} ${esc(i.id)}`].join(" → ");
+    ...(avo ? [`Meta ${esc(codDe(avo))}`] : []), ...(mae ? [`${nivelNome(mae)} ${esc(codDe(mae))}`] : []),
+    `${nivelNome(i)} ${esc(codDe(i))}`].join(" → ");
   const resp = [...(pv.responsaveis || []), pv.responsavel_nome].filter(Boolean);
   const prosp = (feito(i) || p === 100) ? "Concluída" : i.prazo
     ? (stOf(i) === "atrasado" ? `Prazo vencido há ${diasAtraso(i)} dia(s) — prospecção a redefinir com a secretaria` : `Conclusão prevista até ${fmtData(i.prazo)}`)
     : "a definir (sem prazo cadastrado)";
   $("#detConteudo").innerHTML = `
-    <div class="meta"><span class="id">${esc(i.id)}</span>${stChipExibicao(i)}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(i.acao_pai)}</span>` : ""}<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
-    <h3>${esc(i.titulo || "sem título")}</h3>
+    <div class="meta"><span class="id" title="id no banco: ${esc(i.id)}">${esc(codDe(i))}</span>${stChipExibicao(i)}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(codigos()[i.acao_pai] || i.acao_pai)}</span>` : ""}<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo || "sem eixo")}</span>${visOf(i) !== "publico" ? `<span class="tag demo">${visOf(i) === "privado" ? "privado" : "grupos: " + esc((i.grupos || []).join(", "))}</span>` : ""}</div>
+    <h3>${esc(codDe(i))} · ${esc(titDe(i))}</h3>
     <div class="objetivo-publico"><span>Objetivo (interesse público)</span><p>${esc(objetivoPublicoDe(i))}</p></div>
     ${i.origem === "plano_governo" ? `<p class="small">${seloPlano(i)} Meta pactuada no Plano de Governo${i.compromisso ? ` (compromisso ${esc(i.compromisso)})` : ""} — compromisso assumido publicamente com a população.</p>` : ""}
     <p class="small trilha">${trilha}</p>
@@ -688,8 +700,8 @@ async function abrirDetalhe(id) {
       <span><b>Localização:</b> ${window.ConvergeMapa?.coordDoItem(i) ? esc(i.lat + ", " + i.lng) + (i.gps_padrao ? " (padrão da Prefeitura)" : "") : "sem coordenada marcada"}</span>
       <span><b>Indicadores IGMA:</b> ${(i.indicadores || []).length ? i.indicadores.map(c => `<button type="button" class="link-botao" data-indicador="${esc(c)}" title="Ver gráfico do indicador">${esc(c)}</button>`).join(", ") : "a definir"}</span>
     </div>
-    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>` : ""}
-    ${(i.ods || []).length ? `<h4>ODS</h4><div class="meta">${odsChips(i.ods)}</div>` : ""}
+    ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(codDe(f))}</b> ${esc(titDe(f))}</a> — ${andamentoTxt(f)}${referenciaEntregaHTML(f)}</li>`).join("")}</ul>` : ""}
+    <h4>ODS</h4><div class="meta">${odsChips(odsDe(i))}</div>
     ${restrito ? `<h4>Evidência</h4><p>${ouDef(pv.evidencia)}</p><h4>Histórico</h4><div id="detHist"><p class="small">carregando…</p></div>` : `<p class="meta"><span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span></p>`}`;
   $("#detEditar").hidden = !(restrito && podeEditar(i));
   $("#detSub").hidden = !(restrito && podeEditar(i) && i.nivel !== "subacao");
@@ -764,7 +776,7 @@ function renderResp(pv) {
 }
 function abrirEdicao(id) {
   const i = S.itens.find(x => x.id === id), pv = S.priv[id] || {}; editando = i;
-  $("#eTit").textContent = `${i.id} · ${i.titulo}`;
+  $("#eTit").textContent = `${codDe(i)} · ${titDe(i)}`;
   // Binário: Não feito / Feito / Suspenso. "Em andamento" (modelo antigo) abre como Não feito.
   $("#eSt").innerHTML = [["nao_iniciado", "Não feito"], ["concluido", "Feito"], ["suspenso", "Suspenso"]].map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
   $("#eSt").value = ["concluido", "suspenso"].includes(i.status) ? i.status : "nao_iniciado";
@@ -787,8 +799,10 @@ function abrirEdicao(id) {
   $("#eSecretaria").innerHTML = Object.values(S.sec).sort((a, b) => a.nome.localeCompare(b.nome))
     .map(u => `<option value="${esc(u.codigo)}">${esc(u.nome)}</option>`).join("");
   $("#eSecretaria").value = i.secretaria || "";
-  $("#eOdsLista").innerHTML = (S.ods || []).map(o =>
-    `<label class="resp-item"><input type="checkbox" data-ods="${o.numero}" ${(i.ods || []).includes(o.numero) ? "checked" : ""}> ODS ${o.numero} · ${esc(o.nome)}</label>`).join("");
+  const odsCatalogo = (S.ods && S.ods.length) ? S.ods
+    : Object.entries(P.ODS_NOME).map(([numero, nome]) => ({ numero: +numero, nome }));
+  $("#eOdsLista").innerHTML = odsCatalogo.map(o =>
+    `<label class="resp-item"><input type="checkbox" data-ods="${o.numero}" ${odsDe(i).includes(o.numero) ? "checked" : ""}> ODS ${o.numero} · ${esc(o.nome)}</label>`).join("");
   $("#dlSecretarios").innerHTML = [...new Set(S.usuarios.map(u => u.nome).filter(Boolean))]
     .map(n => `<option value="${esc(n)}">`).join("");
   $("#eKpis").innerHTML = ""; (i.kpis || []).forEach(k => $("#eKpis").appendChild(kpiLinha(k)));
@@ -818,15 +832,17 @@ async function salvarEdicao(ev) {
     .some(sel => sel.value && !kpisCadastrados().some(x => x.nome === sel.value));
   if (kpiFora) { $("#eErro").textContent = "Há KPI fora do cadastro: cadastre em Admin → Cadastros, selecione um cadastrado ou remova a linha.";
     $("#eErro").hidden = false; return; }
+  const odsSel = [...document.querySelectorAll("[data-ods]:checked")].map(x => +x.dataset.ods);
+  if (!odsSel.length) { $("#eErro").textContent = "Selecione ao menos uma ODS — meta, ação e subação sempre têm ODS."; $("#eErro").hidden = false; return; }
   const agora = new Date().toISOString(), pc = statusSalvar === "concluido" ? 100 : 0;
   const pub = { status: statusSalvar, percentual: pc,
     tem_evidencia: !!evidenciaTxt, atualizado_em: agora,
     objetivo_publico: $("#eObjetivo").value.trim() || gerarObjetivoPublico(i),
     kpis: lerKpis(), valor_disponibilizado: $("#eValor").value === "" ? null : +$("#eValor").value,
-    secretario_responsavel: $("#eSecretario").value.trim() || null, lat, lng };
+    secretario_responsavel: $("#eSecretario").value.trim() || null, lat, lng,
+    ods: odsSel, ods_status: "selecionada", codigo_padrao: codDe(i) };
   if (isAdmin()) { pub.prazo = $("#ePz").value || null; pub.visibilidade = $("#eVis").value;
     pub.eixo = $("#eEixo").value || null; pub.secretaria = $("#eSecretaria").value || i.secretaria;
-    pub.ods = [...document.querySelectorAll("[data-ods]:checked")].map(x => +x.dataset.ods);
     pub.grupos = $("#eVis").value === "grupos"
       ? [...document.querySelectorAll("[data-grupo]:checked")].map(x => x.dataset.grupo)
         .concat($("#eGruposOutro").value.split(",").map(x => x.trim()).filter(Boolean)) : []; }
@@ -870,11 +886,12 @@ async function criarSubacao(ev) {
     secretaria: pai.secretaria, corresponsaveis: pai.corresponsaveis || [], nivel,
     meta_pai: nivel === "acao" ? pai.id : (pai.meta_pai || null),
     acao_pai: nivel === "subacao" ? pai.id : null,
-    eixo: pai.eixo || null, indicadores: pai.indicadores || [], ods: pai.ods || [], ods_status: pai.ods_status || "proposta",
+    eixo: pai.eixo || null, indicadores: pai.indicadores || [], ods: odsDe(pai), ods_status: "selecionada",
     prazo: $("#subPrazo").value || null, status: "nao_iniciado", percentual: 0, tem_evidencia: false,
     teste: false, kpis: [], valor_disponibilizado: null, secretario_responsavel: pai.secretario_responsavel || null,
     visibilidade: visOf(pai), grupos: pai.grupos || [], lat: null, lng: null, criado_em: agora, atualizado_em: agora };
   novo.objetivo_publico = gerarObjetivoPublico(novo);
+  novo.codigo_padrao = P.mapaCodigos([...S.itens, { id, ...novo }], [])[id] || null;
   try {
     // Item primeiro, privado+histórico depois: as regras de itens_privado
     // leem itens/{id} já gravado (get() não enxerga o mesmo lote), senão a

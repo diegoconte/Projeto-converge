@@ -669,3 +669,7 @@ html,body{overflow-x:hidden}
 .acao-tit a{color:inherit;text-decoration:none}
 .acao-tit a:hover,.acao-tit a:focus-visible{text-decoration:underline}
 @media (max-width:720px){.acao-linha .referencia-entrega{grid-column:1}}
+
+/* Legenda da numeração padrão (Diego 21/12/2026): rodapé em todas as telas. */
+.legenda-padrao{max-width:1180px;margin:28px auto 18px;padding:14px 18px;border:1px solid #d9d7ea;border-left:6px solid #262262;border-radius:14px;background:#fff;color:#1d1b3a;font-size:.92rem;line-height:1.55}
+.legenda-cod{font-weight:700;color:#262262;background:#f5f5fa;border:1px solid #d9d7ea;border-radius:8px;padding:1px 7px;white-space:nowrap}

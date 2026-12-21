@@ -9,6 +9,7 @@ import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, creat
 import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
+const P = window.ConvergePadrao;
 const normTitulo = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app), db = getFirestore(app);
@@ -565,6 +566,10 @@ const METAS_ROTULO = { nao_iniciado: "Não feito", parcial: "Parcial", concluido
   suspenso: "Suspenso", atrasado: "Prazo vencido" };
 const metasResp = i => { const pv = metasAdmin.priv[i.id] || {};
   return pv.responsavel_nome || (pv.responsaveis || []).join(", ") || "a definir"; };
+const metasCodDe = i => (metasAdmin.codigos || {})[i.id] || i.codigo_padrao || i.id;
+const metasOdsDe = i => P.odsEfetivas(i, metasAdmin.itens);
+const metasOdsChips = i => metasOdsDe(i).map(n =>
+  `<span class="ods-chip" title="ODS ${n} · ${escC(P.ODS_NOME[n] || "")}">ODS ${n}</span>`).join(" ");
 const metasData = d => d ? String(d).slice(0, 10).split("-").reverse().join("/") : "sem prazo";
 // Referência da entrega na própria linha do admin (Diego 21/12/2026).
 function metasReferenciaHTML(i) {
@@ -668,6 +673,8 @@ function metasLinhaHTML(i) {
     ${kpiSelectHTML(kpi)}
     <label>KPI — meta <input type="number" step="any" data-m-kpi-meta value="${escC(kpi.meta ?? "")}"></label>
     <label>KPI — valor atual <input type="number" step="any" data-m-kpi-atual value="${escC(kpi.valor_atual ?? "")}"></label>
+    <div class="larga"><b>ODS (selecionar ao menos uma)</b><div class="ods-checks">${Object.entries(P.ODS_NOME).map(([n, nome]) =>
+      `<label class="resp-item"><input type="checkbox" data-m-ods="${n}" ${metasOdsDe(i).includes(+n) ? "checked" : ""}> ODS ${n} · ${escC(nome)}</label>`).join("")}</div></div>
     <label>Latitude <input type="number" step="any" data-m-lat value="${escC(i.lat ?? "")}" placeholder="-27.101500"></label>
     <label>Longitude <input type="number" step="any" data-m-lng value="${escC(i.lng ?? "")}" placeholder="-53.400200"></label>
     <label class="larga">Colar coordenada <input data-m-coord-colada value="${window.ConvergeMapa?.coordDoItem(i) ? escC(i.lat + ", " + i.lng) : ""}" placeholder="-27.101500, -53.400200"></label>
@@ -684,10 +691,11 @@ function metasLinhaHTML(i) {
     <span><button class="btn ghost" type="button" data-meta-filha>+ Criar ${i.nivel === "meta" ? "ação" : "subação"} filha</button></span>` : ""}
   </form>`;
   const cabeca = `<div class="meta-topo"><span class="meta-nivel meta-nivel-${escC(i.nivel || "acao")}">${nivelNome}</span>
-    <span class="small">${escC(i.id)}</span><span class="titulo">${escC(i.titulo || "")}</span>
+    <span class="small" title="id no banco: ${escC(i.id)}">${escC(metasCodDe(i))}</span><span class="titulo">${escC(P.tituloClaro(i))}</span>
     ${f.length ? `<span class="small">(${f.length} ${i.nivel === "meta" ? "ação(ões)" : "subação(ões)"})</span>` : ""}
     <span class="meta-pct">${p}% · ${METAS_ROTULO[st]}</span></div>
     <div class="meta-barra"><i style="width:${p}%"></i></div>
+    <div class="meta-topo"><span>${metasOdsChips(i)}</span></div>
     <div class="meta-topo"><small>${escC(i.secretaria || "sem secretaria")} · prazo: ${metasData(i.prazo)} ·
       responsável: ${escC(metasResp(i))}${pv.prioridade ? ` · prioridade ${escC(pv.prioridade)}` : ""}${i.teste ? " · demonstração" : ""}</small>
     <span style="margin-left:auto"><button class="btn ghost" type="button" data-meta-editar="${escC(i.id)}">${editando ? "Fechar" : "Editar"}</button></span></div>
@@ -718,6 +726,11 @@ function metasAdminRender() {
   const todas = metasAdmin.itens;
   // Percentual/status sempre da árvore completa, mesmo com filtro podando filhas.
   metasAdmin.pcts = Object.fromEntries(todas.map(i => [i.id, metasPct(i)]));
+  const porIdCod = Object.fromEntries(todas.map(i => [i.id, i]));
+  metasAdmin.codigos = P.mapaCodigos(todas, [...new Map(todas.filter(i => i.nivel !== "meta"
+    && !(i.meta_pai && porIdCod[i.meta_pai]?.nivel === "meta")
+    && (i.nivel !== "subacao" || !porIdCod[i.acao_pai]))
+    .map(i => { const g = P.grupoDe(i); return [g.id, g]; })).values()]);
   metasAdmin.temFilhas = Object.fromEntries(todas.map(i => [i.id, metasFilhas(i).length > 0]));
   const folhasRaiz = Object.fromEntries(raizes.map(i => [i.id, metasFolhasDe(i)]));
   if (vis) metasAdmin.itens = todas.filter(i => vis.has(i.id));
@@ -810,12 +823,14 @@ async function metasSalvar(form) {
       linha_base: num("[data-m-kpi-base]"), meta: num("[data-m-kpi-meta]"),
       valor_atual: num("[data-m-kpi-atual]") };
   } else if (kpis.length) kpis.splice(0, 1); // — sem KPI — remove o KPI da tela
+  const odsSel = [...form.querySelectorAll("[data-m-ods]:checked")].map(x => +x.dataset.mOds);
+  if (!odsSel.length) { msg.textContent = "Selecione ao menos uma ODS — meta, ação e subação sempre têm ODS."; return; }
   const latTxt = v("[data-m-lat]"), lngTxt = v("[data-m-lng]");
   const lat = latTxt === "" ? null : Number(latTxt), lng = lngTxt === "" ? null : Number(lngTxt);
   if ((lat === null) !== (lng === null) || (lat !== null && !window.ConvergeMapa?.coordValida(lat, lng))) {
     msg.textContent = "Coordenada incompleta ou inválida: informe latitude e longitude válidas, ou limpe as duas."; return; }
   const agora = new Date().toISOString();
-  const pub = { titulo, prazo: v("[data-m-prazo]") || null, status, lat, lng,
+  const pub = { titulo, prazo: v("[data-m-prazo]") || null, status, lat, lng, ods: odsSel, ods_status: "selecionada", codigo_padrao: metasCodDe(i),
     percentual: status === "concluido" ? 100 : 0,
     tem_evidencia: !!evidencia,
     kpis, atualizado_em: agora };
@@ -849,12 +864,13 @@ async function metasCriarFilha(form) {
     secretaria: pai.secretaria, corresponsaveis: pai.corresponsaveis || [], nivel,
     meta_pai: nivel === "acao" ? pai.id : (pai.meta_pai || null),
     acao_pai: nivel === "subacao" ? pai.id : null,
-    eixo: pai.eixo || null, indicadores: pai.indicadores || [], ods: pai.ods || [],
-    ods_status: pai.ods_status || "proposta", prazo: v("[data-m-filha-prazo]") || null,
+    eixo: pai.eixo || null, indicadores: pai.indicadores || [], ods: metasOdsDe(pai),
+    ods_status: "selecionada", prazo: v("[data-m-filha-prazo]") || null,
     status: "nao_iniciado", percentual: 0, tem_evidencia: false, teste: false, kpis: [],
     valor_disponibilizado: null, secretario_responsavel: pai.secretario_responsavel || null,
     visibilidade: pai.visibilidade || "publico", grupos: pai.grupos || [],
     objetivo_publico: gerarObjetivoPublico({ titulo }), lat: null, lng: null, criado_em: agora, atualizado_em: agora };
+  novo.codigo_padrao = P.mapaCodigos([...metasAdmin.itens, { id, ...novo }], [])[id] || null;
   try {
     const lote = writeBatch(db);
     lote.set(doc(db, "itens", id), novo);
@@ -903,9 +919,9 @@ async function importarRetrospectiva() {
       const evidencia = l.link_noticia || (l.referencia_empenho ? "Empenho " + l.referencia_empenho : null);
       if (feito && !evidencia) throw new Error(`${id} feito sem evidência (notícia/empenho)`);
       const item = { origem: "retrospectiva_2025_2026", compromisso: l.vinculo_base || null,
-        titulo: l.titulo, titulo_original: l.titulo_original || null, secretaria: RETRO_SECRETARIAS[l.secretaria] || l.secretaria,
+        titulo: P.tituloClaro(l), titulo_original: l.titulo_original || null, secretaria: RETRO_SECRETARIAS[l.secretaria] || l.secretaria,
         corresponsaveis: [], nivel: l.nivel, meta_pai: l.meta_pai || null, acao_pai: null,
-        eixo: l.eixo || null, indicadores: [], ods: [], ods_status: "proposta",
+        eixo: l.eixo || null, indicadores: [], ods: P.odsPadrao({ eixo: l.eixo, compromisso: l.vinculo_base }), ods_status: "proposta",
         prazo: null, status: feito ? "concluido" : "nao_iniciado",
         percentual: feito ? 100 : 0, tem_evidencia: !!evidencia, teste: false, kpis: [],
         valor_disponibilizado: null, secretario_responsavel: null,
@@ -959,7 +975,7 @@ async function atualizarTitulosRetrospectiva() {
       if (atual === l.titulo) { jaNovas++; continue; }
       if (l.titulo_original && atual !== l.titulo_original) { manuais++; continue; }
       const lote = writeBatch(db);
-      lote.set(doc(db, "itens", id), { titulo: l.titulo, titulo_original: l.titulo_original || atual,
+      lote.set(doc(db, "itens", id), { titulo: P.tituloClaro(l), titulo_original: l.titulo_original || atual,
         atualizado_em: new Date().toISOString() }, { merge: true });
       lote.set(doc(collection(db, "itens_privado", id, "historico")),
         { data: serverTimestamp(), quem: usuario.email,
@@ -977,3 +993,48 @@ async function atualizarTitulosRetrospectiva() {
 }
 $("#bTitulosRetrospectiva")?.addEventListener("click", atualizarTitulosRetrospectiva);
 
+
+// Padronização (Diego 21/12/2026): código Mx.y[.Ay[.Sz]], nome pelo objetivo
+// e ODS em toda meta/ação/subação já gravada. Idempotente e sem sobrescrever
+// edição manual: ODS só preenche onde está vazia, título só troca onde está
+// genérico ("Área PG-4" e afins), código é campo novo de exibição.
+async function aplicarPadronizacao() {
+  const btn = $("#bPadronizar"), msg = $("#metasAdminMsg");
+  if (!confirm("Aplicar a padronização (código eixo.meta.ação.subação, nome pelo objetivo e ODS) às metas, ações e subações já gravadas? Edição manual não é sobrescrita: ODS só entra onde falta e título só muda onde está genérico.")) return;
+  btn.disabled = true;
+  try {
+    if (!metasAdmin.itens.length) await metasAdminCarregar();
+    const porId = Object.fromEntries(metasAdmin.itens.map(i => [i.id, i]));
+    const codigos = P.mapaCodigos(metasAdmin.itens, [...new Map(metasAdmin.itens
+      .filter(i => i.nivel !== "meta" && !(i.meta_pai && porId[i.meta_pai]?.nivel === "meta")
+        && (i.nivel !== "subacao" || !porId[i.acao_pai]))
+      .map(i => { const g = P.grupoDe(i); return [g.id, g]; })).values()]);
+    const patches = [];
+    metasAdmin.itens.forEach(i => {
+      const patch = {};
+      if (!P.odsValidas(i.ods).length) { patch.ods = P.odsEfetivas(i, metasAdmin.itens); patch.ods_status = i.ods_status || "proposta"; }
+      const claro = P.tituloClaro(i);
+      if (claro !== i.titulo) { patch.titulo = claro; patch.titulo_original = i.titulo_original || i.titulo; }
+      if (codigos[i.id] && i.codigo_padrao !== codigos[i.id]) patch.codigo_padrao = codigos[i.id];
+      if (Object.keys(patch).length) patches.push([i, patch]);
+    });
+    let gravados = 0;
+    for (let k = 0; k < patches.length; k += 100) {
+      const lote = writeBatch(db);
+      patches.slice(k, k + 100).forEach(([i, patch]) => {
+        lote.set(doc(db, "itens", i.id), { ...patch, atualizado_em: new Date().toISOString() }, { merge: true });
+        lote.set(doc(collection(db, "itens_privado", i.id, "historico")),
+          { data: serverTimestamp(), quem: usuario.email, mudanca: patch,
+            nota: "padronização código/nome-objetivo/ODS" });
+      });
+      await lote.commit(); gravados += Math.min(100, patches.length - k);
+    }
+    const txt = `Padronização aplicada: ${gravados} item(ns) atualizado(s) de ${metasAdmin.itens.length}; o restante já estava no padrão ou é edição manual preservada.`;
+    log(txt); if (msg) msg.textContent = txt;
+    await metasAdminCarregar();
+  } catch (e) {
+    log("Padronização: " + (e.code || e.message));
+    if (msg) msg.textContent = "Não foi possível aplicar a padronização: " + (e.code || e.message);
+  } finally { btn.disabled = false; }
+}
+$("#bPadronizar")?.addEventListener("click", aplicarPadronizacao);
