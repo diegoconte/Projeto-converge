@@ -655,7 +655,7 @@ function kpiSelectHTML(kpi) {
     <label>KPI — linha de base <input type="number" step="any" data-m-kpi-base value="${escC(kpi.linha_base ?? "")}"></label>`;
 }
 
-function metasLinhaHTML(i) {
+function metasLinhaHTML(i, filhosHTML = null) {
   const f = metasFilhas(i), p = metasAdmin.pcts?.[i.id] ?? metasPct(i), st = metasStatusEfetivo(i), pv = metasAdmin.priv[i.id] || {};
   const temFilhasReal = metasAdmin.temFilhas?.[i.id] ?? f.length > 0;
   const nivelNome = { meta: "Meta", acao: "Ação", subacao: "Subação" }[i.nivel] || "Ação";
@@ -702,7 +702,8 @@ function metasLinhaHTML(i) {
     ${metasReferenciaHTML(i)}`;
   const classes = "meta-linha" + (metasAdmin.acertos.has(i.id) ? " meta-acerto" : "");
   const estilo = estiloEixo(i.eixo);
-  if (!f.length && !editando)
+  const filhos = filhosHTML !== null ? filhosHTML : (f.length ? `<ul>${f.map(x => metasLinhaHTML(x)).join("")}</ul>` : "");
+  if (!filhos && !editando)
     return `<li><div class="${classes}" style="${estilo}">${cabeca}</div></li>`;
   // Sanfona fechada por padrão: meta abre ações, ação abre subações.
   // Abre sozinha na busca (mães do acerto) e ao editar.
@@ -710,7 +711,7 @@ function metasLinhaHTML(i) {
   return `<li><details class="meta-sanfona" data-sanfona="${escC(i.id)}" style="${estilo}"${aberta ? " open" : ""}>
     <summary class="${classes}">${cabeca}</summary>
     ${form}
-    ${f.length ? `<ul>${f.map(metasLinhaHTML).join("")}</ul>` : ""}</details></li>`;
+    ${filhos}</details></li>`;
 }
 
 function metasAdminRender() {
@@ -718,11 +719,6 @@ function metasAdminRender() {
   if (!lista) return;
   const vis = metasVisiveis();
   const mostrar = i => !vis || vis.has(i.id);
-  const ids = new Set(metasAdmin.itens.map(i => i.id));
-  const raizes = metasAdmin.itens.filter(i =>
-    (i.nivel === "meta" || (!ids.has(i.meta_pai) && !ids.has(i.acao_pai))) && mostrar(i));
-  // Filhas de raiz filtrada continuam na árvore; render recursivo usa a lista
-  // completa, então poda as que o filtro escondeu trocando a fonte por instante.
   const todas = metasAdmin.itens;
   // Percentual/status sempre da árvore completa, mesmo com filtro podando filhas.
   metasAdmin.pcts = Object.fromEntries(todas.map(i => [i.id, metasPct(i)]));
@@ -732,25 +728,44 @@ function metasAdminRender() {
     && (i.nivel !== "subacao" || !porIdCod[i.acao_pai]))
     .map(i => { const g = P.grupoDe(i); return [g.id, g]; })).values()]);
   metasAdmin.temFilhas = Object.fromEntries(todas.map(i => [i.id, metasFilhas(i).length > 0]));
-  const folhasRaiz = Object.fromEntries(raizes.map(i => [i.id, metasFolhasDe(i)]));
   if (vis) metasAdmin.itens = todas.filter(i => vis.has(i.id));
-  const porEixo = new Map();
-  raizes.forEach(i => { const e = i.eixo || "Sem eixo";
-    if (!porEixo.has(e)) porEixo.set(e, []); porEixo.get(e).push(i); });
-  const ordemEixo = e => { const x = metasAdmin.eixos.findIndex(y => y.id === e);
-    return x < 0 ? 999 : x; };
+  // Árvore de processo (Diego 21/12/2026): eixo → indicador → meta → ação
+  // → subação, recuo por nível, nada solto fora da meta. Órfão entra sob
+  // meta/ação/indicador de enquadramento nomeado pelo objetivo.
+  const arvore = P.montarArvore(todas, [], mostrar);
   const nomeEixo = e => { const x = metasAdmin.eixos.find(y => y.id === e);
-    return x ? `Eixo ${x.id} · ${x.nome}` : e; };
-  lista.innerHTML = [...porEixo.entries()].sort((a, b) => ordemEixo(a[0]) - ordemEixo(b[0]))
-    .map(([eixo, itens]) => { const chave = "eixo:" + eixo;
+    return x ? x.nome : (e === "SEM" ? "Sem eixo definido" : e); };
+  const noVirtual = (chave, nivel, codigo, titulo, filhos, eixo, nota) => {
+    const aberta = metasAdmin.filtrando || metasAdmin.abertos.has(chave);
+    return `<li><details class="meta-sanfona no-virtual" data-sanfona="${escC(chave)}" style="${estiloEixo(eixo)}"${aberta ? " open" : ""}>
+      <summary class="meta-linha"><div class="meta-topo"><span class="meta-nivel meta-nivel-${nivel}">${{indicador:"Indicador",meta:"Meta",acao:"Ação"}[nivel]}</span>
+      <span class="small">${escC(codigo)}</span><span class="titulo">${escC(titulo)}</span></div>
+      ${nota ? `<div class="meta-topo"><small>${escC(nota)}</small></div>` : ""}</summary>
+      <ul>${filhos}</ul></details></li>`; };
+  const acaoHTML = no => no.item
+    ? metasLinhaHTML(no.item, no.subacoes.length
+        ? `<ul>${no.subacoes.map(x => metasLinhaHTML(x, "")).join("")}</ul>` : "")
+    : noVirtual(no.id, "acao", metasAdmin.codigos[no.id] || "Ação de enquadramento", no.titulo,
+        no.subacoes.map(x => metasLinhaHTML(x, "")).join(""), no.subacoes[0]?.eixo,
+        "Ação de enquadramento: reúne subações ainda sem ação-mãe própria.");
+  const metaHTML = no => no.item
+    ? metasLinhaHTML(no.item, no.acoes.length ? `<ul>${no.acoes.map(acaoHTML).join("")}</ul>` : "")
+    : noVirtual(no.id, "meta", metasAdmin.codigos[no.id] || "Meta de enquadramento", no.titulo,
+        no.acoes.map(acaoHTML).join(""), no.eixo,
+        "Meta de enquadramento pelo objetivo: reúne ações ainda sem meta-mãe própria.");
+  lista.innerHTML = arvore.eixos.map(e => {
+      const chave = "eixo:" + e.id;
       const aberta = metasAdmin.filtrando || metasAdmin.abertos.has(chave);
-      const folhasEixo = itens.flatMap(i => folhasRaiz[i.id] || []);
-      const pct = folhasEixo.length ? Math.round(folhasEixo.filter(x => x.status === "concluido").length / folhasEixo.length * 100) : 0; // folhas, igual ao app e à gestão
-      return `<details class="eixo-sanfona" data-sanfona="${escC(chave)}" style="${estiloEixo(eixo)}"${aberta ? " open" : ""}>
-      <summary class="eixo-titulo"><span class="tag tag-eixo" style="${estiloEixo(eixo)}">${escC(eixo)}</span>
-      ${escC(nomeEixo(eixo).replace(/^Eixo \S+ · /, ""))}
-      <span class="small">· ${itens.length} meta(s)/ação(ões) · ${pct}%</span></summary>
-      <ul class="metas-arvore">${itens.map(metasLinhaHTML).join("")}</ul></details>`; }).join("")
+      const folhas = todas.filter(i => (i.eixo || "SEM") === e.id && mostrar(i) && !metasFilhas(i).length);
+      const pct = folhas.length ? Math.round(folhas.filter(x => x.status === "concluido").length / folhas.length * 100) : 0;
+      const nMetas = e.indicadores.reduce((a, x) => a + x.metas.length, 0);
+      return `<details class="eixo-sanfona" data-sanfona="${escC(chave)}" style="${estiloEixo(e.id)}"${aberta ? " open" : ""}>
+      <summary class="eixo-titulo"><span class="tag tag-eixo" style="${estiloEixo(e.id)}">${escC(e.id)}</span>
+      ${escC(nomeEixo(e.id))}
+      <span class="small">· ${e.indicadores.length} indicador(es) · ${nMetas} meta(s) · ${pct}%</span></summary>
+      <ul class="metas-arvore">${e.indicadores.map(ind => noVirtual(ind.id + ":" + e.id, "indicador",
+        ind.codigo, ind.nome, ind.metas.map(metaHTML).join(""), e.id,
+        ind.enquadramento ? "Indicador de enquadramento pelo objetivo, até a meta ganhar indicador próprio." : "")).join("")}</ul></details>`; }).join("")
     || '<p class="small">Nenhuma meta/ação/subação com esses filtros.</p>';
   metasAdmin.itens = todas;
   if (msg) msg.textContent = `${metasAdmin.itens.length} itens acompanhados (${metasAdmin.itens.filter(i=>i.nivel==="meta").length} metas · ${metasAdmin.itens.filter(i=>i.nivel!=="meta"&&i.nivel!=="subacao").length} ações · ${metasAdmin.itens.filter(i=>i.nivel==="subacao").length} subações) no Firebase` +
@@ -1038,3 +1053,61 @@ async function aplicarPadronizacao() {
   } finally { btn.disabled = false; }
 }
 $("#bPadronizar")?.addEventListener("click", aplicarPadronizacao);
+
+
+// Vínculos da árvore (Diego 21/12/2026): toda subação tem ação, toda ação
+// tem meta, toda meta tem indicador. Cria meta/ação de enquadramento
+// determinística e só preenche vínculo vazio/inválido — edição manual e
+// vínculo válido nunca são sobrescritos. Idempotente.
+async function gravarVinculosArvore() {
+  const btn = $("#bVinculosArvore"), msg = $("#metasAdminMsg");
+  if (!confirm("Gravar os vínculos da árvore (indicador → meta → ação → subação)? Ação sem meta e subação sem ação ganham enquadramento nomeado pelo objetivo; meta sem indicador ganha o indicador das ações ou de enquadramento. Vínculo válido e edição manual não são sobrescritos.")) return;
+  btn.disabled = true;
+  try {
+    if (!metasAdmin.itens.length) await metasAdminCarregar();
+    const proposta = P.vinculosPropostos(metasAdmin.itens);
+    const agora = new Date().toISOString();
+    let criados = 0, vinculados = 0;
+    const andamento = i => {
+      const ok = ["nao_iniciado", "concluido", "suspenso"].includes(i.status)
+        && [0, 100].includes(i.percentual)
+        && (i.status === "concluido") === (i.percentual === 100)
+        && (i.status !== "concluido" || i.tem_evidencia === true);
+      return ok ? {} : { status: "nao_iniciado", percentual: 0, tem_evidencia: !!i.tem_evidencia };
+    };
+    for (const novo of proposta.criar) {
+      if ((await getDoc(doc(db, "itens", novo.id))).exists()) continue;
+      const lote = writeBatch(db);
+      lote.set(doc(db, "itens", novo.id), { compromisso: null, corresponsaveis: [],
+        meta_pai: novo.meta_pai || null, acao_pai: novo.acao_pai || null, prazo: null,
+        status: "nao_iniciado", percentual: 0, tem_evidencia: false, teste: false, kpis: [],
+        valor_disponibilizado: null, secretario_responsavel: null, visibilidade: "publico",
+        grupos: [], objetivo_publico: novo.titulo, criado_em: agora, atualizado_em: agora, ...novo });
+      lote.set(doc(db, "itens_privado", novo.id),
+        { responsavel_nome: null, responsavel_email: null, prioridade: null, evidencia: null, responsaveis: [] });
+      lote.set(doc(collection(db, "itens_privado", novo.id, "historico")),
+        { data: serverTimestamp(), quem: usuario.email,
+          mudanca: { criado: true, nivel: novo.nivel }, nota: "enquadramento da árvore indicador/meta/ação/subação" });
+      await lote.commit(); criados++;
+    }
+    for (let k = 0; k < proposta.patches.length; k += 100) {
+      const lote = writeBatch(db);
+      proposta.patches.slice(k, k + 100).forEach(({ id, patch }) => {
+        const atual = metasAdmin.itens.find(i => i.id === id) || {};
+        lote.set(doc(db, "itens", id), { ...andamento(atual), ...patch, atualizado_em: agora }, { merge: true });
+        lote.set(doc(collection(db, "itens_privado", id, "historico")),
+          { data: serverTimestamp(), quem: usuario.email, mudanca: patch,
+            nota: "vínculo da árvore indicador/meta/ação/subação" });
+      });
+      await lote.commit(); vinculados += Math.min(100, proposta.patches.length - k);
+    }
+    const o = proposta.orfaosAntes;
+    const txt = `Vínculos da árvore gravados: ${criados} enquadramento(s) criado(s), ${vinculados} item(ns) vinculado(s). Antes: ${o.acaoSemMeta} ação(ões) sem meta, ${o.subSemAcao} subação(ões) sem ação, ${o.metaSemIndicador} meta(s) sem indicador. Na exibição, órfãos: 0.`;
+    log(txt); if (msg) msg.textContent = txt;
+    await metasAdminCarregar();
+  } catch (e) {
+    log("Vínculos da árvore: " + (e.code || e.message));
+    if (msg) msg.textContent = "Não foi possível gravar os vínculos: " + (e.code || e.message);
+  } finally { btn.disabled = false; }
+}
+$("#bVinculosArvore")?.addEventListener("click", gravarVinculosArvore);

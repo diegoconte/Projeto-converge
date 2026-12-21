@@ -673,3 +673,8 @@ html,body{overflow-x:hidden}
 /* Legenda da numeração padrão (Diego 21/12/2026): rodapé em todas as telas. */
 .legenda-padrao{max-width:1180px;margin:28px auto 18px;padding:14px 18px;border:1px solid #d9d7ea;border-left:6px solid #262262;border-radius:14px;background:#fff;color:#1d1b3a;font-size:.92rem;line-height:1.55}
 .legenda-cod{font-weight:700;color:#262262;background:#f5f5fa;border:1px solid #d9d7ea;border-radius:8px;padding:1px 7px;white-space:nowrap}
+/* Árvore de processo: indicador → meta → ação → subação, recuo por nível */
+.arvore-indicador{margin:18px 0}
+.arvore-nivel-indicador{border-left:6px solid #c9a227;padding:6px 10px;background:#f5f5fa;border-radius:8px}
+.arvore-recuo{margin-left:22px;border-left:2px solid #e3e1f2;padding-left:14px}
+@media (max-width:720px){.arvore-recuo{margin-left:8px;padding-left:8px}}

@@ -699,6 +699,23 @@ function codigos() {
 }
 const codDe = i => codigos()[(i && i.id) || i] || (i && i.id) || i;
 const titDe = i => P.tituloClaro(i);
+// Árvore de processo (Diego 21/12/2026): indicador → meta → ação → subação.
+// Toda meta tem indicador (próprio, das ações ou de enquadramento pelo
+// objetivo); ação/subação órfã já entra sob meta-grupo na arvore().
+const indicadorDe = i => P.indicadorDe(i && i.item ? i.item : i, M.itens || [], (D && D.indicadores) || []);
+const rotuloIndicador = ind => `Indicador ${ind.codigo} · ${ind.nome}${ind.enquadramento ? " (enquadramento)" : ""}`;
+function caminhoArvore(i) {
+  const porId = Object.fromEntries((M.itens || []).map(x => [x.id, x]));
+  const partes = [rotuloIndicador(indicadorDe(i))];
+  const meta = i.nivel === "meta" ? i : porId[i.meta_pai];
+  const acao = i.nivel === "subacao" ? porId[i.acao_pai] : null;
+  if (meta && meta.nivel === "meta") partes.push(`Meta ${codDe(meta)}`);
+  else if (i.nivel !== "meta") partes.push(`Meta ${codDe(P.grupoDe(acao || i))} (enquadramento)`);
+  if (acao && acao.nivel !== "meta") partes.push(`Ação ${codDe(acao)}`);
+  else if (i.nivel === "subacao") partes.push("Ação de enquadramento");
+  partes.push(`${{meta:"Meta",acao:"Ação",subacao:"Subação"}[i.nivel] || "Ação"} ${codDe(i)}`);
+  return partes.join(" → ");
+}
 
 // Monta a árvore: eixo → metas → ações.
 // Metas do prêmio = itens nivel "meta" (ações pelo meta_pai). Itens do Plano de Governo e lançados
@@ -731,7 +748,8 @@ function arvore(filtro = () => true) {
     soltos.forEach(i => { const g = P.grupoDe(i); (grupos[g.id] = grupos[g.id] || { ...g, acoes: [] }).acoes.push(i); });
     Object.values(grupos).sort((a, b) => a.id.localeCompare(b.id, "pt-BR", { numeric: true })).forEach(g => metas.push({
       id: g.id, tipo: "grupo", item: null, acoes: g.acoes, titulo: g.titulo, ods: g.ods }));
-    metas.forEach(m => { if (m.tipo === "meta" && !m.acoes.length) m.semAcoes = true; });
+    metas.forEach(m => { if (m.tipo === "meta" && !m.acoes.length) m.semAcoes = true;
+      m.indicador = indicadorDe(m.item || m.acoes[0] || { eixo: e.id }); });
     return { ...e, metas };
   }).filter(e => e.metas.length);
 }
@@ -865,15 +883,23 @@ function cardsEixos(A, base) {
     || "<p>Nenhum eixo com metas neste recorte.</p>"}</div>`;
 }
 function cardsMetas(e, base) {
-  return `<div class="grade-cartoes">${e.metas.map(x => { const u = unidadesDe(x);
-    return cardNav(`${base}/${enc(x.id)}`, "Meta " + codDe(x), x.titulo,
-      `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " entregas-folha"}</p>${x.item ? `<div class="barra"><i style="width:${mPct(x.item)}%"></i></div><p class="detalhe">${mAndamentoTxt(x.item)}</p>` : barraM(u)}<div class="ods-linha">${odsChips([...new Set([...(x.ods || []), ...odsUniao([x.item, ...mFolhas(x.acoes)].filter(Boolean))])].sort((a, b) => a - b))}</div>`, estiloEixo(e.id)); }).join("")
-    || "<p>Nenhuma meta neste eixo neste recorte.</p>"}</div>`;
+  if (!e.metas.length) return "<p>Nenhuma meta neste eixo neste recorte.</p>";
+  const porInd = new Map();
+  e.metas.forEach(x => { const k = x.indicador.id;
+    if (!porInd.has(k)) porInd.set(k, { ind: x.indicador, metas: [] });
+    porInd.get(k).metas.push(x); });
+  return [...porInd.values()].map(g => `<section class="arvore-indicador">
+    <h4 class="arvore-nivel arvore-nivel-indicador">${esc(rotuloIndicador(g.ind))}</h4>
+    <div class="grade-cartoes arvore-recuo">${g.metas.map(x => { const u = unidadesDe(x);
+      return cardNav(`${base}/${enc(x.id)}`, "Meta " + codDe(x), x.titulo,
+        `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " entregas-folha"}</p>${x.item ? `<div class="barra"><i style="width:${mPct(x.item)}%"></i></div><p class="detalhe">${mAndamentoTxt(x.item)}</p>` : barraM(u)}<div class="ods-linha">${odsChips([...new Set([...(x.ods || []), ...odsUniao([x.item, ...mFolhas(x.acoes)].filter(Boolean))])].sort((a, b) => a - b))}</div>`, estiloEixo(e.id)); }).join("")}
+    </div></section>`).join("");
 }
 function listaAcoes(acoes, base) {
-  return `<div class="lista-acoes">${acoes.map(a => { const [cl, st] = mStatusExibicao(a);
+  return `<div class="lista-acoes arvore-recuo">${acoes.map(a => { const [cl, st] = mStatusExibicao(a);
     return `<article class="acao-linha" style="${estiloEixo(a.eixo)}"><span class="st-m st-${cl}">${st}</span>
       <span class="acao-tit"><a href="${base}/${enc(a.id)}"><b>${esc(codDe(a))}</b> ${esc(titDe(a))}</a> ${seloPlano(a)}</span>
+      <span class="acao-meta">Ação · ${esc(caminhoArvore(a))}</span>
       <span class="acao-meta">${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mAndamentoTxt(a)}</span>
       ${referenciaEntregaHTML(a)}
       <span class="ods-linha">${odsChips(odsDe(a))}</span></article>`; }).join("") || "<p>Nenhuma ação aqui.</p>"}</div>`;
@@ -886,9 +912,11 @@ function nivelAcao(a, mig) {
     <p class="texto-largo"><b>Andamento:</b> ${mAndamentoTxt(a)}</p>
     ${referenciaEntregaHTML(a, true)}
     <div class="barra" style="height:10px;background:#e8e7f2;border-radius:9px;overflow:hidden;max-width:560px"><i style="display:block;height:100%;background:#1f6b3a;width:${mPct(a)}%"></i></div>
-    ${subs.length ? `<h4>Subações</h4><div class="lista-acoes">${subs.map(x => { const [cl, st] = mStatus(x);
+    <p class="texto-largo"><b>Árvore:</b> ${esc(caminhoArvore(a))}</p>
+    ${subs.length ? `<h4>Subações</h4><div class="lista-acoes arvore-recuo">${subs.map(x => { const [cl, st] = mStatus(x);
       return `<article class="acao-linha"><span class="st-m st-${cl}">${st}</span>
         <span class="acao-tit"><button type="button" class="link-botao" data-ficha="${esc(x.id)}"><b>${esc(codDe(x))}</b> ${esc(titDe(x))}</button></span>
+        <span class="acao-meta">Subação · ${esc(caminhoArvore(x))}</span>
         <span class="acao-meta">${chip(nomeUnidade(x.secretaria))} · prazo ${mData(x.prazo)}</span>
         ${referenciaEntregaHTML(x)}
         <span class="ods-linha">${odsChips(odsDe(x))}</span></article>`; }).join("")}</div>`
@@ -935,6 +963,7 @@ function ligarBusca() {
     $("#ap-lista").innerHTML = r.map(a => { const [cl, st] = mStatusExibicao(a);
       return `<article class="acao-linha"><span class="st-m st-${cl}">${st}</span>
         <span class="acao-tit"><button type="button" class="link-botao" data-ficha="${esc(a.id)}"><b>${esc(codDe(a))}</b> ${esc(titDe(a))}</button> ${seloPlano(a)}</span>
+        <span class="acao-meta">${esc(caminhoArvore(a))}</span>
         <span class="acao-meta">${{meta:"Meta",acao:"Ação",subacao:"Subação"}[a.nivel] || "Ação"} · ${chip(nomeUnidade(a.secretaria))} · prazo ${mData(a.prazo)} · ${mAndamentoTxt(a)}</span>
         ${referenciaEntregaHTML(a)}
         <span class="ods-linha">${odsChips(odsDe(a))}</span></article>`; }).join("")
@@ -965,9 +994,9 @@ async function vMetas() {
     B.innerHTML = migalhasGen([["Eixos, metas e ações", null]]) + `
       <p class="texto-largo">${M.itens.length} itens acompanhados (${M.itens.filter(i=>i.nivel==="meta").length} metas · ${M.itens.filter(i=>i.nivel!=="meta"&&i.nivel!=="subacao").length} ações · ${M.itens.filter(i=>i.nivel==="subacao").length} subações) · ${conc}/${folhas.length} entregas feitas (${folhas.length ? Math.round(conc / folhas.length * 100) : 0}%). Escolha como ampliar:</p>
       <div class="grade-cartoes">
-        ${cardNav("#tmetas/eixo", "Caminho 1", "Por eixo", `<p>Eixo → meta → ação → subação</p>`)}
-        ${cardNav("#tmetas/sec", "Caminho 2", "Por secretaria", `<p>Secretaria → eixos da secretaria → metas → ações → subações</p>`)}
-        ${cardNav("#tmetas/ods", "Caminho 3", "Por ODS", `<p>ODS → eixo → meta → ação → subação</p>`)}
+        ${cardNav("#tmetas/eixo", "Caminho 1", "Por eixo", `<p>Indicador → meta → ação → subação</p>`)}
+        ${cardNav("#tmetas/sec", "Caminho 2", "Por secretaria", `<p>Secretaria → indicador → meta → ação → subação</p>`)}
+        ${cardNav("#tmetas/ods", "Caminho 3", "Por ODS", `<p>ODS → indicador → meta → ação → subação</p>`)}
         ${cardNav("#tmetas/busca", "Caminho 4", "Buscar", `<p>Busca textual e filtros em metas, ações e subações</p>`)}
       </div>` + rodape;
     return;
@@ -1035,6 +1064,7 @@ async function vMetas() {
       ${m.item ? `<p><button type="button" class="btn btn-contorno-escuro" data-ficha="${esc(m.item.id)}">Ver a ficha da meta</button></p>
         <p class="texto-largo"><b>Objetivo (interesse público):</b> ${esc(objetivoPublicoDe(m.item))}</p>`
       : `<p class="ajuda">Meta de agrupamento pelo objetivo: reúne ações do Plano de Governo e entregas ainda sem meta-mãe própria neste eixo. O selo indica as pactuadas no Plano de Governo.</p>`}
+      <p class="texto-largo"><b>Indicador:</b> ${esc(rotuloIndicador(m.indicador))} → Meta ${esc(codDe(m))} → ações → subações.</p>
       <p class="texto-largo"><b>ODS da meta</b> (soma das ODS das ações): ${odsChips([...new Set([...(m.ods || []), ...odsUniao([m.item, ...m.acoes].filter(Boolean))])].sort((a, b) => a - b))}</p>`
       + listaAcoes(lista, baseMeta) + rodape;
     return;

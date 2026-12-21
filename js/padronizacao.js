@@ -158,10 +158,162 @@
     return "M" + n + "." + (max + 1);
   }
 
+
+  // Árvore de processo (Diego 21/12/2026): toda subação tem ação, toda ação
+  // tem meta, toda meta tem indicador. Nomenclatura sempre em níveis:
+  // Indicador → Meta → Ação → Subação. Órfão nunca aparece solto: entra sob
+  // meta/ação/indicador de enquadramento nomeado pelo objetivo.
+  function codIndicador(c) { return String(c || "").trim().split(/\s+/)[0] || ""; }
+  function indicadorEnquadramento(i) {
+    var a = areaDe(i || {}), eixo = (i && i.eixo) || "SEM";
+    return { id: "IND-ENQ-" + eixo + "-" + (a || "GERAL"), codigo: "ENQ-" + eixo.replace(/^E/, ""),
+      nome: a ? AREAS[a].objetivo : (OBJETIVO_EIXO[eixo] || "Entregar o resultado combinado para a população"),
+      enquadramento: true, eixo: eixo };
+  }
+  function indicadorDe(i, itens, catalogo) {
+    var porId = {}; (itens || []).forEach(function (x) { porId[x.id] = x; });
+    var atual = i, guarda = 0;
+    while (atual && guarda++ < 6) {
+      var cod = (atual.indicadores || []).map(codIndicador).filter(Boolean)[0];
+      if (cod) {
+        var cat = (catalogo || []).find(function (x) { return x.codigo === cod || x.id === cod; });
+        return { id: "IND-" + cod, codigo: cod, nome: cat ? cat.nome : cod,
+          enquadramento: /^ENQ-/.test(cod), eixo: (i && i.eixo) || null };
+      }
+      atual = porId[atual.acao_pai] || porId[atual.meta_pai];
+    }
+    // Meta sem indicador próprio: vale o indicador das suas ações.
+    if (i && i.nivel === "meta") {
+      var filha = (itens || []).find(function (x) { return x.meta_pai === i.id && (x.indicadores || []).length; });
+      if (filha) return indicadorDe(filha, itens, catalogo);
+    }
+    return indicadorEnquadramento(i || {});
+  }
+  function orfaosDe(itens) {
+    var porId = {}; (itens || []).forEach(function (x) { porId[x.id] = x; });
+    return {
+      acaoSemMeta: (itens || []).filter(function (i) { return i.nivel !== "meta" && i.nivel !== "subacao"
+        && !(i.meta_pai && porId[i.meta_pai] && porId[i.meta_pai].nivel === "meta"); }).length,
+      subSemAcao: (itens || []).filter(function (i) { return i.nivel === "subacao"
+        && !(i.acao_pai && porId[i.acao_pai] && porId[i.acao_pai].nivel !== "meta"); }).length,
+      metaSemIndicador: (itens || []).filter(function (i) { return i.nivel === "meta"
+        && !(i.indicadores || []).map(codIndicador).filter(Boolean).length; }).length
+    };
+  }
+  // Monta indicador → meta → ação → subação. `filtro` recorta itens reais;
+  // nós de enquadramento só existem se tiverem filho visível.
+  function montarArvore(itens, catalogo, filtro) {
+    itens = itens || []; filtro = filtro || function () { return true; };
+    var porId = {}; itens.forEach(function (x) { porId[x.id] = x; });
+    var metaReal = function (id) { return id && porId[id] && porId[id].nivel === "meta" ? porId[id] : null; };
+    var acaoReal = function (id) { return id && porId[id] && porId[id].nivel !== "meta" && porId[id].nivel !== "subacao" ? porId[id] : null; };
+    var nosMeta = {}; // chave meta/grupo -> nó
+    function noMeta(chave, item, grupo, eixo) {
+      if (!nosMeta[chave]) nosMeta[chave] = { id: chave, nivel: "meta", item: item || null,
+        grupo: grupo || null, eixo: eixo || (item && item.eixo) || "SEM",
+        titulo: item ? tituloClaro(item) : grupo.titulo, ods: item ? odsEfetivas(item, itens) : grupo.ods,
+        acoes: [], _acoes: {} };
+      return nosMeta[chave];
+    }
+    function noAcao(meta, chave, item, virtual) {
+      if (!meta._acoes[chave]) { var n = { id: chave, nivel: "acao", item: item || null,
+        virtual: virtual || null, titulo: item ? tituloClaro(item) : virtual.titulo, subacoes: [] };
+        meta._acoes[chave] = n; meta.acoes.push(n); }
+      return meta._acoes[chave];
+    }
+    // Metas reais primeiro (mesmo sem ação visível, se passam no filtro).
+    itens.filter(function (i) { return i.nivel === "meta" && filtro(i); })
+      .forEach(function (m) { noMeta(m.id, m, null, m.eixo); });
+    itens.filter(function (i) { return i.nivel !== "meta" && i.nivel !== "subacao" && filtro(i); })
+      .forEach(function (a) {
+        var mae = metaReal(a.meta_pai);
+        var meta = mae ? noMeta(mae.id, mae, null, mae.eixo)
+          : noMeta(grupoDe(a).id, null, grupoDe(a), a.eixo);
+        noAcao(meta, a.id, a, null);
+      });
+    itens.filter(function (i) { return i.nivel === "subacao" && filtro(i); })
+      .forEach(function (s) {
+        var acao = acaoReal(s.acao_pai), meta;
+        if (acao) {
+          var mae = metaReal(acao.meta_pai);
+          meta = mae ? noMeta(mae.id, mae, null, mae.eixo)
+            : noMeta(grupoDe(acao).id, null, grupoDe(acao), acao.eixo);
+          noAcao(meta, acao.id, acao, null).subacoes.push(s);
+        } else {
+          // Subação órfã (ou filha direta de meta): ação de enquadramento
+          // nomeada pelo objetivo, dentro da meta real ou da meta-grupo.
+          var mae2 = metaReal(s.meta_pai) || metaReal(s.acao_pai);
+          meta = mae2 ? noMeta(mae2.id, mae2, null, mae2.eixo)
+            : noMeta(grupoDe(s).id, null, grupoDe(s), s.eixo);
+          var chave = "ACAO-ENQ-" + meta.id;
+          noAcao(meta, chave, null, { id: chave, nivel: "acao", enquadramento: true,
+            titulo: "Executar as entregas de " + meta.titulo.charAt(0).toLowerCase() + meta.titulo.slice(1) })
+            .subacoes.push(s);
+        }
+      });
+    var porEixo = {};
+    Object.values(nosMeta).forEach(function (meta) {
+      var ref = meta.item || (meta.acoes[0] && meta.acoes[0].item) ||
+        (meta.acoes[0] && meta.acoes[0].subacoes[0]) || { eixo: meta.eixo };
+      var ind = indicadorDe(meta.item || ref, itens, catalogo);
+      var eixo = meta.eixo || "SEM";
+      porEixo[eixo] = porEixo[eixo] || {};
+      var chaveInd = ind.id;
+      if (!porEixo[eixo][chaveInd]) porEixo[eixo][chaveInd] =
+        { id: ind.id, nivel: "indicador", codigo: ind.codigo, nome: ind.nome,
+          enquadramento: !!ind.enquadramento, eixo: eixo, metas: [] };
+      porEixo[eixo][chaveInd].metas.push(meta);
+      delete meta._acoes;
+    });
+    var eixos = Object.keys(porEixo).sort().map(function (eixo) {
+      return { id: eixo, indicadores: Object.values(porEixo[eixo])
+        .sort(function (a, b) { return String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }); }) };
+    });
+    return { eixos: eixos, orfaosAntes: orfaosDe(itens), orfaosDepois: 0 };
+  }
+  // Vínculos propostos para gravar (botão do admin): cria meta/ação de
+  // enquadramento determinística e só preenche campo vazio/inválido —
+  // vínculo válido e edição manual nunca são sobrescritos. Idempotente.
+  function vinculosPropostos(itens) {
+    itens = itens || [];
+    var porId = {}; itens.forEach(function (x) { porId[x.id] = x; });
+    var criar = {}, patches = {};
+    function patch(id, p) { patches[id] = Object.assign({}, patches[id] || {}, p); }
+    function metaGrupoDe(i) {
+      var g = grupoDe(i);
+      if (!porId[g.id] && !criar[g.id]) criar[g.id] = { id: g.id, nivel: "meta", titulo: g.titulo,
+        eixo: g.eixo === "SEM" ? null : g.eixo, ods: g.ods, ods_status: "proposta",
+        indicadores: [indicadorDe(i, itens, []).codigo], enquadramento: true,
+        origem: "enquadramento_arvore", secretaria: i.secretaria || null };
+      return g.id;
+    }
+    itens.forEach(function (i) {
+      if (i.nivel !== "meta" && i.nivel !== "subacao"
+          && !(i.meta_pai && porId[i.meta_pai] && porId[i.meta_pai].nivel === "meta"))
+        patch(i.id, { meta_pai: metaGrupoDe(i) });
+      if (i.nivel === "subacao"
+          && !(i.acao_pai && porId[i.acao_pai] && porId[i.acao_pai].nivel !== "meta")) {
+        var maeId = (i.meta_pai && porId[i.meta_pai] && porId[i.meta_pai].nivel === "meta")
+          ? i.meta_pai : metaGrupoDe(i);
+        var acaoId = "ACAO-ENQ-" + maeId;
+        if (!porId[acaoId] && !criar[acaoId]) criar[acaoId] = { id: acaoId, nivel: "acao",
+          titulo: "Executar as entregas da meta de enquadramento", meta_pai: maeId, acao_pai: null,
+          eixo: i.eixo || null, ods: odsEfetivas(i, itens), ods_status: "proposta",
+          indicadores: [indicadorDe(i, itens, []).codigo], enquadramento: true,
+          origem: "enquadramento_arvore", secretaria: i.secretaria || null };
+        patch(i.id, { acao_pai: acaoId, meta_pai: maeId });
+      }
+      if (i.nivel === "meta" && !(i.indicadores || []).map(codIndicador).filter(Boolean).length)
+        patch(i.id, { indicadores: [indicadorDe(i, itens, []).codigo] });
+    });
+    return { criar: Object.values(criar),
+      patches: Object.keys(patches).map(function (id) { return { id: id, patch: patches[id] }; }),
+      orfaosAntes: orfaosDe(itens) };
+  }
   var LEGENDA = '<footer class="legenda-padrao" aria-label="Como ler a numeração do Converge">' +
     '<b>Como ler o código:</b> <span class="legenda-cod">M2.4.A1.S1</span> = ' +
     '<b>M</b>eta <b>4</b> do <b>Eixo 2</b> · <b>A1</b> = Ação 1 dessa meta · <b>S1</b> = Subação 1 dessa ação. ' +
-    'A relação é <b>eixo → meta → ação → subação</b>: a subação feita alimenta a ação, as ações alimentam a meta e as metas alimentam o eixo — o percentual sobe de baixo para cima e a folha é feita ou não feita. ' +
+    'A relação é <b>indicador → meta → ação → subação</b> (dentro do eixo): toda subação tem uma ação, toda ação tem uma meta e toda meta tem um indicador — nada fica solto. A subação feita alimenta a ação, as ações alimentam a meta e as metas alimentam o eixo — o percentual sobe de baixo para cima e a folha é feita ou não feita. ' +
     '<b>ODS</b> é o Objetivo de Desenvolvimento Sustentável da ONU ligado à entrega (selo na meta, na ação e na subação). ' +
     '<b>KPI</b> é o indicador que mede o resultado, sempre selecionado entre os cadastrados em Cadastros. ' +
     '<b>Referência da entrega</b> é a prova do que foi feito: o que foi comprado/entregue, quando, valor investido, empenho e link da notícia.' +
@@ -179,6 +331,8 @@
     AREAS: AREAS, ODS_NOME: ODS_NOME, ODS_EIXO: ODS_EIXO, OBJETIVO_EIXO: OBJETIVO_EIXO,
     areaDe: areaDe, odsValidas: odsValidas, odsPadrao: odsPadrao, odsEfetivas: odsEfetivas,
     tituloClaro: tituloClaro, grupoDe: grupoDe, mapaCodigos: mapaCodigos,
-    validarMetaNova: validarMetaNova, proximoCodigoMeta: proximoCodigoMeta, legendaHTML: LEGENDA
+    validarMetaNova: validarMetaNova, proximoCodigoMeta: proximoCodigoMeta, legendaHTML: LEGENDA,
+    codIndicador: codIndicador, indicadorDe: indicadorDe, indicadorEnquadramento: indicadorEnquadramento,
+    orfaosDe: orfaosDe, montarArvore: montarArvore, vinculosPropostos: vinculosPropostos
   };
 })();

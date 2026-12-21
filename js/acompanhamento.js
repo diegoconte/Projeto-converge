@@ -66,6 +66,40 @@ const codigos = () => { if (_codigos && _codigos.n === S.itens.length) return _c
   _codigos = { n: S.itens.length, mapa }; return mapa; };
 const codDe = i => codigos()[i.id] || i.codigo_padrao || i.id;
 const titDe = i => P.tituloClaro(i);
+// Árvore de processo (Diego 21/12/2026): indicador → meta → ação → subação,
+// recuo por nível, nada solto fora da meta (órfão sob enquadramento).
+const indicadorDe = i => P.indicadorDe(i, S.itens, []);
+const rotuloIndicador = ind => `Indicador ${ind.codigo} · ${ind.nome}${ind.enquadramento ? " (enquadramento)" : ""}`;
+function caminhoArvore(i) {
+  const porId = Object.fromEntries(S.itens.map(x => [x.id, x]));
+  const partes = [rotuloIndicador(indicadorDe(i))];
+  const meta = i.nivel === "meta" ? i : porId[i.meta_pai];
+  const acao = i.nivel === "subacao" ? porId[i.acao_pai] : null;
+  if (meta && meta.nivel === "meta") partes.push(`Meta ${codDe(meta)}`);
+  else if (i.nivel !== "meta") partes.push(`Meta ${codDe(P.grupoDe(acao || i))} (enquadramento)`);
+  if (acao && acao.nivel !== "meta") partes.push(`Ação ${codDe(acao)}`);
+  else if (i.nivel === "subacao") partes.push("Ação de enquadramento");
+  partes.push(`${nivelNome(i)} ${codDe(i)}`);
+  return partes.join(" → ");
+}
+const recuoNivel = i => i.nivel === "meta" ? 1 : i.nivel === "subacao" ? 3 : 2;
+// Lista em árvore: agrupa por indicador e meta, ordena meta → ação →
+// subação e recua cada nível. Item filtrado continua sob sua mãe/indicador.
+function listaArvoreHTML(itens, restrito) {
+  const ordem = { meta: 0, acao: 1, subacao: 2 };
+  const grupos = new Map();
+  itens.forEach(i => { const ind = indicadorDe(i);
+    if (!grupos.has(ind.id)) grupos.set(ind.id, { ind, itens: [] });
+    grupos.get(ind.id).itens.push(i); });
+  return [...grupos.values()]
+    .sort((a, b) => String(a.ind.codigo).localeCompare(String(b.ind.codigo), "pt-BR", { numeric: true }))
+    .map(g => `<section class="arvore-indicador"><h4 class="arvore-nivel-indicador">${esc(rotuloIndicador(g.ind))}</h4>
+      <div class="arvore-lista">${g.itens
+        .sort((a, b) => (ordem[a.nivel] ?? 1) - (ordem[b.nivel] ?? 1)
+          || String(codDe(a)).localeCompare(String(codDe(b)), "pt-BR", { numeric: true }))
+        .map(i => `<div class="arvore-item" style="margin-left:${recuoNivel(i) * 22}px">${card(i, restrito)}</div>`).join("")}
+      </div></section>`).join("");
+}
 const temFilhas = id => { const i = S.itens.find(x => x.id === id); return i ? filhasDe(i).length > 0 : false; };
 // Andamento binário sobe: subação feito/não; ação = % das subações; meta = média das ações.
 function pctOf(i, prof = 0) {
@@ -256,6 +290,7 @@ function card(i, restrito) {
     <div class="t">${esc(titDe(i))}</div>
     <div class="meta">${chip(i.secretaria)}${(i.corresponsaveis || []).map(chip).join("")}${seloPlano(i)}${i.origem === "premio_igma" ? '<span class="tag">Metodologia IGMA</span>' : ""}<span class="tag">${nivelNome(i)}</span>${i.nivel === "subacao" && i.acao_pai ? `<span class="tag">de ${esc(codigos()[i.acao_pai] || i.acao_pai)}</span>` : ""}<span class="tag tag-eixo" style="${estiloEixo(i.eixo)}">${esc(i.eixo || "sem eixo")}</span></div>
     <div class="meta">${odsChips(odsDe(i))}</div>
+    <div class="meta"><span>${esc(caminhoArvore(i))}</span></div>
     <div class="meta"><span>Prazo: ${fmtData(i.prazo)}</span>${(i.indicadores || []).length ? `<span>IGMA: ${i.indicadores.map(esc).join(", ")}</span>` : ""}</div>
     ${referenciaEntregaHTML(i)}
     <div class="pbar"><i style="width:${pctOf(i)}%"></i></div><div class="meta"><span>${andamentoTxt(i)}</span>${restrito ? `<span>Responsável: ${esc(pv.responsavel_nome || "a definir")}</span><span>Evidência: ${pv.evidencia ? "sim" : "não"}</span>` : `<span>Com evidência: ${i.tem_evidencia ? "sim" : "não"}</span>`}</div>
@@ -280,7 +315,7 @@ function renderLista() {
   const f = { e: $("#fEixo").value, s: $("#fSec").value, o: $("#fOrig").value, st: $("#fSt").value, ods: +$("#fOds").value || 0 };
   const r = visiveis(S.itens).filter(i => bateBusca(i, $("#fBusca").value) && (!i.teste || S.user) && (!f.e || i.eixo === f.e) && (!f.s || uKey(i.secretaria) === f.s) && (!f.o || i.origem === f.o) && (!f.st || stOf(i) === f.st) && (!f.ods || odsDe(i).includes(f.ods)));
   $("#pubCount").textContent = `${r.length} metas, ações e subações`;
-  $("#pubLista").innerHTML = r.map(i => card(i, !!S.user)).join("") || '<p class="small">Nenhuma meta, ação ou subação com esses filtros.</p>';
+  $("#pubLista").innerHTML = listaArvoreHTML(r, !!S.user) || '<p class="small">Nenhuma meta, ação ou subação com esses filtros.</p>';
 }
 
 // ---------- plano de governo ----------
@@ -633,7 +668,7 @@ function renderRes() {
 function renderPri() {
   const u = $("#rSec").value;
   const x = visiveis(S.itens).filter(i => uKey(i.secretaria) === u && bateBusca(i, $("#rBusca")?.value)).sort((a, b) => ((S.priv[a.id] || {}).prioridade || 999) - ((S.priv[b.id] || {}).prioridade || 999) || (a.nivel === "meta" ? -1 : 1));
-  $("#resPri").innerHTML = x.map(i => card(i, true)).join("");
+  $("#resPri").innerHTML = listaArvoreHTML(x, true);
 }
 
 
