@@ -10,21 +10,25 @@ const lista = v => Array.isArray(v) ? v.join(", ") : (v ?? "");
 const norm = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const badge = v => v ? `<span class="badge ${esc(norm(v).replace(/[^a-z]+/g," ").trim().split(" ")[0])}">${esc(v)}</span>` : "—";
 
-// Chips das unidades — ESPECIFICACAO-VISUAL-v2, seção 2 (SECJL com texto escuro)
+// Chips das unidades — ESPECIFICACAO-VISUAL-v2, seção 2 (SMECJL com texto escuro)
 const COR_UNIDADE = {
-  "Gabinete": ["#262262", "#fff"], "Secretaria-Geral": ["#3d3aa0", "#fff"], "Planejamento": ["#0d4527", "#fff"],
+  "Gabinete": ["#262262", "#fff"], "Geral de Governo": ["#3d3aa0", "#fff"], "Planejamento e Gestão de Projetos": ["#0d4527", "#fff"],
   "Fazenda": ["#37474f", "#fff"], "Administração": ["#546e7a", "#fff"], "Desenvolvimento Social e Habitação": ["#00695c", "#fff"],
   "Desenvolvimento Rural": ["#4e6b1a", "#fff"], "Desenvolvimento Econômico": ["#0d5876", "#fff"], "Saúde": ["#1f6b3a", "#fff"],
   "Educação": ["#8a6500", "#fff"], "Esporte, Cultura, Juventude e Lazer": ["#c9a227", "#1d1b3a"],
   "Infraestrutura, Logística e Trânsito": ["#1f3fbf", "#fff"],
 };
 function corUnidade(nome) {
-  const n = String(nome ?? "").replace(/^Secretaria de /, "").replace(/^Secretaria-Geral de Governo$/, "Secretaria-Geral");
-  if (n.startsWith("Gabinete")) return COR_UNIDADE.Gabinete;
+  const P = window.ConvergePadrao;
+  const n = P ? P.nomeSecretaria(nome)
+    : String(nome ?? "").replace(/^Secretaria de /, "");
+  if (n.startsWith("Gabinete") || String(nome).startsWith("GAB")) return COR_UNIDADE.Gabinete;
   return COR_UNIDADE[n] || ["#546e7a", "#fff"];
 }
 const chip = nome => { if (!nome) return "—"; const [c, t] = corUnidade(nome);
-  return `<span class="chip-unidade" style="background:${c};color:${t}">${esc(nome)}</span>`; };
+  const P = window.ConvergePadrao;
+  const rotulo = P && P.SECRETARIAS[P.codigoSecretaria(nome)] ? P.rotuloSecretaria(nome) : nome;
+  return `<span class="chip-unidade" style="background:${c};color:${t}">${esc(rotulo)}</span>`; };
 const chips = v => (Array.isArray(v) ? v : (v ? [v] : [])).map(chip).join(" ") || "—";
 
 
@@ -185,7 +189,11 @@ async function carregarFirestore() {
   // Secretarias unificadas (17 = 12 unidades + 5 vinculadas ao Gabinete). A página
   // principal trabalha com as 12 unidades e mantém o id em slug (campo `slug`).
   const secretarias = todasUnidades.filter(u => u.tipo === "unidade" && u.slug)
-    .map(u => ({ ...u, id: u.slug }));
+    .map(u => { const cod = window.ConvergePadrao.codigoSecretaria(u.codigo || u.slug || u.nome);
+      return { ...u, id: u.slug, codigo: cod, codigo_antigo: u.codigo || null,
+        numero: window.ConvergePadrao.NUMERO_SECRETARIA[cod] || null,
+        nome: window.ConvergePadrao.nomeSecretaria(cod) }; })
+    .sort((a, b) => String(a.numero || "99").localeCompare(String(b.numero || "99")));
   const projetoDoc = normalizarProjeto(projetoSnap.data());
   const dados = { projeto: projetoDoc, compromissos, indicadores, ppa, secretarias };
   if (!dadosCoerentes(dados)) throw new Error("Firestore incompleto ou divergente das métricas");
@@ -437,8 +445,8 @@ function vMetodologia() {
     </section>`;
 }
 function nomeCurto(nome) {
-  if (nome === "Secretaria-Geral de Governo") return "Secretaria-Geral";
-  return nome.replace(/^Secretaria de /, "");
+  return window.ConvergePadrao ? window.ConvergePadrao.nomeSecretaria(nome)
+    : String(nome || "").replace(/^Secretaria de /, "");
 }
 function pertenceUnidade(unidade, s) {
   const curto = nomeCurto(s.nome);
@@ -454,7 +462,7 @@ function vSecretaria() {
       const inds = D.indicadores.filter(i => i.secretaria_id === u.id || (i.secretaria && pertenceUnidade(i.secretaria, u)));
       const cod = u.codigo || u.id;
       return `<a class="cartao-texto nav-card" href="#tmetas/sec/${encodeURIComponent(cod)}">
-        <span class="complemento">Secretaria</span><h4>${esc(u.nome)}</h4>
+        <span class="complemento">Secretaria</span><h4>${esc(P.rotuloSecretaria(u.codigo))}</h4>
         <p>${D.compromissos.filter(c => c.secretaria_id === u.id).length} compromissos liderados ·
            ${D.compromissos.filter(c => (c.corresponsaveis || []).some(x => pertenceUnidade(x, u))).length} como corresponsável ·
            ${inds.length} indicadores (${inds.filter(i => i.governabilidade === "Gerenciar").length} gerenciar)</p>
@@ -502,15 +510,17 @@ function vIgma() {
         ${x.filter(i => !(i.compromissos || []).length).length} sem compromisso</p><span class="nav-seta" aria-hidden="true">→</span></a>`; }).join("")}</div>`;
   } else if (!sec) {
     mig.push([pilar, null]);
-    const secs = [...new Set(itens.filter(i => i.pilar === pilar).map(i => i.secretaria).filter(Boolean))].sort();
+    const secs = [...new Set(itens.filter(i => i.pilar === pilar).map(i => P.codigoSecretaria(i.secretaria)).filter(Boolean))]
+      .sort((a, b) => (P.NUMERO_SECRETARIA[a.split(":")[0]] || "99").localeCompare(P.NUMERO_SECRETARIA[b.split(":")[0]] || "99"));
     corpo = `<h3>${esc(pilar)}</h3><div class="grade-cartoes">${secs.map(u => {
-      const x = itens.filter(i => i.pilar === pilar && i.secretaria === u);
+      const x = itens.filter(i => i.pilar === pilar && P.codigoSecretaria(i.secretaria) === u);
       return `<a class="cartao-texto nav-card" href="#tig/${encodeURIComponent(pilar)}/${encodeURIComponent(u)}"><span class="complemento">Secretaria responsável</span>
-        <h4>${esc(u)}</h4><p>${x.length} indicadores neste pilar</p><span class="nav-seta" aria-hidden="true">→</span></a>`; }).join("")}</div>`;
+        <h4>${esc(P.rotuloSecretaria(u))}</h4><p>${x.length} indicadores neste pilar</p><span class="nav-seta" aria-hidden="true">→</span></a>`; }).join("")}</div>`;
   } else {
-    mig.push([pilar, `#tig/${encodeURIComponent(pilar)}`], [sec, null]);
-    const x = itens.filter(i => i.pilar === pilar && i.secretaria === sec);
-    corpo = `<h3>${esc(pilar)} · ${esc(sec)}</h3>` + tabela(
+    const secCanonico = P.codigoSecretaria(sec);
+    mig.push([pilar, `#tig/${encodeURIComponent(pilar)}`], [P.rotuloSecretaria(secCanonico), null]);
+    const x = itens.filter(i => i.pilar === pilar && P.codigoSecretaria(i.secretaria) === secCanonico);
+    corpo = `<h3>${esc(pilar)} · ${esc(P.rotuloSecretaria(secCanonico))}</h3>` + tabela(
       ["Código", "Indicador", "Governabilidade", "Compromissos que citam", "Leitura gerencial", "ODS (proposta)"],
       x.map(i => [`<button type="button" class="link-botao" data-indicador="${esc(i.codigo)}" title="Ver gráfico do indicador">${esc(i.codigo)}</button>`,
         `<button type="button" class="link-botao" data-indicador="${esc(i.codigo)}" title="Ver gráfico do indicador">${esc(i.nome || i.indicador)}</button>`, badge(i.governabilidade),
@@ -728,7 +738,7 @@ function caminhoArvore(i) {
 // #tmetas · #tmetas/eixo[/E1[/META[/ACAO]]] · #tmetas/sec[/COD[/E1[/META[/ACAO]]]]
 // #tmetas/ods[/N[/E1[/META[/ACAO]]]] · #tmetas/busca
 // Cada nível entra no histórico: Voltar do navegador volta um nível.
-const secCod = i => String(i?.secretaria || "").split(":")[0];
+const secCod = i => P.codigoSecretaria(i?.secretaria || i?.secretaria_codigo || "").split(":")[0];
 function arvore(filtro = () => true) {
   const I = M.itens.filter(filtro), porId = Object.fromEntries(M.itens.map(i => [i.id, i]));
   const conhecidos = new Set(M.eixos.map(e => e.id));
@@ -920,7 +930,7 @@ function nivelAcao(a, mig) {
     : `<p class="ajuda">Esta ação ainda não tem subações cadastradas. Subação é o passo pequeno e verificável que alimenta a ação, a meta e o KPI — cadastra-se na área restrita de gestão.</p>`}`;
 }
 function buscaHTML() {
-  const secs = [...new Set(M.itens.map(secCod).filter(Boolean))].sort((a, b) => nomeUnidade(a).localeCompare(nomeUnidade(b)));
+  const secs = [...new Set(M.itens.map(secCod).filter(Boolean))].sort((a, b) => (P.NUMERO_SECRETARIA[a] || "99").localeCompare(P.NUMERO_SECRETARIA[b] || "99"));
   const contOds = {}; M.itens.forEach(i => odsDe(i).forEach(n => contOds[n] = 1));
   return `<div class="filtros">
       <input id="ap-busca" type="search" placeholder="Buscar por título, código, secretaria, objetivo…">
@@ -1010,7 +1020,7 @@ async function vMetas() {
     const cod = partes[1];
     if (!cod) {
       const secs = [...new Set(M.itens.map(secCod).filter(Boolean))]
-        .sort((a, b) => nomeUnidade(a).localeCompare(nomeUnidade(b)));
+        .sort((a, b) => (P.NUMERO_SECRETARIA[a] || "99").localeCompare(P.NUMERO_SECRETARIA[b] || "99"));
       B.innerHTML = migalhasGen([...raiz, ["Por secretaria", null]]) + `<h3>Secretarias</h3>
         <div class="grade-cartoes">${secs.map(u => { const x = M.itens.filter(i => secCod(i) === u);
           const f = x.filter(i => !mFilhas(i).length); // folha conta na secretaria dela, não na da mãe
@@ -1018,8 +1028,9 @@ async function vMetas() {
             `<p>${x.filter(i => i.nivel === "meta").length} metas · ${x.filter(i => i.nivel !== "meta").length} ações e subações</p>${barraM(f)}`); }).join("")}</div>` + rodape;
       return;
     }
-    filtro = i => secCod(i) === cod; base = `#tmetas/sec/${enc(cod)}`;
-    mig = [...raiz, ["Por secretaria", "#tmetas/sec"], [nomeUnidade(cod), base]];
+    const codCanonico = P.codigoSecretaria(cod).split(":")[0];
+    filtro = i => secCod(i) === codCanonico; base = `#tmetas/sec/${enc(codCanonico)}`;
+    mig = [...raiz, ["Por secretaria", "#tmetas/sec"], [nomeUnidade(codCanonico), base]];
     resto = partes.slice(2);
   } else if (partes[0] === "ods") {
     const n = +partes[1] || 0;
@@ -1070,7 +1081,7 @@ async function vMetas() {
   if (!a) { B.innerHTML = migalhasGen([...mig, [nomeE, `${base}/${enc(e.id)}`], [`Meta ${codDe(m)} · ${m.titulo}`, baseMeta]]) + `<p class="aviso">Ação não encontrada. <a href="${baseMeta}">Voltar às ações</a>.</p>`; return; }
   B.innerHTML = nivelAcao(a, migalhasGen([...mig, [nomeE, `${base}/${enc(e.id)}`], [`Meta ${codDe(m)} · ${m.titulo}`, baseMeta], [`${codDe(a)} · ${titDe(a)}`, null]])) + rodape;
 }
-const nomeUnidade = cod => { const u = (D.secretarias || []).find(s => s.codigo === String(cod || "").split(":")[0]); return u ? u.nome.replace(/^Secretaria de /, "").replace("Secretaria-Geral de Governo", "Secretaria-Geral") : (cod || "—"); };
+const nomeUnidade = cod => cod ? P.rotuloSecretaria(cod) : "—";
 const nomeIndicador = cod => { const x = D.indicadores.find(i => i.codigo === String(cod).split(" ")[0]); return x ? `${x.codigo} · ${x.nome}` : cod; };
 
 function fichaHTML(i) {

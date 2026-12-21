@@ -59,7 +59,12 @@ async function carregarOpcoes() {
   const [compromissosBrutos, secretariasBrutas] = await Promise.all([ler("compromissos"), ler("secretarias")]);
   // Ignora documento parcial ou do modelo antigo (sem código/nome), para a lista não mostrar "undefined".
   const compromissos = compromissosBrutos.filter(c => c.codigo && c.titulo);
-  const secretarias = secretariasBrutas.filter(s => s.codigo && s.nome && s.tipo);
+  const secretarias = secretariasBrutas.filter(s => (s.codigo || s.id) && s.nome && s.tipo)
+    .map(s => ({ ...s, codigo: P.codigoSecretaria(s.codigo || s.id || s.nome),
+      nome: P.nomeSecretaria(s.codigo || s.id || s.nome) }))
+    .sort((a, b) => (P.NUMERO_SECRETARIA[a.codigo.split(":")[0]] || "99")
+      .localeCompare(P.NUMERO_SECRETARIA[b.codigo.split(":")[0]] || "99")
+      || a.codigo.localeCompare(b.codigo));
   if (!compromissos.length || !secretarias.length) throw new Error("compromissos ou secretarias incompletos no Firebase — confira em admin.html");
 
   $("#meta-compromisso").innerHTML =
@@ -107,7 +112,7 @@ async function carregarOpcoes() {
   $("#meta-secretaria").innerHTML =
     `<option value="">Selecione a secretaria…</option>` +
     secretarias
-      .map(s => `<option value="${s.codigo ?? s.id}">${s.tipo === "subunidade" ? "Gabinete · " : ""}${s.nome}</option>`).join("");
+      .map(s => `<option value="${s.codigo}">${P.rotuloSecretaria(s.codigo)}</option>`).join("");
 }
 
 onAuthStateChanged(auth, async usuario => {
@@ -172,7 +177,7 @@ $("#form-meta").addEventListener("submit", async evento => {
     const agora = new Date().toISOString();
     const item = {
       origem: "lancamento", compromisso: codigo, titulo: $("#meta-descricao").value.trim(),
-      secretaria: secretaria.value, corresponsaveis: [],
+      secretaria: P.codigoSecretaria(secretaria.value), corresponsaveis: [],
       nivel,
       meta_pai: nivel === "acao" && paiId ? paiId : nivel === "subacao" && paiId ? (paiSel.dataset.metaPai || null) : null,
       acao_pai: nivel === "subacao" && paiId ? paiId : null,

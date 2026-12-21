@@ -2,7 +2,7 @@
 // acompanhamento.html sem ?gestao=1 redireciona para lá). Plano de Governo: consumo interno.
 // Dados: só Firestore — `itens`, `secretarias`, `compromissos` e `config/acompanhamento` (eixos e ODS). Sem arquivo de reserva.
 // Dados restritos: Firestore coleção `itens_privado/{id}` (responsável, prioridade, evidência, histórico)
-// e perfis em `usuarios/{email}` = { perfil: "admin" | "secretaria", secretaria: "SSA" }.
+// e perfis em `usuarios/{email}` = { perfil: "admin" | "secretaria", secretaria: "SMS" }.
 // Configuração do Firebase: js/firebase-config.js deve exportar `firebaseConfig` (o mesmo da lancamento.html).
 
 import { exigirLogin, sair } from "./acesso.js";
@@ -17,9 +17,9 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const HOJE = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
 
 // Cores das unidades – ESPECIFICACAO-VISUAL-v2.md, seção 2
-const COR = { GAB: ["#262262", "#fff"], SGG: ["#3d3aa0", "#fff"], SPL: ["#0d4527", "#fff"], SFZ: ["#37474f", "#fff"], SAD: ["#546e7a", "#fff"],
-  SDSH: ["#00695c", "#fff"], SDR: ["#4e6b1a", "#fff"], SDE: ["#0d5876", "#fff"], SSA: ["#1f6b3a", "#fff"], SED: ["#8a6500", "#fff"],
-  SECJL: ["#c9a227", "#1d1b3a"], SILT: ["#1f3fbf", "#fff"] };
+const COR = { GAB: ["#262262", "#fff"], SGG: ["#3d3aa0", "#fff"], SEPLAG: ["#0d4527", "#fff"], SMF: ["#37474f", "#fff"], SMA: ["#546e7a", "#fff"],
+  SMDSH: ["#00695c", "#fff"], SMDR: ["#4e6b1a", "#fff"], SMDE: ["#0d5876", "#fff"], SMS: ["#1f6b3a", "#fff"], SME: ["#8a6500", "#fff"],
+  SMECJL: ["#c9a227", "#1d1b3a"], SMILT: ["#1f3fbf", "#fff"] };
 const STATUS = { nao_iniciado: "Não feito", em_andamento: "Não feito", concluido: "Feito", atrasado: "Atrasado", suspenso: "Suspenso" }; // binário; "em_andamento" é legado
 const DEST = {
   acompanhamento: ["Acompanhamento (cobrável)", "#1f6b3a", "Entrega, resultado ou estudo: vira item com prazo, responsável e evidência."],
@@ -37,9 +37,8 @@ const podeVer = i => visOf(i) === "publico" || (S.perfil && ["admin", "visualiza
   || (visOf(i) === "grupos" && (i.grupos || []).some(g => ((S.perfil || {}).grupos || []).includes(g)));
 const visiveis = arr => arr.filter(podeVer);
 const uKey = u => P.codigoSecretaria(u).split(":")[0];
-const uNome = u => { if (!u) return "Sem unidade";
-  const x = S.sec[P.codigoSecretaria(u)]; return x ? x.nome : P.nomeSecretaria(u); };
-const uCurto = u => uNome(u).replace("Secretaria de ", "").replace("Secretaria-Geral de Governo", "Secretaria-Geral");
+const uNome = u => u ? P.rotuloSecretaria(u) : "Sem unidade";
+const uCurto = u => P.rotuloSecretaria(u);
 const chip = u => { const [c, t] = COR[uKey(u)] || ["#546e7a", "#fff"]; return `<span class="ch" style="--c:${c};--ct:${t}">${esc(uCurto(u))}</span>`; };
 const stOf = i => i.status === "concluido" ? "concluido" : i.status === "suspenso" ? "suspenso"
   : (i.prazo && String(i.prazo).slice(0, 10) < HOJE) ? "atrasado" : "nao_iniciado"; // legado em_andamento/atrasado = não feito
@@ -225,7 +224,7 @@ async function carregarBase() {
   if (sec.empty || comp.empty || !cfg.exists()) throw new Error("a base (secretarias, compromissos ou config/acompanhamento) ainda não foi importada");
   sec.docs.forEach(d => { const x = d.data();
     const cod = P.codigoSecretaria(x.codigo || d.id || x.nome);
-    if (cod) S.sec[cod] = { id: cod, codigo: cod, ...x, nome: x.nome || P.nomeSecretaria(cod) }; });
+    if (cod) S.sec[cod] = { id: cod, codigo: cod, ...x, nome: P.nomeSecretaria(cod) }; });
   S.comp = comp.docs.map(d => d.data()).filter(c => c && c.codigo).map(c => ({ ...c, secretaria: c.secretaria_codigo ?? c.secretaria }))
     .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }));
   const cf = cfg.data() || {};
@@ -291,7 +290,7 @@ function renderPub() {
   kpis("#pubKpi", [[I.length, "metas e ações acompanhadas"], [I.filter(i => i.origem === "plano_governo").length, "do Plano de Governo"], [I.filter(i => i.origem === "premio_igma").length, "metodologia IGMA (indicadores)"], [`${conc}/${U.length}`, "entregas concluídas (folhas: subações, ações e metas sem filhas)", "k-ok"], [med + "%", "andamento (entregas concluídas ÷ total)"], [I.filter(i => !i.prazo).length, "sem prazo definido"]]);
   $("#pubEixos").innerHTML = S.eixos.map(e => { const x = I.filter(i => i.eixo === e.id); const p = pctAcoes(x);
     return `<div><span><b style="text-align:left;color:${corEixo(e.id)}">${e.id}</b> · ${esc(e.nome)}</span><div class="bar barra-eixo" style="${estiloEixo(e.id)}"><i style="width:${p}%"></i></div><b>${p}% · ${x.length}</b></div>`; }).join("");
-  const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
+  const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => (P.NUMERO_SECRETARIA[a] || "99").localeCompare(P.NUMERO_SECRETARIA[b] || "99"));
   $("#pubSec tbody").innerHTML = us.map(u => { const x = I.filter(i => uKey(i.secretaria) === u); const p = pctAcoes(x);
     return `<tr><td data-l="Unidade">${chip(u)}</td><td data-l="Metas e ações">${x.length}</td><td data-l="Concluídos">${contFeitas(x)}</td><td data-l="Andamento médio">${p}%</td></tr>`; }).join("");
   const cont = {}; I.forEach(i => odsDe(i).forEach(n => cont[n] = (cont[n] || 0) + 1));
@@ -348,7 +347,7 @@ function renderPlano() {
 // ---------- visão restrita ----------
 const isAdmin = () => S.perfil && S.perfil.perfil === "admin";
 // Secretaria edita o seu, em código canônico dos dois lados (perfil com
-// slug/nome casa com SED dos itens; item sem secretaria herda da mãe).
+// slug/nome casa com SME/SED dos itens; item sem secretaria herda da mãe).
 const podeEditar = i => isAdmin() || (S.perfil && S.perfil.perfil === "secretaria"
   && P.ehDaSecretaria(S.perfil.secretaria, i, S.itens));
 
@@ -668,7 +667,7 @@ function renderRes() {
   kpis("#resKpi", [[I.length, "metas, ações e subações"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => { const pv = S.priv[i.id] || {}; return !(pv.responsavel_nome || pv.responsavel_email || (pv.responsaveis || []).length); }).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
   // Qualidade do cadastro e ciclo de atualização, por secretaria (o que falta para cobrar com registro).
   const dias = d => d ? Math.max(0, Math.round((new Date(HOJE) - new Date(String(d).slice(0, 10))) / 864e5)) : null;
-  const usC = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
+  const usC = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => (P.NUMERO_SECRETARIA[a] || "99").localeCompare(P.NUMERO_SECRETARIA[b] || "99"));
   $("#resCad").innerHTML = usC.map(u => { const x = I.filter(i => uKey(i.secretaria) === u && !i.teste);
     const ult = x.map(i => i.atualizado_em).filter(Boolean).sort().pop(); const d = dias(ult);
     const semR = x.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, semP = x.filter(i => !i.prazo).length, semPr = x.filter(i => !(S.priv[i.id] || {}).prioridade).length;
@@ -680,8 +679,8 @@ function renderRes() {
   $("#resAtr tbody").innerHTML = atr.filter(i => bateBusca(i, $("#rBusca")?.value)).sort((a, b) => diasAtraso(b) - diasAtraso(a)).map(i => { const pv = S.priv[i.id] || {};
     return `<tr><td data-l="Ação / meta"><b>${esc(i.id)}</b> ${esc(i.titulo)}${i.teste ? ' <span class="tag demo">demonstração</span>' : ""}</td><td data-l="Secretaria">${chip(i.secretaria)}</td><td data-l="Responsável">${esc(pv.responsavel_nome || "a definir")}</td><td data-l="Prazo">${fmtData(i.prazo)}</td><td data-l="Dias de atraso"><b>${diasAtraso(i)}</b></td><td data-l="Atualizado">${fmtData((i.atualizado_em || "").slice(0, 10)) }</td></tr>`; }).join("") || '<tr><td colspan="6">Nenhuma ação ou meta atrasada.</td></tr>';
   const sel = $("#rSec");
-  if (!sel.options.length) { const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
-    sel.innerHTML = us.map(u => `<option value="${u}">${esc(uNome(u))}</option>`).join(""); sel.value = (S.perfil && uKey(S.perfil.secretaria)) || (us.includes("SSA") ? "SSA" : us[0]); sel.onchange = renderPri; }
+  if (!sel.options.length) { const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => (P.NUMERO_SECRETARIA[a] || "99").localeCompare(P.NUMERO_SECRETARIA[b] || "99"));
+    sel.innerHTML = us.map(u => `<option value="${u}">${esc(uNome(u))}</option>`).join(""); sel.value = (S.perfil && uKey(S.perfil.secretaria)) || (us.includes("SMS") ? "SMS" : us[0]); sel.onchange = renderPri; }
   renderPri();
 }
 function renderPri() {

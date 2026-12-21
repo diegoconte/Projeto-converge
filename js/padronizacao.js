@@ -31,24 +31,27 @@
   };
   var ODS_NOME = { 1: "Erradicação da pobreza", 2: "Fome zero e agricultura sustentável", 3: "Saúde e bem-estar", 4: "Educação de qualidade", 5: "Igualdade de gênero", 6: "Água potável e saneamento", 7: "Energia limpa e acessível", 8: "Trabalho decente e crescimento econômico", 9: "Indústria, inovação e infraestrutura", 10: "Redução das desigualdades", 11: "Cidades e comunidades sustentáveis", 12: "Consumo e produção responsáveis", 13: "Ação contra a mudança global do clima", 14: "Vida na água", 15: "Vida terrestre", 16: "Paz, justiça e instituições eficazes", 17: "Parcerias e meios de implementação" };
 
-  // Secretaria: código canônico único. A base importada gravou secretarias
-  // com id slug (secretaria-de-educacao) e sem campo codigo, enquanto os
-  // itens usam SED — perfil criado pelo admin gravava o slug e nunca
-  // casava, e a secretaria não via nada para editar (Diego 21/12/2026).
+  // Secretarias oficiais (Diego 21/12/2026): número, sigla e nome que a
+  // tela mostra. Código gravado antigo continua lendo pelo mapa abaixo:
+  // item/perfil com SED, SSA, slug ou nome antigo cai no código novo sem
+  // quebrar o que já está no Firebase nem o usuário de teste.
   var SECRETARIAS = {
-    GAB: "Gabinete do Prefeito", SGG: "Secretaria-Geral de Governo",
-    SPL: "Secretaria de Planejamento", SFZ: "Secretaria de Fazenda",
-    SAD: "Secretaria de Administração",
-    SDSH: "Secretaria de Desenvolvimento Social e Habitação",
-    SDR: "Secretaria de Desenvolvimento Rural",
-    SDE: "Secretaria de Desenvolvimento Econômico",
-    SSA: "Secretaria de Saúde", SED: "Secretaria de Educação",
-    SECJL: "Secretaria de Esporte, Cultura, Juventude e Lazer",
-    SILT: "Secretaria de Infraestrutura, Logística e Trânsito",
+    GAB: "Gabinete", SEPLAG: "Planejamento e Gestão de Projetos",
+    SMA: "Administração", SMF: "Fazenda",
+    SMILT: "Infraestrutura, Logística e Trânsito", SMS: "Saúde",
+    SME: "Educação", SMDSH: "Desenvolvimento Social e Habitação",
+    SMDE: "Desenvolvimento Econômico", SMDR: "Desenvolvimento Rural",
+    SMECJL: "Esporte, Cultura, Juventude e Lazer", SGG: "Geral de Governo",
     "GAB:CGGI": "Comitê Gestor de Governança e Inovação",
     "GAB:CI": "Controle Interno", "GAB:EGP": "Escola de Gestão Pública",
     "GAB:DC": "Departamento de Defesa Civil", "GAB:MUL": "Departamento da Mulher"
   };
+  var NUMERO_SECRETARIA = { GAB: "02", SEPLAG: "03", SMA: "04", SMF: "05",
+    SMILT: "06", SMS: "07", SME: "08", SMDSH: "09", SMDE: "10",
+    SMDR: "11", SMECJL: "12", SGG: "16" };
+  var MAPA_SECRETARIA_ANTIGA = { SPL: "SEPLAG", SAD: "SMA", SFZ: "SMF",
+    SILT: "SMILT", SSA: "SMS", SED: "SME", SDSH: "SMDSH", SDE: "SMDE",
+    SDR: "SMDR", SECJL: "SMECJL", GAB: "GAB", SGG: "SGG" };
   var normSec = function (v) {
     return String(v || "").trim().toLowerCase().normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9:]+/g, "-")
@@ -58,32 +61,87 @@
   Object.keys(SECRETARIAS).forEach(function (cod) {
     ALIAS_SEC[normSec(cod)] = cod;
     ALIAS_SEC[normSec(SECRETARIAS[cod])] = cod;
-    // nome curto sem "Secretaria de/da/do": "Educação", "Saúde", "Fazenda"…
-    ALIAS_SEC[normSec(SECRETARIAS[cod].replace(/^Secretaria(-Geral)? (de |da |do )?/, ""))] = cod;
+    ALIAS_SEC[normSec("Secretaria de " + SECRETARIAS[cod])] = cod;
+    ALIAS_SEC[normSec("Secretaria Municipal de " + SECRETARIAS[cod])] = cod;
+    if (NUMERO_SECRETARIA[cod]) ALIAS_SEC[NUMERO_SECRETARIA[cod]] = cod;
   });
-  // Variantes vistas na base/retrospectiva.
+  // Código antigo, slug e nome antigo -> código oficial novo.
   Object.assign(ALIAS_SEC, {
-    "planejamento": "SPL", "fazenda": "SFZ", "administracao": "SAD",
-    "desenvolvimento-social-e-habitacao": "SDSH", "desenvolvimento-rural": "SDR",
-    "desenvolvimento-economico": "SDE", "saude": "SSA", "educacao": "SED",
-    "esporte-cultura-juventude-e-lazer": "SECJL",
-    "infraestrutura-logistica-e-transito": "SILT", "gabinete": "GAB",
-    "secretaria-geral": "SGG", "cggi": "GAB:CGGI", "controle-interno": "GAB:CI",
-    "escola-de-gestao-publica": "GAB:EGP", "defesa-civil": "GAB:DC",
-    "departamento-da-mulher": "GAB:MUL", "mulher": "GAB:MUL"
+    "spl": "SEPLAG", "planejamento": "SEPLAG",
+    "secretaria-de-planejamento": "SEPLAG",
+    "secretaria-municipal-de-planejamento": "SEPLAG",
+    "secretaria-de-planejamento-e-gestao-de-projetos": "SEPLAG",
+    "sad": "SMA", "administracao": "SMA", "secretaria-de-administracao": "SMA",
+    "sfz": "SMF", "fazenda": "SMF", "secretaria-de-fazenda": "SMF",
+    "silt": "SMILT", "infraestrutura-logistica-e-transito": "SMILT",
+    "secretaria-de-infraestrutura-logistica-e-transito": "SMILT",
+    "ssa": "SMS", "saude": "SMS", "secretaria-de-saude": "SMS",
+    "sed": "SME", "educacao": "SME", "secretaria-de-educacao": "SME",
+    "sdsh": "SMDSH", "desenvolvimento-social-e-habitacao": "SMDSH",
+    "secretaria-de-desenvolvimento-social-e-habitacao": "SMDSH",
+    "sde": "SMDE", "desenvolvimento-economico": "SMDE",
+    "secretaria-de-desenvolvimento-economico": "SMDE",
+    "sdr": "SMDR", "desenvolvimento-rural": "SMDR",
+    "secretaria-de-desenvolvimento-rural": "SMDR",
+    "secjl": "SMECJL", "esporte-cultura-juventude-e-lazer": "SMECJL",
+    "secretaria-de-esporte-cultura-juventude-e-lazer": "SMECJL",
+    "gabinete": "GAB", "gabinete-do-prefeito": "GAB",
+    "geral-de-governo": "SGG", "secretaria-geral": "SGG",
+    "secretaria-geral-de-governo": "SGG", "cggi": "GAB:CGGI",
+    "controle-interno": "GAB:CI", "escola-de-gestao-publica": "GAB:EGP",
+    "defesa-civil": "GAB:DC", "departamento-da-mulher": "GAB:MUL",
+    "mulher": "GAB:MUL", "gabinete-cggi": "GAB:CGGI",
+    "gabinete-controle-interno": "GAB:CI",
+    "gabinete-escola-de-gestao-publica": "GAB:EGP",
+    "gabinete-depto-de-defesa-civil": "GAB:DC",
+    "gabinete-departamento-de-defesa-civil": "GAB:DC",
+    "gabinete-depto-da-mulher": "GAB:MUL",
+    "gabinete-departamento-da-mulher": "GAB:MUL"
   });
   function codigoSecretaria(v) {
     if (!v) return "";
     var bruto = String(v).trim();
     if (SECRETARIAS[bruto]) return bruto;
+    if (MAPA_SECRETARIA_ANTIGA[bruto]) return MAPA_SECRETARIA_ANTIGA[bruto];
     return ALIAS_SEC[normSec(bruto)] || bruto.toUpperCase();
   }
   function nomeSecretaria(v) {
     var cod = codigoSecretaria(v);
     return SECRETARIAS[cod] || String(v || "Sem secretaria");
   }
+  function rotuloSecretaria(v) {
+    var cod = codigoSecretaria(v);
+    if (!SECRETARIAS[cod]) return String(v || "Sem secretaria");
+    return (NUMERO_SECRETARIA[cod] ? NUMERO_SECRETARIA[cod] + " · " : "")
+      + cod + " · " + SECRETARIAS[cod];
+  }
+  // Lista oficial na ordem dos números (02, 03, ..., 12, 16) + subunidades.
+  function listaSecretarias(incluirSubunidades) {
+    var codigos = Object.keys(NUMERO_SECRETARIA)
+      .sort(function (a, b) { return NUMERO_SECRETARIA[a].localeCompare(NUMERO_SECRETARIA[b]); });
+    if (incluirSubunidades) codigos = codigos.concat(
+      Object.keys(SECRETARIAS).filter(function (c) { return c.indexOf(":") >= 0; }));
+    return codigos.map(function (cod) {
+      return { codigo: cod, numero: NUMERO_SECRETARIA[cod] || null,
+        nome: SECRETARIAS[cod], rotulo: rotuloSecretaria(cod) };
+    });
+  }
+  // Todos os valores que já podem estar gravados para a mesma secretaria
+  // (novo, antigo, slug e nomes) — para consultar itens sem perder os
+  // gravados antes da troca de siglas.
+  function valoresSecretaria(v) {
+    var cod = codigoSecretaria(v), valores = [v, cod, SECRETARIAS[cod],
+      "Secretaria de " + SECRETARIAS[cod], rotuloSecretaria(cod)];
+    Object.keys(MAPA_SECRETARIA_ANTIGA).forEach(function (antigo) {
+      if (MAPA_SECRETARIA_ANTIGA[antigo] === cod) valores.push(antigo);
+    });
+    Object.keys(ALIAS_SEC).forEach(function (alias) {
+      if (ALIAS_SEC[alias] === cod) valores.push(alias);
+    });
+    return [...new Set(valores.filter(Boolean).map(String))];
+  }
   // Secretaria efetiva do item: campo próprio (secretaria/secretaria_codigo/
-  // setor, em código, slug ou nome) ou herdada da ação/meta-mãe.
+  // setor, em código novo/antigo, slug ou nome) ou herdada da mãe.
   function secretariaDoItem(i, itens) {
     var porId = {};
     (itens || []).forEach(function (x) { porId[x.id] = x; });
@@ -96,7 +154,8 @@
     return "";
   }
   // Secretaria edita o seu: código exato (GAB:CI) ou unidade-mãe (GAB edita
-  // GAB:CI) — sempre comparando códigos canônicos dos dois lados.
+  // GAB:CI) — sempre comparando códigos oficiais dos dois lados, então
+  // perfil antigo (SED/slug) casa com item antigo (SED) e novo (SME).
   function ehDaSecretaria(perfilSec, item, itens) {
     var minha = codigoSecretaria(perfilSec), dele = secretariaDoItem(item, itens);
     return !!minha && !!dele && (dele === minha || dele.split(":")[0] === minha);
@@ -427,7 +486,10 @@
     codIndicador: codIndicador, indicadorDe: indicadorDe,
     carregarAuditoriaNoticias: carregarAuditoriaNoticias, linksNoticiaAuditados: linksNoticiaAuditados,
     orfaosDe: orfaosDe, montarArvore: montarArvore, vinculosPropostos: vinculosPropostos,
-    SECRETARIAS: SECRETARIAS, codigoSecretaria: codigoSecretaria,
+    SECRETARIAS: SECRETARIAS, NUMERO_SECRETARIA: NUMERO_SECRETARIA,
+    MAPA_SECRETARIA_ANTIGA: MAPA_SECRETARIA_ANTIGA,
+    listaSecretarias: listaSecretarias, rotuloSecretaria: rotuloSecretaria,
+    valoresSecretaria: valoresSecretaria, codigoSecretaria: codigoSecretaria,
     nomeSecretaria: nomeSecretaria, secretariaDoItem: secretariaDoItem,
     ehDaSecretaria: ehDaSecretaria
   };

@@ -97,7 +97,7 @@ function cadFormHTML() {
       <label class="larga">Variáveis relacionadas <input id="cadVariaveis" value="${v("variaveis")}" placeholder="ex.: alunos matriculados, escolas da rede"></label>` : "") +
     (CAD[tipo].pessoa ? `<label>E-mail <input id="cadEmail" type="email" value="${v("email")}"></label>
       <label>Telefone <input id="cadTelefone" value="${v("telefone")}"></label>
-      <label>Secretaria (código) <input id="cadSecretaria" value="${v("secretaria")}" placeholder="SSA, SED…"></label>
+      <label>Secretaria (código) <input id="cadSecretaria" value="${v("secretaria")}" placeholder="SMS, SME…"></label>
       <label>Função <input id="cadFuncao" value="${v("funcao")}" placeholder="secretário(a)"></label>` : "") +
     `<button class="btn" type="submit">${cadEditando >= 0 ? "Salvar alteração" : "Adicionar"}</button>` +
     (cadEditando >= 0 ? `<button class="btn ghost" type="button" id="cadCancelar">Cancelar</button>` : "");
@@ -149,7 +149,7 @@ $("#cadForm").addEventListener("submit", async e => {
         variaveis: $("#cadVariaveis")?.value.trim() || "" }
     : CAD[tipo].pessoa
     ? { nome, email: $("#cadEmail").value.trim().toLowerCase(), telefone: $("#cadTelefone").value.trim(),
-        secretaria: $("#cadSecretaria").value.trim().toUpperCase(), funcao: $("#cadFuncao").value.trim() }
+        secretaria: P.codigoSecretaria($("#cadSecretaria").value.trim()), funcao: $("#cadFuncao").value.trim() }
     : nome;
   if (cadListas[tipo].some((x, i) => i !== cadEditando && nomeDe(x).toLowerCase() === nome.toLowerCase())) {
     log(`Cadastros: "${nome}" já existe na lista.`); return;
@@ -218,7 +218,9 @@ async function cadUsuarios() {
   const el = $("#cadUsuarios"); if (!el) return;
   try {
     const [us, secs] = await Promise.all([getDocs(collection(db, "usuarios")), getDocs(collection(db, "secretarias"))]);
-    const codigos = [...new Set(secs.docs.map(d => P.codigoSecretaria(d.data().codigo || d.id || d.data().nome)).filter(Boolean))].sort();
+    const codigos = [...new Set([...P.listaSecretarias(true).map(x => x.codigo),
+      ...secs.docs.map(d => P.codigoSecretaria(d.data().codigo || d.id || d.data().nome))].filter(Boolean))]
+      .sort((a, b) => (P.NUMERO_SECRETARIA[a.split(":")[0]] || "99").localeCompare(P.NUMERO_SECRETARIA[b.split(":")[0]] || "99") || a.localeCompare(b));
     cadCodigosSec = codigos; novoUsuarioForm();
     const ordem = { "aguardando": 0, "ativo-sem-conta": 1, "ativo": 2, "sem-acesso": 3 };
     const lista = us.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -227,7 +229,8 @@ async function cadUsuarios() {
     contagemAtalho("contagemUsuarios", lista.length, lista.length === 1 ? "usuário" : "usuários");
     el.innerHTML = lista.map(u => { const email = u.id, sit = situacaoUsuario(u);
       const [classe, seloClasse, selo] = SELO_USUARIO[sit];
-      const secsOpts = [...new Set([...codigos, P.codigoSecretaria(u.secretaria)].filter(Boolean))].sort();
+      const secsOpts = [...new Set([...codigos, P.codigoSecretaria(u.secretaria)].filter(Boolean))]
+        .sort((a, b) => (P.NUMERO_SECRETARIA[a.split(":")[0]] || "99").localeCompare(P.NUMERO_SECRETARIA[b.split(":")[0]] || "99") || a.localeCompare(b));
       const statusAtual = u.status || (u.perfil ? "ativo" : "aguardando_acesso");
       return `<div class="cad-item usuario-cartao ${classe}" data-user="${escC(email)}" data-conta-auth="${u.conta_auth ? "1" : ""}">
       <div class="usuario-topo"><span><b>${escC(u.nome || email)}</b><small>${escC(email)}</small>
@@ -240,7 +243,7 @@ async function cadUsuarios() {
       <label>E-mail <input value="${escC(email)}" readonly title="E-mail é a chave do cadastro"></label>
       <label>Telefone <input data-u-telefone value="${escC(u.telefone || "")}" placeholder="(55) 9…"></label>
       <label>Secretaria <select data-u-sec><option value="">—</option>${secsOpts.map(c =>
-        `<option value="${escC(c)}"${c === P.codigoSecretaria(u.secretaria) ? " selected" : ""}>${escC(c)} · ${escC(P.nomeSecretaria(c))}</option>`).join("")}</select></label>
+        `<option value="${escC(c)}"${c === P.codigoSecretaria(u.secretaria) ? " selected" : ""}>${escC(P.rotuloSecretaria(c))}</option>`).join("")}</select></label>
       <label>Função/cargo <input data-u-funcao value="${escC(u.funcao || "")}" placeholder="secretário(a), ponto focal…"></label>
       <label>Responsável/chefia <input data-u-chefia value="${escC(u.responsavel_chefia || "")}" placeholder="chefia imediata"></label>
       <label>Perfil <select data-u-perfil><option value=""${!u.perfil ? " selected" : ""}>sem perfil</option>${[["admin","admin (edita tudo)"],["secretaria","secretaria (edita o seu)"],["visualizador","visualizador (só vê, sem editar)"]].map(([v,n]) => `<option value="${v}"${u.perfil === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
@@ -351,7 +354,7 @@ function novoUsuarioForm() {
       <option value="secretaria">secretaria (edita o seu)</option>
       <option value="visualizador">visualizador (só vê, sem editar)</option>
       <option value="admin">admin (edita tudo)</option></select></label>
-    <label>Secretaria <select id="nuSec"><option value="">—</option>${cadCodigosSec.map(c => `<option value="${escC(c)}">${escC(c)} · ${escC(P.nomeSecretaria(c))}</option>`).join("")}</select></label>
+    <label>Secretaria <select id="nuSec"><option value="">—</option>${cadCodigosSec.map(c => `<option value="${escC(c)}">${escC(P.rotuloSecretaria(c))}</option>`).join("")}</select></label>
     <label>Telefone <input id="nuTelefone" placeholder="(55) 9…"></label>
     <label>Função <input id="nuFuncao" placeholder="secretário(a), ponto focal…"></label>
     <span class="grupos-linha"><b class="small">Grupos:</b>${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-nu-grupo="${escC(g)}"> ${escC(g)}</label>`).join(" ")}</span>
@@ -413,7 +416,7 @@ async function aprovarAcesso(x, perfil) {
     `Só continue se você confirmou com a pessoa que a conta é dela. Continuar?`))
     throw new Error("aprovação cancelada: conta já existia no Authentication; perfil não concedido");
   await setDoc(doc(db, "usuarios", x.id),
-    { nome: x.nome || "", telefone: x.telefone || "", secretaria: x.secretaria || null,
+    { nome: x.nome || "", telefone: x.telefone || "", secretaria: P.codigoSecretaria(x.secretaria) || null,
       funcao: x.funcao || "", responsavel_chefia: x.responsavel_chefia || "",
       grupos: x.grupos || [], perfil, status: "ativo", conta_auth: true, conta_criada_em: serverTimestamp(),
       decidido_em: serverTimestamp(), decidido_por: usuario.email,
@@ -452,7 +455,7 @@ async function cadSolicitacoes() {
     mensagensAdmin();
     contagemAtalho("contagemSolicitacoes", pend.length, pend.length === 1 ? "aguardando" : "aguardando");
     el.innerHTML = pend.map(x => `<div class="cad-item usuario-cartao usuario-aguardando" data-sol="${escC(x.id)}">
-      <span><b>${escC(x.nome || x.email || x.id)}</b><small>${escC([x.email || x.id, x.telefone, x.secretaria, x.funcao].filter(Boolean).join(" · "))}</small>
+      <span><b>${escC(x.nome || x.email || x.id)}</b><small>${escC([x.email || x.id, x.telefone, x.secretaria ? P.rotuloSecretaria(x.secretaria) : "", x.funcao].filter(Boolean).join(" · "))}</small>
       <small>Chefia imediata: ${escC(x.responsavel_chefia || "—")} · termo aceito: ${x.termo_aceito ? "sim" : "não"}</small><small>Conta não confirmada — aprovar cria a conta no Authentication.</small></span><span class="selo-status selo-aguardando">Aguardando acesso</span>
       <label>Perfil ao aprovar <select data-sol-perfil>
         <option value="secretaria">secretaria (edita o seu)</option>
@@ -523,7 +526,7 @@ async function mensagensAdmin() {
     corpo.innerHTML =
       urgentes.map(x => `<div class="msg msg-urgente"><p><b>Solicitação de acesso aguardando:</b>
         ${escC(x.nome || x.email || x.id)}</p>
-        <small>${escC([x.email || x.id, x.secretaria, x.funcao, x.telefone].filter(Boolean).join(" · "))}</small>
+        <small>${escC([x.email || x.id, x.secretaria ? P.rotuloSecretaria(x.secretaria) : "", x.funcao, x.telefone].filter(Boolean).join(" · "))}</small>
         <p><a href="#" data-abrir-modal="modal-solicitacoes">Resolver solicitação</a></p></div>`).join("") +
       grupos.map(([nome, lista]) => `<div class="msg"><p><b>Importante rever — ${escC(nome)}:</b>
         ${lista.length} meta(s)/ação(ões)</p><small>${exemplos(lista)}</small>
@@ -601,9 +604,11 @@ async function metasAdminCarregar() {
     metasAdmin.priv = Object.fromEntries(privSnap.docs.map(d => [d.id, d.data()]));
     metasAdmin.eixos = (cfg && cfg.exists() && Array.isArray(cfg.data().eixos)) ? cfg.data().eixos : [];
     const sel = $("#metasSec"), atual = sel.value;
+    const atualCanonico = P.codigoSecretaria(atual);
     sel.innerHTML = '<option value="">todas</option>' +
-      [...new Set(metasAdmin.itens.map(i => i.secretaria).filter(Boolean))].sort()
-        .map(c => `<option${c === atual ? " selected" : ""}>${escC(c)}</option>`).join("");
+      [...new Set(metasAdmin.itens.map(i => P.secretariaDoItem(i, metasAdmin.itens)).filter(Boolean))]
+        .sort((a, b) => (P.NUMERO_SECRETARIA[a.split(":")[0]] || "99").localeCompare(P.NUMERO_SECRETARIA[b.split(":")[0]] || "99") || a.localeCompare(b))
+        .map(c => `<option value="${escC(c)}"${c === atualCanonico ? " selected" : ""}>${escC(P.rotuloSecretaria(c))}</option>`).join("");
     contagemAtalho("contagemMetas", metasAdmin.itens.length, "itens acompanhados");
     metasAdminRender();
   } catch (e) {
@@ -616,9 +621,9 @@ function metasVisiveis() {
   const q = normTitulo($("#metasBusca")?.value || ""), nivel = $("#metasNivel")?.value || "",
     sec = $("#metasSec")?.value || "", st = $("#metasStatus")?.value || "";
   const termos = q.split(/\s+/).filter(Boolean);
-  const bate = i => (!nivel || i.nivel === nivel) && (!sec || i.secretaria === sec)
+  const bate = i => (!nivel || i.nivel === nivel) && (!sec || P.secretariaDoItem(i, metasAdmin.itens) === sec)
     && (!st || metasStatusEfetivo(i) === st)
-    && termos.every(t => normTitulo([i.id, i.titulo, i.secretaria, i.eixo, i.compromisso,
+    && termos.every(t => normTitulo([i.id, i.titulo, i.secretaria, P.rotuloSecretaria(i.secretaria), i.eixo, i.compromisso,
       i.objetivo_publico, i.secretario_responsavel, i.referencia_empenho, i.data_conclusao,
       i.observacao, metasResp(i)].join(" ")).includes(t));
   metasAdmin.filtrando = !!(q || nivel || sec || st);
@@ -697,7 +702,7 @@ function metasLinhaHTML(i, filhosHTML = null) {
     <span class="meta-pct">${p}% · ${METAS_ROTULO[st]}</span></div>
     <div class="meta-barra"><i style="width:${p}%"></i></div>
     <div class="meta-topo"><span>${metasOdsChips(i)}</span></div>
-    <div class="meta-topo"><small>${escC(i.secretaria || "sem secretaria")} · prazo: ${metasData(i.prazo)} ·
+    <div class="meta-topo"><small>${escC(i.secretaria ? P.rotuloSecretaria(i.secretaria) : "sem secretaria")} · prazo: ${metasData(i.prazo)} ·
       responsável: ${escC(metasResp(i))}${pv.prioridade ? ` · prioridade ${escC(pv.prioridade)}` : ""}${i.teste ? " · demonstração" : ""}</small>
     <span style="margin-left:auto"><button class="btn ghost" type="button" data-meta-editar="${escC(i.id)}">${editando ? "Fechar" : "Editar"}</button></span></div>
     ${metasReferenciaHTML(i)}`;
@@ -875,7 +880,7 @@ async function metasCriarFilha(form) {
   const id = (nivel === "acao" ? "AC-" : "SUB-") + Date.now().toString(36).toUpperCase();
   const agora = new Date().toISOString();
   const novo = { origem: pai.origem || "lancamento", compromisso: pai.compromisso || null, titulo,
-    secretaria: pai.secretaria, corresponsaveis: pai.corresponsaveis || [], nivel,
+    secretaria: P.codigoSecretaria(pai.secretaria), corresponsaveis: (pai.corresponsaveis || []).map(c => P.codigoSecretaria(c)), nivel,
     meta_pai: nivel === "acao" ? pai.id : (pai.meta_pai || null),
     acao_pai: nivel === "subacao" ? pai.id : null,
     eixo: pai.eixo || null, indicadores: pai.indicadores || [], ods: metasOdsDe(pai),
@@ -911,11 +916,6 @@ $("#bMetasAtualizar")?.addEventListener("click", () => metasAdminCarregar());
 // sobrescreve edição posterior. Andamento binário: feito = concluido/100
 // com evidência (link da notícia ou referência de empenho); parcial entra
 // como nao_iniciado/0 preservando a situação proposta no documento.
-const RETRO_SECRETARIAS = { "Gabinete do Prefeito": "GAB", "Planejamento": "SPL",
-  "Fazenda": "SFZ", "Administração": "SAD", "Desenvolvimento Social e Habitação": "SDSH",
-  "Desenvolvimento Rural": "SDR", "Desenvolvimento Econômico": "SDE", "Saúde": "SSA",
-  "Educação": "SED", "Esporte, Cultura, Juventude e Lazer": "SECJL",
-  "Infraestrutura, Logística e Trânsito": "SILT" };
 async function importarRetrospectiva() {
   const btn = $("#bImportarRetrospectiva"), msg = $("#metasAdminMsg");
   if (!confirm("Importar a retrospectiva 2025-2026 (45 linhas RETRO-01 a RETRO-45)? Linhas já importadas são puladas, nada é apagado.")) return;
@@ -933,7 +933,7 @@ async function importarRetrospectiva() {
       const evidencia = l.link_noticia || (l.referencia_empenho ? "Empenho " + l.referencia_empenho : null);
       if (feito && !evidencia) throw new Error(`${id} feito sem evidência (notícia/empenho)`);
       const item = { origem: "retrospectiva_2025_2026", compromisso: l.vinculo_base || null,
-        titulo: P.tituloClaro(l), titulo_original: l.titulo_original || null, secretaria: RETRO_SECRETARIAS[l.secretaria] || l.secretaria,
+        titulo: P.tituloClaro(l), titulo_original: l.titulo_original || null, secretaria: P.codigoSecretaria(l.secretaria),
         corresponsaveis: [], nivel: l.nivel, meta_pai: l.meta_pai || null, acao_pai: null,
         eixo: l.eixo || null, indicadores: [], ods: P.odsPadrao({ eixo: l.eixo, compromisso: l.vinculo_base }), ods_status: "proposta",
         prazo: null, status: feito ? "concluido" : "nao_iniciado",
@@ -1039,6 +1039,75 @@ async function corrigirVinculosRetrospectiva() {
 }
 $("#bVinculosRetrospectiva")?.addEventListener("click", corrigirVinculosRetrospectiva);
 
+
+// Secretarias oficiais (Diego 21/12/2026): grava número/sigla novos nos
+// itens, usuários e coleção secretarias. Idempotente: quem já está no
+// código oficial não é tocado; código antigo/slug/nome vira o novo e o
+// antigo fica registrado em secretaria_antiga para auditoria.
+async function gravarSecretariasOficiais() {
+  const btn = $("#bSecretariasOficiais"), msg = $("#metasAdminMsg");
+  if (!confirm("Gravar as secretarias oficiais (02 GAB, 03 SEPLAG, 04 SMA, 05 SMF, 06 SMILT, 07 SMS, 08 SME, 09 SMDSH, 10 SMDE, 11 SMDR, 12 SMECJL, 16 SGG) nos itens e usuários? Código antigo (SED, SSA, slug…) vira o novo; rodar de novo não duplica nem apaga nada.")) return;
+  btn.disabled = true;
+  try {
+    const [itensSnap, usuariosSnap, secsSnap] = await Promise.all([
+      getDocs(collection(db, "itens")), getDocs(collection(db, "usuarios")),
+      getDocs(collection(db, "secretarias"))]);
+    const agora = new Date().toISOString();
+    const andamentoOk = i => ["nao_iniciado", "concluido", "suspenso"].includes(i.status)
+      && [0, 100].includes(i.percentual)
+      && (i.status === "concluido") === (i.percentual === 100)
+      && (i.status !== "concluido" || i.tem_evidencia === true)
+      ? {} : { status: "nao_iniciado", percentual: 0, tem_evidencia: !!i.tem_evidencia };
+    const patches = [];
+    itensSnap.docs.forEach(d => {
+      const i = d.data(), patch = {};
+      const cod = P.codigoSecretaria(i.secretaria || i.secretaria_codigo || i.setor);
+      if (cod && i.secretaria !== cod) { patch.secretaria = cod; patch.secretaria_antiga = i.secretaria || i.secretaria_codigo || i.setor; }
+      if (Array.isArray(i.corresponsaveis)) {
+        const novos = [...new Set(i.corresponsaveis.map(c => P.codigoSecretaria(c)).filter(Boolean))];
+        if (JSON.stringify(novos) !== JSON.stringify(i.corresponsaveis)) patch.corresponsaveis = novos;
+      }
+      if (Object.keys(patch).length) patches.push({ ref: doc(db, "itens", d.id),
+        dados: { ...andamentoOk(i), ...patch, atualizado_em: agora }, historico: d.id, patch });
+    });
+    let usuarios = 0;
+    usuariosSnap.docs.forEach(d => {
+      const u = d.data(), cod = P.codigoSecretaria(u.secretaria);
+      if (cod && u.secretaria !== cod) { usuarios++;
+        patches.push({ ref: doc(db, "usuarios", d.id),
+          dados: { secretaria: cod, secretaria_antiga: u.secretaria, atualizado_em: serverTimestamp() } }); }
+    });
+    let secretarias = 0;
+    secsSnap.docs.forEach(d => {
+      const x = d.data(), cod = P.codigoSecretaria(x.codigo || d.id || x.nome);
+      if (!cod || !P.SECRETARIAS[cod]) return;
+      const dados = { codigo: cod, nome: P.nomeSecretaria(cod),
+        numero: P.NUMERO_SECRETARIA[cod.split(":")[0]] || null,
+        ordem: P.NUMERO_SECRETARIA[cod.split(":")[0]] ? +P.NUMERO_SECRETARIA[cod.split(":")[0]] : (x.ordem ?? 99) };
+      if (x.codigo !== dados.codigo || x.nome !== dados.nome
+          || x.numero !== dados.numero || x.ordem !== dados.ordem) { secretarias++;
+        patches.push({ ref: doc(db, "secretarias", d.id), dados }); }
+    });
+    let gravados = 0;
+    for (let k = 0; k < patches.length; k += 100) {
+      const lote = writeBatch(db);
+      patches.slice(k, k + 100).forEach(p => {
+        lote.set(p.ref, p.dados, { merge: true });
+        if (p.historico) lote.set(doc(collection(db, "itens_privado", p.historico, "historico")),
+          { data: serverTimestamp(), quem: usuario.email, mudanca: p.patch,
+            nota: "secretaria oficial (número e sigla) — código antigo canonizado" });
+      });
+      await lote.commit(); gravados += Math.min(100, patches.length - k);
+    }
+    const txt = `Secretarias oficiais gravadas: ${gravados} documento(s) atualizado(s) (${usuarios} usuário(s), ${secretarias} secretaria(s) da coleção); o restante já estava no código novo.`;
+    log(txt); if (msg) msg.textContent = txt;
+    await metasAdminCarregar(); cadUsuarios();
+  } catch (e) {
+    log("Secretarias oficiais: " + (e.code || e.message));
+    if (msg) msg.textContent = "Não foi possível gravar as secretarias oficiais: " + (e.code || e.message);
+  } finally { btn.disabled = false; }
+}
+$("#bSecretariasOficiais")?.addEventListener("click", gravarSecretariasOficiais);
 
 // Padronização (Diego 21/12/2026): código Mx.y[.Ay[.Sz]], nome pelo objetivo
 // e ODS em toda meta/ação/subação já gravada. Idempotente e sem sobrescrever

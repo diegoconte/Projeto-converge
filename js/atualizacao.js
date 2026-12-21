@@ -23,11 +23,10 @@ const STATUS = { nao_iniciado: "Não feito", concluido: "Feito", suspenso: "Susp
 const S = { itens: [], priv: {}, eixos: [], ods: [], sec: {}, listas: LISTAS_PADRAO,
   user: null, perfil: null, papel: null, fb: null, mensagens: {} };
 const uKey = u => P.codigoSecretaria(u).split(":")[0];
-const uNome = u => (S.sec[P.codigoSecretaria(u)] && S.sec[P.codigoSecretaria(u)].nome)
-  || P.nomeSecretaria(u);
+const uNome = u => u ? P.rotuloSecretaria(u) : "Sem secretaria";
 const isAdmin = () => S.papel === "admin";
 // Secretaria edita o seu, comparando códigos canônicos: perfil gravado com
-// slug/nome (secretaria-de-educacao, Educação) casa com SED dos itens, e
+// slug/nome (secretaria-de-educacao, Educação) casa com SME/SED dos itens, e
 // item sem secretaria própria herda a da ação/meta-mãe. Outra secretaria
 // continua fora (regras do Firestore conferem do mesmo jeito).
 const podeEditar = i => isAdmin() || (S.papel === "secretaria" && S.perfil
@@ -113,7 +112,7 @@ async function carregar() {
   ]);
   secSnap.docs.forEach(d => { const x = d.data();
     const cod = P.codigoSecretaria(x.codigo || d.id || x.nome);
-    if (cod) S.sec[cod] = { id: cod, codigo: cod, ...x, nome: x.nome || P.nomeSecretaria(cod) }; });
+    if (cod) S.sec[cod] = { id: cod, codigo: cod, ...x, nome: P.nomeSecretaria(cod) }; });
   const cf = cfgSnap.exists() ? cfgSnap.data() : {};
   S.eixos = Array.isArray(cf.eixos) ? cf.eixos : [];
   S.ods = Array.isArray(cf.ods) ? cf.ods : [];
@@ -128,9 +127,7 @@ async function carregar() {
     // própria secretaria entram por consulta direta (código, slug/nome
     // gravado no perfil e secretaria_codigo), sem abrir outra secretaria.
     if (S.papel === "secretaria" && S.perfil?.secretaria) {
-      const valores = [...new Set([S.perfil.secretaria,
-        P.codigoSecretaria(S.perfil.secretaria),
-        P.nomeSecretaria(S.perfil.secretaria)].filter(Boolean))];
+      const valores = P.valoresSecretaria(S.perfil.secretaria);
       for (const campo of ["secretaria", "secretaria_codigo"])
         for (const v of valores) try {
           partes.push(await fs.getDocs(fs.query(fs.collection(db, "itens"),

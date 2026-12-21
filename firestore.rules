@@ -39,20 +39,22 @@ service cloud.firestore {
     // solicitação) nunca casava com sec.split(":")[0] e não editava nada.
     // Código canônico: perfil antigo pode ter slug/nome (secretaria-de-educacao,
     // Educação) porque a coleção secretarias foi importada sem campo codigo;
-    // item usa SED. Sem canonizar os dois lados, a secretaria não editava nada.
+    // item antigo usa SED e novo usa SME. Sem canonizar os dois lados, a secretaria não editava nada.
     function codSec(v) {
-      return v in ["SED", "secretaria-de-educacao", "Secretaria de Educação", "Educação", "sed"] ? "SED"
-        : v in ["SSA", "secretaria-de-saude", "Secretaria de Saúde", "Saúde", "ssa"] ? "SSA"
-        : v in ["SPL", "secretaria-de-planejamento", "Secretaria de Planejamento", "Planejamento"] ? "SPL"
-        : v in ["SFZ", "secretaria-de-fazenda", "Secretaria de Fazenda", "Fazenda"] ? "SFZ"
-        : v in ["SAD", "secretaria-de-administracao", "Secretaria de Administração", "Administração"] ? "SAD"
-        : v in ["SDSH", "secretaria-de-desenvolvimento-social-e-habitacao", "Secretaria de Desenvolvimento Social e Habitação", "Desenvolvimento Social e Habitação"] ? "SDSH"
-        : v in ["SDR", "secretaria-de-desenvolvimento-rural", "Secretaria de Desenvolvimento Rural", "Desenvolvimento Rural"] ? "SDR"
-        : v in ["SDE", "secretaria-de-desenvolvimento-economico", "Secretaria de Desenvolvimento Econômico", "Desenvolvimento Econômico"] ? "SDE"
-        : v in ["SECJL", "secretaria-de-esporte-cultura-juventude-e-lazer", "Secretaria de Esporte, Cultura, Juventude e Lazer", "Esporte, Cultura, Juventude e Lazer"] ? "SECJL"
-        : v in ["SILT", "secretaria-de-infraestrutura-logistica-e-transito", "Secretaria de Infraestrutura, Logística e Trânsito", "Infraestrutura, Logística e Trânsito"] ? "SILT"
-        : v in ["SGG", "secretaria-geral-de-governo", "Secretaria-Geral de Governo"] ? "SGG"
-        : v in ["GAB", "gabinete-do-prefeito", "Gabinete do Prefeito"] ? "GAB"
+      // Siglas oficiais (Diego 21/12/2026); código antigo, slug e nome
+      // antigo canonizam para o novo, dos dois lados da comparação.
+      return v in ["SME", "SED", "secretaria-de-educacao", "Secretaria de Educação", "Educação", "sed", "sme", "08"] ? "SME"
+        : v in ["SMS", "SSA", "secretaria-de-saude", "Secretaria de Saúde", "Saúde", "ssa", "sms", "07"] ? "SMS"
+        : v in ["SEPLAG", "SPL", "secretaria-de-planejamento", "Secretaria de Planejamento", "Planejamento", "Planejamento e Gestão de Projetos", "seplag", "03"] ? "SEPLAG"
+        : v in ["SMF", "SFZ", "secretaria-de-fazenda", "Secretaria de Fazenda", "Fazenda", "smf", "05"] ? "SMF"
+        : v in ["SMA", "SAD", "secretaria-de-administracao", "Secretaria de Administração", "Administração", "sma", "04"] ? "SMA"
+        : v in ["SMDSH", "SDSH", "secretaria-de-desenvolvimento-social-e-habitacao", "Secretaria de Desenvolvimento Social e Habitação", "Desenvolvimento Social e Habitação", "smdsh", "09"] ? "SMDSH"
+        : v in ["SMDR", "SDR", "secretaria-de-desenvolvimento-rural", "Secretaria de Desenvolvimento Rural", "Desenvolvimento Rural", "smdr", "11"] ? "SMDR"
+        : v in ["SMDE", "SDE", "secretaria-de-desenvolvimento-economico", "Secretaria de Desenvolvimento Econômico", "Desenvolvimento Econômico", "smde", "10"] ? "SMDE"
+        : v in ["SMECJL", "SECJL", "secretaria-de-esporte-cultura-juventude-e-lazer", "Secretaria de Esporte, Cultura, Juventude e Lazer", "Esporte, Cultura, Juventude e Lazer", "smecjl", "12"] ? "SMECJL"
+        : v in ["SMILT", "SILT", "secretaria-de-infraestrutura-logistica-e-transito", "Secretaria de Infraestrutura, Logística e Trânsito", "Infraestrutura, Logística e Trânsito", "smilt", "06"] ? "SMILT"
+        : v in ["SGG", "secretaria-geral-de-governo", "Secretaria-Geral de Governo", "Geral de Governo", "sgg", "16"] ? "SGG"
+        : v in ["GAB", "gabinete-do-prefeito", "Gabinete do Prefeito", "Gabinete", "gab", "02"] ? "GAB"
         : v;
     }
     function ehDaSecretaria(sec) { return perfilAtivo() && perfil().perfil == "secretaria"
@@ -161,7 +163,10 @@ service cloud.firestore {
         && d.nome is string && d.nome.size() >= 3 && d.nome.size() <= 120
         && d.telefone is string && d.telefone.size() >= 8 && d.telefone.size() <= 30
         && d.secretaria in ["GAB", "GAB:CGGI", "GAB:CI", "GAB:EGP", "GAB:DC", "GAB:MUL",
-             "SGG", "SPL", "SFZ", "SAD", "SDSH", "SDR", "SDE", "SSA", "SED", "SECJL", "SILT"]
+             "SEPLAG", "SMA", "SMF", "SMILT", "SMS", "SME", "SMDSH", "SMDE",
+             "SMDR", "SMECJL", "SGG",
+             // antigos aceitos na solicitação para não travar perfil legado
+             "SPL", "SFZ", "SAD", "SDSH", "SDR", "SDE", "SSA", "SED", "SECJL", "SILT"]
         && d.responsavel_chefia is string && d.responsavel_chefia.size() >= 3 && d.responsavel_chefia.size() <= 120
         && d.funcao is string && d.funcao.size() >= 2 && d.funcao.size() <= 120
         && d.termo_aceito == true && d.status == "aguardando_acesso"
