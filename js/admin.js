@@ -826,3 +826,69 @@ async function metasCriarFilha(form) {
 ["#metasBusca", "#metasNivel", "#metasSec", "#metasStatus"].forEach(sel =>
   $(sel)?.addEventListener("input", metasAdminRender));
 $("#bMetasAtualizar")?.addEventListener("click", () => metasAdminCarregar());
+
+// Retrospectiva 2025–2026 (Diego aprovou gravar em 21/12/2026): 45 linhas
+// com notícia/empenho/valor/data/GPS, IDs determinísticos RETRO-01..45.
+// Idempotente: quem já existe é pulado — não duplica, não apaga, não
+// sobrescreve edição posterior. Andamento binário: feito = concluido/100
+// com evidência (link da notícia ou referência de empenho); parcial entra
+// como nao_iniciado/0 preservando a situação proposta no documento.
+const RETRO_SECRETARIAS = { "Gabinete do Prefeito": "GAB", "Planejamento": "SPL",
+  "Fazenda": "SFZ", "Administração": "SAD", "Desenvolvimento Social e Habitação": "SDSH",
+  "Desenvolvimento Rural": "SDR", "Desenvolvimento Econômico": "SDE", "Saúde": "SSA",
+  "Educação": "SED", "Esporte, Cultura, Juventude e Lazer": "SECJL",
+  "Infraestrutura, Logística e Trânsito": "SILT" };
+async function importarRetrospectiva() {
+  const btn = $("#bImportarRetrospectiva"), msg = $("#metasAdminMsg");
+  if (!confirm("Importar a retrospectiva 2025-2026 (45 linhas RETRO-01 a RETRO-45)? Linhas já importadas são puladas, nada é apagado.")) return;
+  btn.disabled = true;
+  try {
+    const dados = await (await fetch("data/retrospectiva-2025-2026.json")).json();
+    const linhas = dados.linhas || [];
+    if (linhas.length !== 45) throw new Error(`esperava 45 linhas, achei ${linhas.length}`);
+    const agora = new Date().toISOString();
+    let gravadas = 0, puladas = 0;
+    for (let idx = 0; idx < linhas.length; idx++) {
+      const l = linhas[idx], id = "RETRO-" + String(idx + 1).padStart(2, "0");
+      if ((await getDoc(doc(db, "itens", id))).exists()) { puladas++; continue; }
+      const feito = l.status === "feito";
+      const evidencia = l.link_noticia || (l.referencia_empenho ? "Empenho " + l.referencia_empenho : null);
+      if (feito && !evidencia) throw new Error(`${id} feito sem evidência (notícia/empenho)`);
+      const item = { origem: "retrospectiva_2025_2026", compromisso: l.vinculo_base || null,
+        titulo: l.titulo, secretaria: RETRO_SECRETARIAS[l.secretaria] || l.secretaria,
+        corresponsaveis: [], nivel: l.nivel, meta_pai: l.meta_pai || null, acao_pai: null,
+        eixo: l.eixo || null, indicadores: [], ods: [], ods_status: "proposta",
+        prazo: null, status: feito ? "concluido" : "nao_iniciado",
+        percentual: feito ? 100 : 0, tem_evidencia: !!evidencia, teste: false, kpis: [],
+        valor_disponibilizado: null, secretario_responsavel: null,
+        visibilidade: "publico", grupos: [], objetivo_publico: gerarObjetivoPublico({ titulo: l.titulo }),
+        lat: l.lat ?? null, lng: l.lng ?? null, criado_em: agora, atualizado_em: agora,
+        bloco: l.bloco, vinculo_base: l.vinculo_base || null,
+        situacao_proposta: l.situacao_proposta || null, cruzamento: l.cruzamento || null,
+        observacao: l.observacao || null, data_conclusao: l.data_conclusao || null,
+        valor_investido: l.valor_investido ?? null,
+        valor_pago_2025: l.valor_pago_2025 ?? null, valor_pago_2026: l.valor_pago_2026 ?? null,
+        referencia_empenho: l.referencia_empenho || null, n_empenhos: l.n_empenhos ?? null,
+        link_noticia: l.link_noticia || null, links_noticia: l.links_noticia || [],
+        n_noticias: l.n_noticias ?? null, gps_padrao: !!l.gps_padrao };
+      const lote = writeBatch(db);
+      lote.set(doc(db, "itens", id), item);
+      lote.set(doc(db, "itens_privado", id),
+        { responsavel_nome: null, responsavel_email: null, prioridade: null,
+          evidencia, responsaveis: [] });
+      lote.set(doc(collection(db, "itens_privado", id, "historico")),
+        { data: serverTimestamp(), quem: usuario.email,
+          mudanca: { criado: true, origem: "retrospectiva_2025_2026", bloco: l.bloco },
+          nota: "retrospectiva 2025-2026 importada no admin" });
+      await lote.commit(); gravadas++;
+    }
+    log(`Retrospectiva 2025-2026: ${gravadas} linhas gravadas, ${puladas} já existiam (puladas).`);
+    if (msg) msg.textContent = `Retrospectiva importada: ${gravadas} gravadas, ${puladas} já existiam.`;
+    avisar("Retrospectiva importada", `${gravadas} linhas gravadas, ${puladas} puladas`, { email: usuario.email });
+    await metasAdminCarregar(); mensagensAdmin();
+  } catch (e) {
+    log("Retrospectiva: não foi possível importar — " + (e.code || e.message));
+    if (msg) msg.textContent = "Não foi possível importar a retrospectiva: " + (e.code || e.message);
+  } finally { btn.disabled = false; }
+}
+$("#bImportarRetrospectiva")?.addEventListener("click", importarRetrospectiva);
