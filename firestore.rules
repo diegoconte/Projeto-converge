@@ -25,12 +25,20 @@ service cloud.firestore {
     }
     function perfil() { return get(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())).data; }
     function temPerfil() { return verificado() && exists(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())); }
-    function ehAdminPerfil() { return temPerfil() && perfil().perfil == "admin"; }
+    // Status manda junto com o perfil: aguardando/recusado/desativado não acessa
+    // mesmo se o campo perfil tiver ficado gravado. Sem status = cadastro antigo
+    // (script de importação), tratado como ativo para não trancar ninguém.
+    function perfilAtivo() { return temPerfil() && (!("status" in perfil()) || perfil().status == "ativo"); }
+    function ehAdminPerfil() { return perfilAtivo() && perfil().perfil == "admin"; }
     function ehAdminTotal() { return ehAdmin() || ehAdminPerfil(); }
-    function ehVisualizador() { return temPerfil() && perfil().perfil == "visualizador"; }
+    function ehVisualizador() { return perfilAtivo() && perfil().perfil == "visualizador"; }
     // Quem pode entrar no sistema (ler matriz/metas): admin, secretaria ou visualizador.
-    function temAcesso() { return ehAdmin() || (temPerfil() && perfil().perfil in ["admin", "secretaria", "visualizador"]); }
-    function ehDaSecretaria(sec) { return temPerfil() && perfil().perfil == "secretaria" && sec.split(":")[0] == perfil().secretaria; }
+    function temAcesso() { return ehAdmin() || (perfilAtivo() && perfil().perfil in ["admin", "secretaria", "visualizador"]); }
+    // Secretaria edita o seu: código exato (GAB:CI edita GAB:CI) ou a unidade-mãe
+    // (GAB edita GAB:CI). Antes, quem era de subunidade (GAB:CGGI etc., opção da
+    // solicitação) nunca casava com sec.split(":")[0] e não editava nada.
+    function ehDaSecretaria(sec) { return perfilAtivo() && perfil().perfil == "secretaria"
+      && sec is string && (sec == perfil().secretaria || sec.split(":")[0] == perfil().secretaria); }
 
     // Gestão da base: e-mail da lista OU perfil admin em usuarios/{email} (Diego e Raquel).
     function podeGerir() { return ehAdmin() || ehAdminPerfil(); }
@@ -71,7 +79,18 @@ service cloud.firestore {
       // Criar: admin, ou a própria secretaria criando ação/subação sua (andamento válido).
       allow create: if ehAdminTotal()
         || (ehDaSecretaria(request.resource.data.secretaria) && andamentoValido(request.resource.data)
-            && request.resource.data.nivel in ["acao", "subacao"]);
+            && request.resource.data.nivel in ["acao", "subacao"]
+            && request.resource.data.keys().hasOnly(["origem", "compromisso", "titulo",
+                 "secretaria", "corresponsaveis", "nivel", "meta_pai", "acao_pai", "eixo",
+                 "indicadores", "ods", "ods_status", "prazo", "status", "percentual",
+                 "tem_evidencia", "teste", "kpis", "valor_disponibilizado",
+                 "secretario_responsavel", "visibilidade", "grupos", "lat", "lng",
+                 "criado_em", "atualizado_em", "objetivo_publico"])
+            && request.resource.data.titulo is string
+            && request.resource.data.titulo.size() >= 3 && request.resource.data.titulo.size() <= 300
+            && request.resource.data.teste == false
+            && (!("visibilidade" in request.resource.data)
+                || request.resource.data.visibilidade in ["publico", "grupos"]));
       allow delete: if ehAdminTotal();
       allow update: if (ehAdminTotal() && (andamentoValido(request.resource.data)
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["objetivo_publico"])))
@@ -84,8 +103,13 @@ service cloud.firestore {
       // secretaria vê só os seus. Visualizador nunca escreve.
       allow read: if ehAdminTotal() || ehVisualizador()
         || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
+      // getAfter: na criação em lote (itens + itens_privado no mesmo batch) o
+      // item ainda não existe para get() — sem isso, secretaria criando
+      // ação/subação era sempre negada. Admin segue liberado.
       allow create: if ehAdminTotal()
-        || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
+        || (ehDaSecretaria(getAfter(/databases/$(database)/documents/itens/$(id)).data.secretaria)
+            && request.resource.data.keys().hasOnly(["responsavel_nome", "responsavel_email",
+                 "prioridade", "evidencia", "responsaveis"]));
       allow delete: if ehAdminTotal();
       allow update: if ehAdminTotal()
         || (ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria)
@@ -94,7 +118,7 @@ service cloud.firestore {
       match /historico/{evento} {
         allow read: if ehAdminTotal() || ehVisualizador()
           || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria);
-        allow create: if (ehAdminTotal() || ehDaSecretaria(get(/databases/$(database)/documents/itens/$(id)).data.secretaria))
+        allow create: if (ehAdminTotal() || ehDaSecretaria(getAfter(/databases/$(database)/documents/itens/$(id)).data.secretaria))
           && request.resource.data.quem == request.auth.token.email
           && request.resource.data.data == request.time;
         allow update, delete: if false;
@@ -112,7 +136,8 @@ service cloud.firestore {
       return d.keys().hasOnly(["nome", "telefone", "email", "secretaria",
           "responsavel_chefia", "funcao", "termo_aceito", "status", "perfil",
           "grupos", "termo_versao", "criado_em", "conta_auth"])
-        && d.email == email && d.email.matches('[^@ ]+@[^@ ]+[.][^@ ]+')
+        && d.email == email && email == email.lower() && d.email.matches('[^@ ]+@[^@ ]+[.][^@ ]+')
+        && d.termo_versao is string && d.termo_versao.size() <= 20
         && d.nome is string && d.nome.size() >= 3 && d.nome.size() <= 120
         && d.telefone is string && d.telefone.size() >= 8 && d.telefone.size() <= 30
         && d.secretaria in ["GAB", "GAB:CGGI", "GAB:CI", "GAB:EGP", "GAB:DC", "GAB:MUL",
@@ -140,6 +165,9 @@ service cloud.firestore {
 // 4. Prefeito (perfil visualizador): ler itens, itens_privado e historico -> PERMITIDO;
 //    criar/editar/excluir itens, itens_privado, config, usuarios -> NEGADO.
 // 5. Secretaria: marcar Feito sem evidência -> NEGADO; apagar historico -> NEGADO.
+// 7. Perfil gravado mas status recusado/aguardando -> NEGADO (status manda).
+//    Secretaria GAB:CI editar item GAB:CI -> PERMITIDO; item GAB:DC -> NEGADO.
+//    Secretaria criar ação+privado no mesmo batch -> PERMITIDO (getAfter).
 // 6. Sem login: criar usuarios/{email} completo, termo aceito, status
 //    aguardando_acesso, perfil null, grupos [] -> PERMITIDO; com perfil
 //    admin/secretaria/visualizador, sem termo, campo faltando, status

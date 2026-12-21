@@ -14,9 +14,14 @@
     { href: "index.html#tcro", rotulo: "Implantação", icone: "➤", pagina: "index.html", hash: "#tcro" },
     { href: "acompanhamento.html?gestao=1#vRes", rotulo: "Gestão (restrito)", icone: "▤", pagina: "acompanhamento.html", hash: "#vRes" },
     { href: "acompanhamento.html?gestao=1#vPlano", rotulo: "Plano de Governo (interno)", icone: "▣", pagina: "acompanhamento.html", hash: "#vPlano" },
-    { href: "lancamento.html", rotulo: "Lançar meta", icone: "+", pagina: "lancamento.html", hash: "" },
-    { href: "admin.html", rotulo: "Administração", icone: "⚙", pagina: "admin.html", hash: "" }
+    { href: "lancamento.html", rotulo: "Lançar meta", icone: "+", pagina: "lancamento.html", hash: "", soAdmin: true },
+    { href: "admin.html", rotulo: "Administração", icone: "⚙", pagina: "admin.html", hash: "", soAdmin: true }
   ];
+  // Lançar/Administração só para admin (visualizador e secretaria não veem
+  // porta que não podem usar). É só menu: quem protege é login + regras.
+  var papelMarca = null;
+  try { papelMarca = localStorage.getItem("converge-sessao"); } catch (e) {}
+  if (papelMarca !== "admin") LINKS = LINKS.filter(function (l) { return !l.soAdmin; });
 
   function paginaAtual() {
     var p = location.pathname.split("/").pop();
@@ -70,7 +75,11 @@
           // As abas da gestão trocam por botão (mostrar), não por hashchange:
           // clicar no botão correspondente alterna Gestão × Plano sempre.
           var botaoAba = document.querySelector("button.tab[data-t=\"" + l.hash.slice(1) + "\"]");
-          if (botaoAba) { botaoAba.click(); marcarAtivo(nav); return; }
+          if (botaoAba) { botaoAba.click();
+            // mostrar() usa replaceState (sem hashchange): avisa a página para
+            // sair de um nível interno (#vRes/cadastro) ao clicar em Gestão.
+            window.dispatchEvent(new HashChangeEvent("hashchange"));
+            marcarAtivo(nav); return; }
         }
         if (location.hash === l.hash) window.scrollTo({ top: 0 });
         else location.hash = l.hash; // index: app.js ouve hashchange e troca a aba

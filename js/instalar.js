@@ -14,10 +14,20 @@
     promptInstalar = e;
     botao.hidden = false;
   });
+  // iPhone/iPad (Safari) não tem beforeinstallprompt: mostra o botão com o
+  // caminho manual, senão quem usa iPhone nunca descobre que dá para instalar.
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) botao.hidden = false;
   botao.addEventListener("click", async () => {
-    if (!promptInstalar) return;
-    promptInstalar.prompt();
-    await promptInstalar.userChoice;
+    if (!promptInstalar) {
+      if (ios) alert("Para instalar no iPhone/iPad: toque em Compartilhar (quadrado com seta) e depois em “Adicionar à Tela de Início”.");
+      return;
+    }
+    try {
+      promptInstalar.prompt();
+      await promptInstalar.userChoice;
+    } catch (e) { /* prompt já usado/recusado */ }
     promptInstalar = null;
     botao.hidden = true;
   });

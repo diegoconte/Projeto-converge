@@ -3,10 +3,10 @@
 import { LISTAS_PADRAO, gerarObjetivoPublico, finalidadePremio } from "./referencias.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { avisar } from "./alerta.js";
-import { irParaEntrada, ADMIN_EMAILS } from "./acesso.js";
+import { irParaEntrada, sair, ADMIN_EMAILS } from "./acesso.js";
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, updateProfile } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
 const normTitulo = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -41,7 +41,8 @@ onAuthStateChanged(auth, async u => {
   $("#quem").textContent = u.email;
   const p = await getDoc(doc(db, "usuarios", u.email.toLowerCase())).catch(() => null);
   const adminEmail = ADMIN_EMAILS.includes((u.email||"").toLowerCase()); // Diego nunca fica fora; e-mail não verificado só limita escrita nas regras
-  if (!adminEmail && (!p || !p.exists() || p.data().perfil !== "admin")) {
+  const statusOk = p && p.exists() && (!p.data().status || p.data().status === "ativo");
+  if (!adminEmail && (!statusOk || p.data().perfil !== "admin")) {
     $("#quem").textContent = u.email + " · sem perfil admin";
     log("Sem acesso ao admin: esta conta não tem perfil admin em usuarios/{e-mail} (visualizador e secretaria só veem o sistema, sem editar).");
     return; }
@@ -53,7 +54,7 @@ onAuthStateChanged(auth, async u => {
   cadCarregar().catch(e => log("Cadastros: " + (e.code || e.message)));
   metasAdminCarregar().catch(e => log("Metas: " + (e.code || e.message)));
 });
-$("#btnSair").onclick = async () => { await signOut(auth); location.replace("entrada.html"); };
+$("#btnSair").onclick = () => sair(); // limpa marca e caches de dados restritos
 // ---------- Cadastros (decisão Diego 18/12/2026) ----------
 // Interface gráfica para editar tudo que é selecionável, sem entrar no Firebase.
 // Grava em config/listas (fonte que referencias.js lê) e espelha nas coleções ref_*.
@@ -367,6 +368,14 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
   btn.disabled = true; msg.textContent = "Criando…";
   try {
     const r = await criarContaAuth(email, senha, nome);
+    if (r === "ja-existia" && !confirm(
+      `ATENÇÃO: já existia uma conta no Authentication para ${email}, criada fora daqui.\n\n` +
+      `Quem criou essa conta conhece a senha dela. Conceder o perfil "${perfil}" agora dá acesso a essa pessoa.\n\n` +
+      `Só continue se você sabe que a conta é da própria pessoa. Continuar?`)) {
+      msg.textContent = "Cancelado: perfil NÃO concedido. Confira de quem é a conta existente antes de aprovar.";
+      log(`Criação de ${email} cancelada: conta já existia no Authentication e o perfil não foi concedido.`);
+      return;
+    }
     msg.textContent = r === "criada"
       ? `Conta criada para ${email}; e-mail de verificação enviado. Entregue a senha temporária à pessoa.`
       : `E-mail ${email} já tinha conta no Authentication — só gravei/atualizei o perfil abaixo.`;
@@ -392,6 +401,12 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
 async function aprovarAcesso(x, perfil) {
   const email = (x.email || x.id).toLowerCase(), senha = gerarSenha();
   const r = await criarContaAuth(email, senha, x.nome || "");
+  if (r === "ja-existia" && !confirm(
+    `ATENÇÃO: já existia uma conta no Authentication para ${email}, criada fora daqui.\n\n` +
+    `Quem criou essa conta conhece a senha dela — pode ser a própria pessoa ou alguém que se antecipou. ` +
+    `Aprovar agora concede o perfil "${perfil}" a quem tem essa senha (o e-mail de redefinição não invalida a senha atual).\n\n` +
+    `Só continue se você confirmou com a pessoa que a conta é dela. Continuar?`))
+    throw new Error("aprovação cancelada: conta já existia no Authentication; perfil não concedido");
   await setDoc(doc(db, "usuarios", x.id),
     { nome: x.nome || "", telefone: x.telefone || "", secretaria: x.secretaria || null,
       funcao: x.funcao || "", responsavel_chefia: x.responsavel_chefia || "",
@@ -531,13 +546,18 @@ function metasPct(i, prof = 0) {
 }
 const metasHoje = () => new Date().toLocaleDateString("sv-SE");
 function metasStatusEfetivo(i) {
-  const p = metasPct(i), f = metasFilhas(i);
+  // pcts/temFilhas são da árvore completa: com filtro podando filhas, o
+  // rótulo não pode divergir do percentual exibido ao lado.
+  const p = metasAdmin.pcts?.[i.id] ?? metasPct(i);
+  const temFilhas = metasAdmin.temFilhas?.[i.id] ?? metasFilhas(i).length > 0;
   if (p === 100) return "concluido";
-  if (f.length && p > 0) return "parcial";
+  if (temFilhas && p > 0) return "parcial";
   if (i.status === "suspenso") return "suspenso";
-  if (i.prazo && i.prazo < metasHoje()) return "atrasado";
+  if (i.prazo && String(i.prazo).slice(0, 10) < metasHoje()) return "atrasado";
   return "nao_iniciado";
 }
+const metasFolhasDe = (i, prof = 0) => { const f = prof < 4 ? metasFilhas(i) : [];
+  return f.length ? f.flatMap(x => metasFolhasDe(x, prof + 1)) : [i]; };
 const METAS_ROTULO = { nao_iniciado: "Não feito", parcial: "Parcial", concluido: "Feito",
   suspenso: "Suspenso", atrasado: "Prazo vencido" };
 const metasResp = i => { const pv = metasAdmin.priv[i.id] || {};
@@ -571,9 +591,11 @@ async function metasAdminCarregar() {
 function metasVisiveis() {
   const q = normTitulo($("#metasBusca")?.value || ""), nivel = $("#metasNivel")?.value || "",
     sec = $("#metasSec")?.value || "", st = $("#metasStatus")?.value || "";
+  const termos = q.split(/\s+/).filter(Boolean);
   const bate = i => (!nivel || i.nivel === nivel) && (!sec || i.secretaria === sec)
     && (!st || metasStatusEfetivo(i) === st)
-    && (!q || normTitulo([i.id, i.titulo, i.secretaria, metasResp(i)].join(" ")).includes(q));
+    && termos.every(t => normTitulo([i.id, i.titulo, i.secretaria, i.eixo, i.compromisso,
+      i.objetivo_publico, i.secretario_responsavel, metasResp(i)].join(" ")).includes(t));
   metasAdmin.filtrando = !!(q || nivel || sec || st);
   metasAdmin.acertos = new Set(); metasAdmin.abrirBusca = new Set();
   if (!metasAdmin.filtrando) return null; // sem filtro: sanfonas fechadas
@@ -659,6 +681,7 @@ function metasAdminRender() {
   // Percentual/status sempre da árvore completa, mesmo com filtro podando filhas.
   metasAdmin.pcts = Object.fromEntries(todas.map(i => [i.id, metasPct(i)]));
   metasAdmin.temFilhas = Object.fromEntries(todas.map(i => [i.id, metasFilhas(i).length > 0]));
+  const folhasRaiz = Object.fromEntries(raizes.map(i => [i.id, metasFolhasDe(i)]));
   if (vis) metasAdmin.itens = todas.filter(i => vis.has(i.id));
   const porEixo = new Map();
   raizes.forEach(i => { const e = i.eixo || "Sem eixo";
@@ -670,7 +693,8 @@ function metasAdminRender() {
   lista.innerHTML = [...porEixo.entries()].sort((a, b) => ordemEixo(a[0]) - ordemEixo(b[0]))
     .map(([eixo, itens]) => { const chave = "eixo:" + eixo;
       const aberta = metasAdmin.filtrando || metasAdmin.abertos.has(chave);
-      const pct = itens.length ? Math.round(itens.reduce((a, i) => a + (metasAdmin.pcts[i.id] ?? 0), 0) / itens.length) : 0;
+      const folhasEixo = itens.flatMap(i => folhasRaiz[i.id] || []);
+      const pct = folhasEixo.length ? Math.round(folhasEixo.filter(x => x.status === "concluido").length / folhasEixo.length * 100) : 0; // folhas, igual ao app e à gestão
       return `<details class="eixo-sanfona" data-sanfona="${escC(chave)}" style="${estiloEixo(eixo)}"${aberta ? " open" : ""}>
       <summary class="eixo-titulo"><span class="tag tag-eixo" style="${estiloEixo(eixo)}">${escC(eixo)}</span>
       ${escC(nomeEixo(eixo).replace(/^Eixo \S+ · /, ""))}
@@ -730,14 +754,14 @@ async function metasSalvar(form) {
   // Pai com filhas: status/percentual gravados seguem binários e válidos
   // (andamentoValido); o percentual exibido é calculado das filhas.
   const status = f.length
-    ? (i.status === "concluido" && i.tem_evidencia ? "concluido" : i.status === "suspenso" ? "suspenso" : "nao_iniciado")
+    ? (i.status === "concluido" && evidencia ? "concluido" : i.status === "suspenso" ? "suspenso" : "nao_iniciado")
     : statusFolha;
   const kpis = [...(i.kpis || [])], nomeKpi = v("[data-m-kpi-nome]");
   if (nomeKpi) {
     const num = sel => { const x = v(sel); return x === "" ? null : +x; };
     kpis[0] = { ...(kpis[0] || {}), nome: nomeKpi, unidade: v("[data-m-kpi-unidade]") || null,
       meta: num("[data-m-kpi-meta]"), valor_atual: num("[data-m-kpi-atual]") };
-  }
+  } else if (kpis.length) kpis.splice(0, 1); // limpar o nome remove o KPI da tela
   const latTxt = v("[data-m-lat]"), lngTxt = v("[data-m-lng]");
   const lat = latTxt === "" ? null : Number(latTxt), lng = lngTxt === "" ? null : Number(lngTxt);
   if ((lat === null) !== (lng === null) || (lat !== null && !window.ConvergeMapa?.coordValida(lat, lng))) {
@@ -745,16 +769,18 @@ async function metasSalvar(form) {
   const agora = new Date().toISOString();
   const pub = { titulo, prazo: v("[data-m-prazo]") || null, status, lat, lng,
     percentual: status === "concluido" ? 100 : 0,
-    tem_evidencia: f.length ? !!(i.tem_evidencia || evidencia) : !!evidencia,
+    tem_evidencia: !!evidencia,
     kpis, atualizado_em: agora };
   const priv = { prioridade: v("[data-m-prioridade]") ? +v("[data-m-prioridade]") : null,
     responsavel_nome: v("[data-m-responsavel]") || null, evidencia: evidencia || null };
   try {
-    await setDoc(doc(db, "itens", i.id), pub, { merge: true });
-    await setDoc(doc(db, "itens_privado", i.id), priv, { merge: true });
-    await addDoc(collection(db, "itens_privado", i.id, "historico"),
+    const lote = writeBatch(db); // item + privado + histórico: tudo ou nada
+    lote.set(doc(db, "itens", i.id), pub, { merge: true });
+    lote.set(doc(db, "itens_privado", i.id), priv, { merge: true });
+    lote.set(doc(collection(db, "itens_privado", i.id, "historico")),
       { data: serverTimestamp(), quem: usuario.email,
         mudanca: { ...pub, prioridade: priv.prioridade }, nota: "editado no admin (Metas, ações e subações)" });
+    await lote.commit();
     avisar("Meta/ação atualizada", `${i.id} — ${titulo} (${status})`, { email: usuario.email });
     log(`Metas: ${i.id} "${titulo}" salva no admin (${status}, ${metasPct({ ...i, ...pub })}% exibido).`);
     metasAdmin.editando = null;
@@ -767,6 +793,7 @@ async function metasCriarFilha(form) {
   const v = sel => form.querySelector(sel)?.value.trim() || "";
   const msg = form.querySelector("[data-meta-msg]"), titulo = v("[data-m-filha-titulo]");
   if (!titulo) { msg.textContent = "Informe o título da filha."; return; }
+  if (!pai.secretaria) { msg.textContent = "A mãe está sem secretaria — corrija a mãe antes de criar a filha."; return; }
   const nivel = pai.nivel === "meta" ? "acao" : "subacao";
   const id = (nivel === "acao" ? "AC-" : "SUB-") + Date.now().toString(36).toUpperCase();
   const agora = new Date().toISOString();
@@ -785,11 +812,11 @@ async function metasCriarFilha(form) {
     lote.set(doc(db, "itens", id), novo);
     lote.set(doc(db, "itens_privado", id),
       { responsavel_nome: null, responsavel_email: null, prioridade: null, evidencia: null, responsaveis: [] });
-    await lote.commit();
-    await addDoc(collection(db, "itens_privado", id, "historico"),
+    lote.set(doc(collection(db, "itens_privado", id, "historico")),
       { data: serverTimestamp(), quem: usuario.email,
         mudanca: { criado: true, nivel, pai: pai.id },
         nota: (nivel === "acao" ? "ação" : "subação") + " criada no admin a partir da mãe" });
+    await lote.commit();
     avisar(nivel === "acao" ? "Ação criada" : "Subação criada",
       `${id} — ${titulo} (mãe ${pai.id})`, { email: usuario.email });
     log(`Metas: ${nivel} ${id} "${titulo}" criada no admin, filha de ${pai.id}.`);

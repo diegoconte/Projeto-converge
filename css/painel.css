@@ -132,7 +132,7 @@
 .bi-luz-verde{background:#1f6b3a}.bi-luz-ambar{background:#c9a227}.bi-luz-vermelho{background:#b42318}
 .bi-semaforo-item b{font-size:16px}.bi-semaforo-item .pct{display:block;font:400 38px/1.05 "Bebas Neue",Impact,sans-serif;color:var(--eixo,#262262)}
 .bi-semaforo-item small{color:#5a5874}
-.mapa-caixa{height:430px;border-radius:14px;overflow:hidden;border:1px solid #dcdbe8;background:#e8e7f2;z-index:0}
+.mapa-caixa{position:relative;height:430px;border-radius:14px;overflow:hidden;border:1px solid #dcdbe8;background:#e8e7f2;z-index:0}
 .mapa-caixa.pequeno{height:260px;margin-top:8px}
 .mapa-filtros{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 12px}
 .mapa-filtros label{font-size:14px;font-weight:700;color:#262262;display:flex;gap:8px;align-items:center}

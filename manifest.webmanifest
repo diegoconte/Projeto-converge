@@ -3,6 +3,7 @@
   "short_name": "Converge",
   "description": "Plano de Governo, PPA e indicadores sob o guarda-chuva do CGGI.",
   "lang": "pt-BR",
+  "id": "entrada.html",
   "start_url": "entrada.html",
   "scope": ".",
   "display": "standalone",

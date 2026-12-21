@@ -18,7 +18,10 @@ sessao().then(s => {
   const el = $("#entrada-sessao");
   if (s.papel) {
     if (new URLSearchParams(location.search).has("voltar")) { location.replace(destino()); return; }
-    el.innerHTML = `Você já entrou como <b>${s.user.email}</b>. <a href="${destino()}">Continuar para o sistema</a>.`;
+    el.textContent = `Você já entrou como ${s.user.email}. `;
+    const a = document.createElement("a");
+    a.href = destino(); a.textContent = "Continuar para o sistema";
+    el.append(a, ".");
   } else {
     el.textContent = `Você entrou como ${s.user.email}, mas este e-mail ainda não tem acesso ao sistema. Peça a liberação ao CGGI.`;
   }
@@ -38,7 +41,11 @@ $("#form-entrar").addEventListener("submit", async ev => {
     }
     location.replace(destino());
   } catch (e) {
-    erro("E-mail ou senha não conferem. Confira e tente de novo.");
+    erro(e.code === "auth/too-many-requests"
+      ? "Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo — ou use “Esqueci minha senha”."
+      : e.code === "auth/network-request-failed"
+      ? "Sem conexão com o servidor de acesso. Confira a internet e tente de novo."
+      : "E-mail ou senha não conferem. Confira e tente de novo.");
     botao.disabled = false; botao.textContent = "Entrar";
   }
 });
@@ -91,9 +98,24 @@ $("#form-solicitar").addEventListener("submit", async ev => {
   }
 });
 
+// Esqueci minha senha: e-mail de redefinição do próprio Firebase Auth.
+// Resposta sempre genérica (não revela se o e-mail tem conta).
+$("#esqueci-senha")?.addEventListener("click", async () => {
+  const email = $("#entrar-email").value.trim().toLowerCase();
+  if (!email.includes("@")) { erro("Informe seu e-mail no campo acima e toque em “Esqueci minha senha”."); return; }
+  try {
+    const { authM, au } = await firebase();
+    await authM.sendPasswordResetEmail(au, email);
+  } catch (e) { /* genérico de propósito */ }
+  erro("Se este e-mail tiver conta, você receberá um link para redefinir a senha. Confira também a caixa de spam.");
+});
+
 // Cadeado: abre o login na própria página e, após entrar, vai ao admin.
-document.querySelector("[data-cadeado]")?.addEventListener("click", ev => {
+// Quem já está logado com perfil vai direto (sem redigitar a senha).
+document.querySelector("[data-cadeado]")?.addEventListener("click", async ev => {
   ev.preventDefault();
+  try { const s = await sessao(); if (s.papel) { location.replace("admin.html"); return; } }
+  catch (e) {}
   history.replaceState(null, "", "entrada.html?voltar=admin.html");
   const form = $("#form-entrar");
   form.scrollIntoView({ behavior: "smooth", block: "center" });

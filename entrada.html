@@ -12,6 +12,11 @@
 <link rel="stylesheet" href="styles.css">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#262262">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Converge">
+<link rel="apple-touch-icon" href="assets/logo-cggi.webp">
 </head>
 <body class="entrada">
 
@@ -90,6 +95,7 @@
       <label>Senha <input type="password" id="entrar-senha" required autocomplete="current-password"></label>
       <p id="entrar-erro" class="aviso" hidden></p>
       <button class="btn btn-amarelo" type="submit" id="entrar-botao">Entrar</button>
+      <button class="btn btn-contorno" type="button" id="esqueci-senha">Esqueci minha senha</button>
     </form>
     <p class="texto-largo">Ainda não tem acesso? <button class="btn btn-contorno" type="button" data-solicitar>Solicitar acesso</button></p>
     <p id="entrada-sessao" class="texto-largo" hidden></p>
@@ -136,7 +142,7 @@
     <div id="sol-confirmacao" class="entrada-form entrada-form-largo" hidden>
       <h3>Solicitação recebida</h3>
       <p>Seus dados foram registrados e já entram no catálogo do sistema como “aguardando acesso”. O acesso será liberado após a aprovação e a criação da sua conta pelo administrador — você receberá as orientações no e-mail informado.</p>
-      <p>O administrador foi avisado por e-mail.</p>
+      <p>A solicitação fica visível para o administrador na área de gestão do sistema.</p>
     </div>
   </section>
 </main>

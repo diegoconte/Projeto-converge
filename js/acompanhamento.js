@@ -39,7 +39,8 @@ const uKey = u => (u || "").split(":")[0];
 const uNome = u => { if (!u) return "Sem unidade"; const x = S.sec[u]; return x ? x.nome : u; };
 const uCurto = u => uNome(u).replace("Secretaria de ", "").replace("Secretaria-Geral de Governo", "Secretaria-Geral");
 const chip = u => { const [c, t] = COR[uKey(u)] || ["#546e7a", "#fff"]; return `<span class="ch" style="--c:${c};--ct:${t}">${esc(uCurto(u))}</span>`; };
-const stOf = i => (i.status !== "concluido" && i.status !== "suspenso" && i.prazo && i.prazo < HOJE) ? "atrasado" : (i.status || "nao_iniciado");
+const stOf = i => i.status === "concluido" ? "concluido" : i.status === "suspenso" ? "suspenso"
+  : (i.prazo && String(i.prazo).slice(0, 10) < HOJE) ? "atrasado" : "nao_iniciado"; // legado em_andamento/atrasado = não feito
 // Selo oficial ODS (ONU, link público) + chip numerado colorido como reserva se a imagem falhar.
 const ODS_IMG = n => `https://sdgs.un.org/sites/default/files/goals/E_SDG_Icons-${String(n).padStart(2, "0")}.jpg`;
 const odsChips = v => (v || []).map(n => { const o = (S.ods || []).find(x => x.numero === n);
@@ -61,8 +62,9 @@ function pctOf(i, prof = 0) {
 }
 // Unidades de contagem = folhas da hierarquia (subações, ações sem subações, metas sem ações):
 // nada conta em dobro e nenhuma meta some do percentual.
-const unidades = arr => { const ids = new Set(arr.map(i => i.id));
-  return arr.filter(i => !filhasDe(i).some(f => ids.has(f.id))); };
+// Folha = sem filhas na base carregada. Recorte por eixo/secretaria não
+// transforma mãe em folha (senão ela conta num recorte e as filhas noutro).
+const unidades = arr => arr.filter(i => !filhasDe(i).length);
 const pctAcoes = arr => { const a = unidades(arr);
   return a.length ? Math.round(a.filter(feito).length / a.length * 100) : 0; };
 const contFeitas = arr => { const a = unidades(arr); return `${a.filter(feito).length} de ${a.length}`; };
@@ -113,7 +115,10 @@ async function carregarItens() {
     // Regras de visibilidade: quem não é admin lê públicos + os dos seus grupos.
     const partes = [await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("visibilidade", "==", "publico")))];
     const grupos = ((S.perfil || {}).grupos || []).slice(0, 10);
-    if (grupos.length) partes.push(await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("grupos", "array-contains-any", grupos))));
+    // Consulta de grupos negada não pode derrubar a carga inteira.
+    if (grupos.length) try {
+      partes.push(await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("grupos", "array-contains-any", grupos))));
+    } catch (e2) { console.info("Itens de grupos indisponíveis:", e2.message); }
     const vistos = new Map(); partes.forEach(p => p.docs.forEach(d => vistos.set(d.id, d)));
     snap = { empty: !vistos.size, docs: [...vistos.values()] };
   }
@@ -165,10 +170,22 @@ function falhaBase(e) { mostrarErro(e);
 async function carregarPrivado() {
   S.priv = {};
   if (!S.fb || !S.user) return;
+  const { fs, db } = S.fb;
   try {
-    const snap = await S.fb.fs.getDocs(S.fb.fs.collection(S.fb.db, "itens_privado"));
+    const snap = await fs.getDocs(fs.collection(db, "itens_privado"));
     snap.docs.forEach(d => S.priv[d.id] = d.data());
-  } catch (e) { console.info("Sem acesso aos dados restritos.", e.message); }
+    return;
+  } catch (e) { /* secretaria: a lista inteira é negada pelas regras */ }
+  // Secretaria lê o privado só dos itens dela (regras): busca documento a
+  // documento. Sem isso, evidência/responsável dela vinham vazios e salvar
+  // uma edição apagava a evidência gravada.
+  const meus = S.itens.filter(i => podeEditar(i));
+  await Promise.all(meus.map(async i => {
+    try {
+      const d = await fs.getDoc(fs.doc(db, "itens_privado", i.id));
+      if (d.exists()) S.priv[i.id] = d.data();
+    } catch (e) {}
+  }));
 }
 
 // ---------- visão pública ----------
@@ -211,7 +228,9 @@ const normTxt = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u
 function bateBusca(i, q) {
   const termos = normTxt(q).split(/\s+/).filter(Boolean); if (!termos.length) return true;
   const pv = S.priv[i.id] || {};
-  const alvo = normTxt([i.id, i.titulo, i.entregavel, objetivoPublicoDe(i), i.compromisso, i.eixo, uNome(uKey(i.secretaria)),
+  const alvo = normTxt([i.id, i.titulo, i.entregavel, objetivoPublicoDe(i), i.compromisso, i.eixo,
+    i.secretaria, uNome(uKey(i.secretaria)), (i.corresponsaveis || []).join(" "),
+    i.secretario_responsavel, i.origem, nivelNome(i),
     (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" "),
     pv.responsavel_nome, STATUS[stOf(i)]].join(" "));
   return termos.every(t => alvo.includes(t));
@@ -235,7 +254,9 @@ function renderPlano() {
 
 // ---------- visão restrita ----------
 const isAdmin = () => S.perfil && S.perfil.perfil === "admin";
-const podeEditar = i => isAdmin() || (S.perfil && S.perfil.perfil === "secretaria" && uKey(i.secretaria) === S.perfil.secretaria);
+// Secretaria edita o seu: código exato (GAB:CI) ou unidade-mãe (GAB edita GAB:CI).
+const podeEditar = i => isAdmin() || (S.perfil && S.perfil.perfil === "secretaria"
+  && (i.secretaria === S.perfil.secretaria || uKey(i.secretaria) === S.perfil.secretaria));
 
 // ---------- Gráficos de linha (Diego 18/12/2026): SVG próprio, sem biblioteca.
 // Meta × executado acumulado por mês, só com dado real: entregas-folha
@@ -328,13 +349,17 @@ function renderGraficos(I) {
   // ordem dos eixos como leitura de volume.
   const eixosGraf = [...S.eixos.map(e => e.id),
     ...(folhas.some(i => !S.eixos.some(e => e.id === i.eixo)) ? ["SEM"] : [])];
+  const mesesConcl = folhas.filter(i => feito(i) && mesDe(i.atualizado_em)).map(i => mesDe(i.atualizado_em)).sort();
+  const meses2 = mesesConcl.length
+    ? mesesEntre([meses[0], mesesConcl[0]].filter(Boolean).sort()[0],
+        [meses[meses.length - 1], mesesConcl[mesesConcl.length - 1]].filter(Boolean).sort().pop()) : meses;
   let cartao2;
-  if (meses.length >= 2) {
+  if (meses2.length >= 2) {
     cartao2 = graficoLinha("Concluídas por eixo (acumulado)",
       "Entregas-folha concluídas acumuladas por mês, uma linha por eixo na cor padrão do eixo. Sem demonstração; concluída sem data de atualização fora da linha.",
-      meses.map(rotuloMes),
+      meses2.map(rotuloMes),
       eixosGraf.map(id => ({ nome: id === "SEM" ? "Sem eixo" : id, cor: corEixo(id),
-        pontos: meses.map(m => folhas.filter(i => (i.eixo || "SEM") === id && feito(i) &&
+        pontos: meses2.map(m => folhas.filter(i => (i.eixo || "SEM") === id && feito(i) &&
           mesDe(i.atualizado_em) && mesDe(i.atualizado_em) <= m).length) })));
   } else {
     const gruposEixo = eixosGraf.map(id => ({ rotulo: id === "SEM" ? "Sem eixo" : id,
@@ -522,7 +547,7 @@ function renderMapaGestao(I) {
   const comCoord = I.filter(i => !i.teste && window.ConvergeMapa?.coordDoItem(i));
   const pinos = comCoord.filter(i => (!f.eixo || (i.eixo || "SEM") === f.eixo) &&
     (!f.status || statusEfetivoBI(i) === f.status));
-  const assinatura = JSON.stringify([f, pinos.map(i => [i.id, i.lat, i.lng, i.eixo, statusEfetivoBI(i), pctOf(i)])]);
+  const assinatura = JSON.stringify([f, pinos.map(i => [i.id, i.titulo, i.lat, i.lng, i.eixo, i.prazo, i.secretaria, statusEfetivoBI(i), pctOf(i)])]);
   msg.innerHTML = comCoord.length
     ? `<p class="small">${pinos.length} pino(s) no filtro, de ${comCoord.length} item(ns) com coordenada.</p>`
     : `<p class="mapa-vazio"><b>Nenhuma ação marcada no mapa ainda.</b> Abra uma meta, ação ou subação em <b>Atualizar</b> e use <b>Marcar no mapa</b> — o pino nasce aqui, na cor do eixo.</p>`;
@@ -537,11 +562,11 @@ function renderMapaGestao(I) {
 
 function renderRes() {
   if (!S.user) return;
-  const I = visiveis(S.itens), atr = unidades(I).filter(i => stOf(i) === "atrasado"); // folha atrasada; pai parcial aparece pelo percentual no card
+  const I = visiveis(S.itens).filter(i => !i.teste), atr = unidades(I).filter(i => stOf(i) === "atrasado"); // folha atrasada, sem demonstração; pai parcial aparece pelo percentual no card
   $("#resImp").innerHTML = painelImportacao();
   renderGraficos(I);
   renderBI(I);
-  kpis("#resKpi", [[I.length, "metas, ações e subações"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => !(S.priv[i.id] || {}).responsavel_nome).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
+  kpis("#resKpi", [[I.length, "metas, ações e subações"], [contFeitas(I), "entregas concluídas", "k-ok"], [I.filter(i => !i.prazo).length, "sem prazo"], [atr.length, "atrasados", "k-atr"], [I.filter(i => { const pv = S.priv[i.id] || {}; return !(pv.responsavel_nome || pv.responsavel_email || (pv.responsaveis || []).length); }).length, "sem responsável"], [I.filter(i => !(S.priv[i.id] || {}).prioridade).length, "sem prioridade"]]);
   // Qualidade do cadastro e ciclo de atualização, por secretaria (o que falta para cobrar com registro).
   const dias = d => d ? Math.max(0, Math.round((new Date(HOJE) - new Date(String(d).slice(0, 10))) / 864e5)) : null;
   const usC = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
@@ -557,7 +582,7 @@ function renderRes() {
     return `<tr><td data-l="Ação / meta"><b>${esc(i.id)}</b> ${esc(i.titulo)}${i.teste ? ' <span class="tag demo">demonstração</span>' : ""}</td><td data-l="Secretaria">${chip(i.secretaria)}</td><td data-l="Responsável">${esc(pv.responsavel_nome || "a definir")}</td><td data-l="Prazo">${fmtData(i.prazo)}</td><td data-l="Dias de atraso"><b>${diasAtraso(i)}</b></td><td data-l="Atualizado">${fmtData((i.atualizado_em || "").slice(0, 10)) }</td></tr>`; }).join("") || '<tr><td colspan="6">Nenhuma ação ou meta atrasada.</td></tr>';
   const sel = $("#rSec");
   if (!sel.options.length) { const us = [...new Set(I.map(i => uKey(i.secretaria)))].filter(Boolean).sort((a, b) => uNome(a).localeCompare(uNome(b)));
-    sel.innerHTML = us.map(u => `<option value="${u}">${esc(uNome(u))}</option>`).join(""); sel.value = (S.perfil && S.perfil.secretaria) || (us.includes("SSA") ? "SSA" : us[0]); sel.onchange = renderPri; }
+    sel.innerHTML = us.map(u => `<option value="${u}">${esc(uNome(u))}</option>`).join(""); sel.value = (S.perfil && uKey(S.perfil.secretaria)) || (us.includes("SSA") ? "SSA" : us[0]); sel.onchange = renderPri; }
   renderPri();
 }
 function renderPri() {
@@ -726,8 +751,9 @@ async function salvarEdicao(ev) {
   if (!comFilhas && $("#eSt").value === "concluido" && !$("#eEv").value.trim()) { $("#eErro").textContent = "Para marcar como Feito, registre a evidência (link ou descrição do documento)."; $("#eErro").hidden = false; return; }
   // Pai com filhas: status/percentual gravados ficam binários e válidos
   // (andamentoValido); o percentual exibido é calculado das filhas.
+  const evidenciaTxt = $("#eEv").value.trim();
   const statusSalvar = comFilhas
-    ? (i.status === "concluido" && i.tem_evidencia ? "concluido" : i.status === "suspenso" ? "suspenso" : "nao_iniciado")
+    ? (i.status === "concluido" && evidenciaTxt ? "concluido" : i.status === "suspenso" ? "suspenso" : "nao_iniciado")
     : $("#eSt").value;
   const latTxt = $("#eLat").value.trim(), lngTxt = $("#eLng").value.trim();
   const lat = latTxt === "" ? null : Number(latTxt), lng = lngTxt === "" ? null : Number(lngTxt);
@@ -736,7 +762,7 @@ async function salvarEdicao(ev) {
     $("#eErro").hidden = false; return; }
   const agora = new Date().toISOString(), pc = statusSalvar === "concluido" ? 100 : 0;
   const pub = { status: statusSalvar, percentual: pc,
-    tem_evidencia: comFilhas ? !!(i.tem_evidencia || $("#eEv").value.trim()) : !!$("#eEv").value.trim(), atualizado_em: agora,
+    tem_evidencia: !!evidenciaTxt, atualizado_em: agora,
     objetivo_publico: $("#eObjetivo").value.trim() || gerarObjetivoPublico(i),
     kpis: lerKpis(), valor_disponibilizado: $("#eValor").value === "" ? null : +$("#eValor").value,
     secretario_responsavel: $("#eSecretario").value.trim() || null, lat, lng };
@@ -746,15 +772,25 @@ async function salvarEdicao(ev) {
     pub.grupos = $("#eVis").value === "grupos"
       ? [...document.querySelectorAll("[data-grupo]:checked")].map(x => x.dataset.grupo)
         .concat($("#eGruposOutro").value.split(",").map(x => x.trim()).filter(Boolean)) : []; }
-  const priv = { evidencia: $("#eEv").value.trim() || null,
-    responsaveis: [...document.querySelectorAll("[data-resp]:checked")].map(x => x.dataset.resp) };
-  if (isAdmin()) Object.assign(priv, { prioridade: +$("#ePr").value || null, responsavel_nome: $("#eRn").value.trim() || null, responsavel_email: $("#eRe").value.trim() || null });
+  const priv = { evidencia: evidenciaTxt || null };
+  // A lista de responsáveis cadastrados só carrega para admin; secretaria
+  // salvando não pode zerar os responsáveis já gravados.
+  if (isAdmin()) Object.assign(priv, {
+    // Quem não está na lista renderizada (busca/falha de leitura) é preservado.
+    responsaveis: [...document.querySelectorAll("[data-resp]:checked")].map(x => x.dataset.resp)
+      .concat(((S.priv[i.id] || {}).responsaveis || [])
+        .filter(e => ![...document.querySelectorAll("[data-resp]")].some(x => x.dataset.resp === e))),
+    prioridade: +$("#ePr").value || null, responsavel_nome: $("#eRn").value.trim() || null, responsavel_email: $("#eRe").value.trim() || null });
   const hist = { data: agora, quem: S.user.email, mudanca: { ...pub, ...("prioridade" in priv ? { prioridade: priv.prioridade } : {}) }, nota: $("#eNt").value.trim() || null };
   try {
-    await fs.setDoc(fs.doc(db, "itens", i.id), pub, { merge: true });
-    await fs.setDoc(fs.doc(db, "itens_privado", i.id), priv, { merge: true });
-    // Trilha de auditoria só-acréscimo (regras impedem editar/apagar): data do servidor e autor.
-    await fs.addDoc(fs.collection(db, "itens_privado", i.id, "historico"), { ...hist, data: fs.serverTimestamp(), quem: S.user.email });
+    // Lote único: item + privado + histórico gravam ou nada grava (sem
+    // gravação parcial nem histórico duplicado ao tentar de novo).
+    const lote = fs.writeBatch(db);
+    lote.set(fs.doc(db, "itens", i.id), pub, { merge: true });
+    lote.set(fs.doc(db, "itens_privado", i.id), priv, { merge: true });
+    lote.set(fs.doc(fs.collection(db, "itens_privado", i.id, "historico")),
+      { ...hist, data: fs.serverTimestamp(), quem: S.user.email });
+    await lote.commit();
     avisar("Meta/ação atualizada", `${i.id} — ${i.titulo || ""} (${pub.status || ""})`, { email: S.user.email });
     Object.assign(i, pub); S.priv[i.id] = { ...(S.priv[i.id] || {}), ...priv };
     try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
@@ -768,6 +804,7 @@ async function criarSubacao(ev) {
   if (!pai || !fs) return;
   const titulo = $("#subNome").value.trim();
   if (!titulo) { $("#subErro").textContent = "Informe o título."; $("#subErro").hidden = false; return; }
+  if (!pai.secretaria) { $("#subErro").textContent = "A mãe está sem secretaria — corrija a mãe antes de criar a filha."; $("#subErro").hidden = false; return; }
   const nivel = pai.nivel === "meta" ? "acao" : "subacao";
   const id = (nivel === "acao" ? "AC-" : "SUB-") + Date.now().toString(36).toUpperCase();
   const agora = new Date().toISOString();
@@ -781,12 +818,15 @@ async function criarSubacao(ev) {
     visibilidade: visOf(pai), grupos: pai.grupos || [], lat: null, lng: null, criado_em: agora, atualizado_em: agora };
   novo.objetivo_publico = gerarObjetivoPublico(novo);
   try {
+    // Item primeiro, privado+histórico depois: as regras de itens_privado
+    // leem itens/{id} já gravado (get() não enxerga o mesmo lote), senão a
+    // secretaria recebia permission-denied ao criar ação/subação sua.
+    await fs.setDoc(fs.doc(db, "itens", id), novo);
     const lote = fs.writeBatch(db);
-    lote.set(fs.doc(db, "itens", id), novo);
     lote.set(fs.doc(db, "itens_privado", id), { responsavel_nome: $("#subResp").value.trim() || null, responsavel_email: null, prioridade: null, evidencia: null, responsaveis: [] });
-    await lote.commit();
-    await fs.addDoc(fs.collection(db, "itens_privado", id, "historico"),
+    lote.set(fs.doc(fs.collection(db, "itens_privado", id, "historico")),
       { data: fs.serverTimestamp(), quem: S.user.email, mudanca: { criado: true, nivel, pai: pai.id }, nota: nivel === "acao" ? "ação criada a partir da meta" : "subação criada a partir da ação" });
+    await lote.commit();
     avisar(nivel === "acao" ? "Ação criada" : "Subação criada", `${id} — ${titulo} (mãe ${pai.id})`, { email: S.user.email });
     S.itens.push({ id, ...novo }); S.priv[id] = { responsavel_nome: $("#subResp").value.trim() || null };
     try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}

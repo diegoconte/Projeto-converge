@@ -12,6 +12,9 @@
       var css = document.createElement("link");
       css.rel = "stylesheet";
       css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      // Sem o CSS o mapa abre quebrado: trata como falha e a tela mostra o
+      // aviso com a alternativa de digitar/colar a coordenada.
+      css.onerror = function () { promessa = null; reject(new Error("mapa não carregou (sem internet?)")); };
       document.head.appendChild(css);
       var js = document.createElement("script");
       js.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
@@ -31,19 +34,35 @@
     var lng = i && i.lng !== null && i.lng !== undefined && i.lng !== "" ? Number(i.lng) : NaN;
     return coordValida(lat, lng) ? [lat, lng] : null;
   }
-  // Aceita "lat, lng" colado do Google Maps/OSM.
+  // Aceita "lat, lng" colado do Google Maps/OSM e também vírgula decimal
+  // brasileira ("-27,101500, -53,400200" ou "-27,101500; -53,400200").
   function lerCoordenada(texto) {
-    var p = String(texto || "").trim().split(/[,;\s]+/).filter(Boolean).map(Number);
+    var t = String(texto || "").trim();
+    var m = t.match(/^(-?\d+)[.,](\d+)\s*[,;]\s*(-?\d+)[.,](\d+)$/);
+    if (m) {
+      var q = [Number(m[1] + "." + m[2]), Number(m[3] + "." + m[4])];
+      return coordValida(q[0], q[1]) ? q : null;
+    }
+    var p = t.split(/[,;\s]+/).filter(Boolean).map(Number);
     return p.length === 2 && coordValida(p[0], p[1]) ? p : null;
   }
 
   function base(el, centro, zoom) {
     el.innerHTML = "";
     var mapa = window.L.map(el, { scrollWheelZoom: false }).setView(centro || CENTRO, zoom || 13);
-    window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    var camada = window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
     }).addTo(mapa);
+    // Leaflet carregou mas os tiles não (rede/OSM): avisa em vez de mapa vazio.
+    camada.on("tileerror", function () {
+      if (el.querySelector(".mapa-sem-tiles")) return;
+      var aviso = document.createElement("div");
+      aviso.className = "mapa-sem-tiles";
+      aviso.textContent = "Mapa sem imagem agora (tiles do OpenStreetMap não carregaram). Os pinos e a coordenada digitada continuam valendo.";
+      aviso.style.cssText = "position:absolute;left:8px;right:8px;bottom:8px;z-index:1000;background:#fff8db;border:1px solid #d9a400;border-radius:8px;padding:6px 10px;font-size:13px";
+      el.appendChild(aviso);
+    });
     setTimeout(function () { mapa.invalidateSize(); }, 60);
     return mapa;
   }

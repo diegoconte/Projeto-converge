@@ -6,7 +6,7 @@
 // 2. quem decide de verdade são as regras do Firestore (firestore.rules):
 //    coleção `metas` só aceita leitura/escrita de admin. Sem claim, a
 //    gravação é recusada pelo servidor, mesmo chamando a API direto.
-import { irParaEntrada, ADMIN_EMAILS } from "./js/acesso.js";
+import { irParaEntrada, sair, ADMIN_EMAILS } from "./js/acesso.js";
 import { avisar } from "./js/alerta.js";
 import { carregarListas, selectHTML, ligarOutro, valorSelecionavel, gerarObjetivoPublico } from "./js/referencias.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -14,7 +14,7 @@ import {
   getAuth, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
-  getFirestore, collection, getDocs, addDoc, serverTimestamp, doc, getDoc, writeBatch,
+  getFirestore, collection, getDocs, serverTimestamp, doc, getDoc, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = s => document.querySelector(s);
@@ -22,7 +22,17 @@ const app = initializeApp(window.CONVERGE_FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-let usuarioAdmin = null;
+let usuarioAdmin = null, maesLancamento = [];
+// Mãe conforme o nível: ação só de meta, subação só de ação (senão nasce órfã
+// na árvore: meta_pai apontando para ação / acao_pai apontando para meta).
+function desenharMaes() {
+  const nivel = $("#meta-nivel").value;
+  $("#rotulo-pai").hidden = nivel === "meta";
+  const quer = nivel === "acao" ? "meta" : "acao";
+  $("#meta-pai").innerHTML = `<option value="">Sem mãe (avulsa no eixo)</option>` +
+    maesLancamento.filter(i => (i.nivel || "acao") === quer)
+      .map(i => `<option value="${i.id}" data-nivel="${i.nivel || "acao"}" data-eixo="${i.eixo || ""}" data-meta-pai="${i.meta_pai || ""}">${i.nivel === "meta" ? "Meta" : "Ação"} ${i.id} — ${String(i.titulo).slice(0, 70).replaceAll('"', "&quot;")}</option>`).join("");
+}
 
 function mostrarAcesso(texto) {
   $("#estado-acesso").textContent = texto;
@@ -71,14 +81,13 @@ async function carregarOpcoes() {
     $("#meta-eixo").innerHTML = `<option value="">Herdar do compromisso</option>` +
       eixos.map(e => `<option value="${e.id}">${e.id} · ${e.nome}</option>`).join("");
     const snap = await getDocs(collection(db, "itens"));
-    const maes = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.titulo && i.nivel !== "subacao");
-    $("#meta-pai").innerHTML = `<option value="">Sem mãe (avulsa no eixo)</option>` +
-      maes.sort((a, b) => String(a.id).localeCompare(String(b.id)))
-        .map(i => `<option value="${i.id}" data-nivel="${i.nivel || "acao"}">${i.nivel === "meta" ? "Meta" : "Ação"} ${i.id} — ${String(i.titulo).slice(0, 70)}</option>`).join("");
+    maesLancamento = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(i => i.titulo && i.nivel !== "subacao" && !i.teste)
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    desenharMaes();
   } catch (e) { console.info("Eixos/mães indisponíveis:", e.message); }
-  $("#meta-nivel").addEventListener("change", () => {
-    $("#rotulo-pai").hidden = $("#meta-nivel").value === "meta";
-  });
+  $("#meta-nivel").addEventListener("change", desenharMaes);
+  desenharMaes(); // nível inicial é ação: seletor de mãe já visível
   $("#meta-secretaria").innerHTML =
     `<option value="">Selecione a secretaria…</option>` +
     secretarias
@@ -96,7 +105,8 @@ onAuthStateChanged(auth, async usuario => {
   let perfilAdmin = false;
   try {
     const p = await getDoc(doc(db, "usuarios", usuario.email.toLowerCase()));
-    perfilAdmin = (usuario.emailVerified && ADMIN_EMAILS.includes(usuario.email.toLowerCase())) || (p.exists() && p.data().perfil === "admin");
+    perfilAdmin = ADMIN_EMAILS.includes(usuario.email.toLowerCase())
+      || (p.exists() && p.data().perfil === "admin" && (!p.data().status || p.data().status === "ativo"));
     var perfilAtual = p.exists() ? p.data().perfil : null;
   } catch (e) { console.info("Sem leitura do perfil:", e.message); }
   if (token.claims.admin === true || perfilAdmin) {
@@ -112,7 +122,7 @@ onAuthStateChanged(auth, async usuario => {
 });
 
 
-$("#sair").addEventListener("click", async () => { await signOut(auth); location.replace("entrada.html"); });
+$("#sair").addEventListener("click", () => sair()); // limpa marca e caches
 
 // Lançamento grava direto no ACOMPANHAMENTO (coleções itens + itens_privado), no mesmo
 // modelo dos 150 itens. Antes gravava em `metas`, que nenhuma tela lia (lote 023).
@@ -124,6 +134,18 @@ $("#form-meta").addEventListener("submit", async evento => {
   const codigo = compromisso.value, feito = $("#meta-status").value === "concluida";
   const evidencia = $("#meta-evidencia").value.trim();
   if (feito && !evidencia) { estado.textContent = "Para lançar como concluída, informe a evidência."; return; }
+  if (!codigo || !secretaria.value || !$("#meta-descricao").value.trim()) {
+    estado.textContent = "Informe compromisso, secretaria e título."; return; }
+  const nivel = $("#meta-nivel").value, paiSel = $("#meta-pai").selectedOptions[0];
+  const paiId = nivel === "meta" ? "" : $("#meta-pai").value;
+  if (paiId && paiSel?.dataset.nivel !== (nivel === "acao" ? "meta" : "acao")) {
+    estado.textContent = nivel === "acao" ? "A mãe de uma ação tem de ser uma meta." : "A mãe de uma subação tem de ser uma ação.";
+    return; }
+  const grupos = $("#meta-visibilidade").value === "grupos"
+    ? [...new Set([...document.querySelectorAll("[data-grupo]:checked")].map(x => x.dataset.grupo)
+        .concat($("#meta-grupos").value.split(",").map(x => x.trim()).filter(Boolean)))] : [];
+  if ($("#meta-visibilidade").value === "grupos" && !grupos.length) {
+    estado.textContent = "Visibilidade por grupos exige ao menos um grupo."; return; }
   $("#salvar-meta").disabled = true;
   estado.textContent = "Salvando no acompanhamento…";
   try {
@@ -135,19 +157,19 @@ $("#form-meta").addEventListener("submit", async evento => {
     const item = {
       origem: "lancamento", compromisso: codigo, titulo: $("#meta-descricao").value.trim(),
       secretaria: secretaria.value, corresponsaveis: [],
-      nivel: $("#meta-nivel").value,
-      meta_pai: $("#meta-nivel").value === "acao" && $("#meta-pai").value ? $("#meta-pai").value : null,
-      acao_pai: $("#meta-nivel").value === "subacao" && $("#meta-pai").value ? $("#meta-pai").value : null,
-      eixo: $("#meta-eixo").value || pgd.eixo || null, indicadores: (cd.indicadores || []).map(x => String(x).split(" ")[0]),
+      nivel,
+      meta_pai: nivel === "acao" && paiId ? paiId : nivel === "subacao" && paiId ? (paiSel.dataset.metaPai || null) : null,
+      acao_pai: nivel === "subacao" && paiId ? paiId : null,
+      eixo: $("#meta-eixo").value || paiSel?.dataset.eixo || pgd.eixo || null, indicadores: (cd.indicadores || []).map(x => String(x).split(" ")[0]),
       ods: cd.ods ?? pgd.ods ?? [], ods_status: "proposta", prazo: $("#meta-prazo").value || null,
-      status: feito ? "concluido" : "nao_iniciado", percentual: feito ? 100 : 0, tem_evidencia: !!evidencia,
-      teste: false, observacao: $("#meta-observacoes").value.trim() || null, atualizado_em: agora, criado_em: agora,
+      // Evidência esperada (não feita) não é evidência registrada.
+      status: feito ? "concluido" : "nao_iniciado", percentual: feito ? 100 : 0, tem_evidencia: feito && !!evidencia,
+      teste: false, observacao: [$("#meta-observacoes").value.trim(),
+        !feito && evidencia ? "Evidência esperada: " + evidencia : ""].filter(Boolean).join(" ") || null, atualizado_em: agora, criado_em: agora,
       valor_disponibilizado: $("#meta-valor").value === "" ? null : +$("#meta-valor").value,
       secretario_responsavel: $("#meta-secretario").value.trim() || null,
       visibilidade: $("#meta-visibilidade").value,
-      grupos: $("#meta-visibilidade").value === "grupos"
-        ? [...document.querySelectorAll("[data-grupo]:checked")].map(x => x.dataset.grupo)
-          .concat($("#meta-grupos").value.split(",").map(x => x.trim()).filter(Boolean)) : [],
+      grupos,
       kpis: $("#meta-kpi-nome").value.trim() ? [{ nome: $("#meta-kpi-nome").value.trim(),
         unidade: valorSelecionavel($("#rot-kpi-unidade")),
         linha_base: $("#meta-kpi-base").value === "" ? null : +$("#meta-kpi-base").value,
@@ -158,12 +180,12 @@ $("#form-meta").addEventListener("submit", async evento => {
     item.objetivo_publico = gerarObjetivoPublico(item); // finalidade pública, nunca o prêmio
     const lote = writeBatch(db);
     lote.set(doc(db, "itens", id), item);
-    lote.set(doc(db, "itens_privado", id), { responsavel_nome: $("#meta-responsavel").value.trim() || null, responsavel_email: null, prioridade: null, evidencia: evidencia || null });
+    lote.set(doc(db, "itens_privado", id), { responsavel_nome: $("#meta-responsavel").value.trim() || null, responsavel_email: null, prioridade: null, evidencia: feito ? evidencia : null, responsaveis: [] });
+    lote.set(doc(collection(db, "itens_privado", id, "historico")), { data: serverTimestamp(), quem: usuarioAdmin.email, mudanca: { criado: true, status: item.status }, nota: "lançado por lancamento.html" });
     await lote.commit();
-    await addDoc(collection(db, "itens_privado", id, "historico"), { data: serverTimestamp(), quem: usuarioAdmin.email, mudanca: { criado: true, status: item.status }, nota: "lançado por lancamento.html" });
     avisar("Meta/ação lançada", `${id} ligado ao compromisso ${codigo}`, { email: usuarioAdmin.email });
     estado.textContent = `Lançado no acompanhamento como ${id}, ligado ao compromisso ${codigo}.`;
-    evento.target.reset();
+    evento.target.reset(); desenharMaes();
   } catch (e) {
     estado.textContent = e.code === "permission-denied"
       ? "O Firestore recusou a gravação (sem permissão). Confira o perfil admin em usuarios/{e-mail} e as regras publicadas."

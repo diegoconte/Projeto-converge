@@ -23,7 +23,12 @@ if (!new URLSearchParams(location.search).has("gestao") && !["#vRes", "#vPlano"]
 // até o Firebase confirmar login+perfil (a marca sozinha não libera dado).
 try{var __p=location.pathname.split("/").pop()||"index.html";
 if(!localStorage.getItem("converge-sessao"))location.replace("entrada.html?voltar="+encodeURIComponent(__p+location.search+location.hash));
-else document.documentElement.classList.add("aguardando-acesso");}
+else{document.documentElement.classList.add("aguardando-acesso");
+setTimeout(function(){if(document.documentElement.classList.contains("aguardando-acesso")){
+document.documentElement.classList.remove("aguardando-acesso");
+var p=document.createElement("p");p.setAttribute("role","alert");p.style.margin="16px";
+p.innerHTML="<strong>Não consegui conferir o acesso</strong> (o Firebase demorou ou falhou). Recarregue a página ou volte à <a href=\"entrada.html\">página de entrada</a>.";
+if(document.body)document.body.prepend(p);}},12000);}}
 catch(e){location.replace("entrada.html");}
 </script>
 <style>html.aguardando-acesso body{visibility:hidden}</style>

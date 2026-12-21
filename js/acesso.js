@@ -34,9 +34,20 @@ export async function sessao() {
     const d = await fsM.getDoc(fsM.doc(db, "usuarios", (user.email || "").toLowerCase()));
     perfil = d.exists() ? d.data() : null;
   } catch (e) { console.info("Sem leitura do perfil:", e.message); }
-  const adminEmail = ADMIN_EMAILS.includes((user.email || "").toLowerCase()); // Diego nunca fica fora; regras do Firestore seguem exigindo e-mail verificado para escrita
-  const papel = adminEmail || perfil?.perfil === "admin" ? "admin"
-    : PAPEIS.includes(perfil?.perfil) ? perfil.perfil : null;
+  const adminEmail = ADMIN_EMAILS.includes((user.email || "").toLowerCase()); // Diego nunca fica fora
+  // Status manda junto com o perfil (mesma regra do firestore.rules):
+  // aguardando/recusado/desativado não acessa; sem status = cadastro antigo.
+  const ativo = !perfil?.status || perfil.status === "ativo";
+  const papel = adminEmail ? "admin"
+    : ativo && PAPEIS.includes(perfil?.perfil) ? perfil.perfil : null;
+  // Troca de conta no mesmo navegador sem passar pelo Sair: cache do usuário
+  // anterior (itens de grupos/privado) não pode aparecer para o próximo.
+  try {
+    const anterior = localStorage.getItem("converge-usuario");
+    const atual = (user.email || "").toLowerCase();
+    if (anterior && anterior !== atual) limparCaches();
+    localStorage.setItem("converge-usuario", atual);
+  } catch (e) {}
   try { if (papel) localStorage.setItem("converge-sessao", papel);
         else localStorage.removeItem("converge-sessao"); } catch (e) {}
   return { user, perfil, papel };
@@ -49,8 +60,27 @@ export function irParaEntrada(voltar) {
 
 // Páginas internas: sem login, volta para a entrada. Com login mas sem perfil,
 // devolve a sessão com papel null para a página mostrar "sem acesso" (sem loop).
+function limparCaches() {
+  try {
+    localStorage.removeItem("converge-cache-v4");
+    localStorage.removeItem("converge-acomp-v4");
+    Object.keys(sessionStorage).filter(k => k.startsWith("converge-metas"))
+      .forEach(k => sessionStorage.removeItem(k));
+  } catch (e) {}
+}
+
 export async function exigirLogin() {
-  const s = await sessao();
+  let s;
+  try { s = await sessao(); }
+  catch (e) {
+    // Firebase/CDN fora do ar: nunca deixar a página oculta para sempre.
+    document.documentElement.classList.remove("aguardando-acesso");
+    document.body.insertAdjacentHTML("afterbegin",
+      '<p style="margin:16px" role="alert"><strong>Não consegui conferir o acesso</strong> ' +
+      '(conexão com o Firebase falhou). Recarregue a página ou volte à ' +
+      '<a href="entrada.html">página de entrada</a>.</p>');
+    return null;
+  }
   if (!s.user) { irParaEntrada(); return null; }
   document.documentElement.classList.remove("aguardando-acesso");
   return s;
@@ -61,10 +91,9 @@ export async function sair() {
   // Não deixa dado restrito em cache para o próximo usuário do mesmo navegador.
   try {
     localStorage.removeItem("converge-sessao");
-    localStorage.removeItem("converge-cache-v4");
-    localStorage.removeItem("converge-acomp-v4");
-    Object.keys(sessionStorage).filter(k => k.startsWith("converge-metas")).forEach(k => sessionStorage.removeItem(k));
+    localStorage.removeItem("converge-usuario");
   } catch (e) {}
+  limparCaches();
   await authM.signOut(au);
   location.replace("entrada.html");
 }

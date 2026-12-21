@@ -615,7 +615,8 @@ const seloPlano = i => i && i.origem === "plano_governo"
 
 const M = { itens: null, eixos: [], ods: [], lido: null, erro: null };
 const TTL_METAS = 15 * 60 * 1000;
-const cacheMetas = () => "converge-metas-v3-" + (window.CONVERGE_PAPEL || "sem-acesso"); // cache por perfil: privado não vaza p/ outro usuário
+const cacheMetas = () => "converge-metas-v4-" + (window.CONVERGE_PAPEL || "sem-acesso")
+  + "-" + [...(window.CONVERGE_GRUPOS || [])].sort().join(","); // cache por perfil+grupos: item de grupo não vaza p/ outro usuário
 async function carregarMetas() {
   if (M.itens) return;
   try {
@@ -628,11 +629,20 @@ async function carregarMetas() {
     import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js")]);
   const app = getApps().length ? getApps()[0] : initializeApp(config);
   const db = fs.getFirestore(app);
-  const veTudo = ["admin", "visualizador"].includes(window.CONVERGE_PAPEL);
   const lerItens = async () => {
-    if (veTudo) { try { return await fs.getDocs(fs.collection(db, "itens")); }
-      catch (e) { console.info("Sem leitura completa das metas e ações; lendo as públicas:", e.message); } }
-    return fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("visibilidade", "==", "publico")));
+    // Coleção inteira primeiro: item antigo sem campo visibilidade é público
+    // pelas regras, mas some numa consulta visibilidade=="publico" (era o que
+    // acontecia com a secretaria: index sem metas). Se houver item
+    // privado/de grupo alheio, a lista é negada e cai para as consultas.
+    try { return await fs.getDocs(fs.collection(db, "itens")); }
+    catch (e) { console.info("Sem leitura completa das metas e ações; lendo públicas e dos meus grupos:", e.message); }
+    const partes = [await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("visibilidade", "==", "publico")))];
+    const grupos = (window.CONVERGE_GRUPOS || []).slice(0, 10);
+    if (grupos.length) try {
+      partes.push(await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("grupos", "array-contains-any", grupos))));
+    } catch (e) { console.info("Itens de grupos indisponíveis:", e.message); }
+    const vistos = new Map(); partes.forEach(p => p.docs.forEach(d => vistos.set(d.id, d)));
+    return { docs: [...vistos.values()] };
   };
   const [snap, cfg] = await Promise.all([lerItens(), fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
   M.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }))
@@ -665,14 +675,19 @@ function arvore(filtro = () => true) {
   const conhecidos = new Set(M.eixos.map(e => e.id));
   const eixos = [...M.eixos, ...[...new Set(I.map(i => i.eixo || "SEM"))].filter(id => !conhecidos.has(id)).map(id => ({ id, nome: id === "SEM" ? "Sem eixo definido" : "Eixo " + id, pilares: "" }))];
   return eixos.map(e => {
-    const doEixo = I.filter(i => (i.eixo || "SEM") === e.id);
     const metas = [];
     // meta entra se ela ou alguma ação dela passa no filtro
     M.itens.filter(i => i.nivel === "meta" && (i.eixo || "SEM") === e.id).forEach(m => {
-      const acoes = I.filter(a => a.meta_pai === m.id && a.nivel !== "subacao"); // filha vale mesmo se eixo gravado divergir da meta (admin idem)
+      // Filha vale mesmo se eixo gravado divergir da meta (admin idem); ação
+      // também entra quando só a subação dela passa no recorte (sec/ODS).
+      const acoes = M.itens.filter(a => a.meta_pai === m.id && a.nivel !== "subacao"
+        && (filtro(a) || mFilhas(a).some(filtro)));
       if (filtro(m) || acoes.length) metas.push({ id: m.id, tipo: "meta", item: m, titulo: m.titulo, acoes });
     });
-    const soltos = doEixo.filter(i => i.nivel !== "meta" && i.nivel !== "subacao" && !(i.meta_pai && porId[i.meta_pai]?.nivel === "meta"));
+    const soltos = M.itens.filter(i => (i.eixo || "SEM") === e.id && i.nivel !== "meta"
+      && (filtro(i) || mFilhas(i).some(filtro))
+      && !(i.meta_pai && porId[i.meta_pai]?.nivel === "meta")
+      && (i.nivel !== "subacao" || !porId[i.acao_pai] || porId[i.acao_pai].nivel === "meta")); // subação órfã não some da árvore
     const grupos = {};
     soltos.forEach(i => { const k = i.compromisso ? "PG-AREA-" + String(i.compromisso).split(".")[0] : "OUTROS"; (grupos[k] = grupos[k] || []).push(i); });
     Object.entries(grupos).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })).forEach(([k, acoes]) => metas.push({
@@ -748,7 +763,7 @@ function graficoLinhaSel(titulo, sub, rotulos, series) {
 }
 function graficoSelecao(folhasItem, prazoFallback, eixoId) {
   const folhas = [...new Map((folhasItem || []).map(i => [i.id, i])).values()];
-  const total = [...new Map(mFolhas(M.itens.filter(i => !i.meta_pai && !i.acao_pai)).map(i => [i.id, i])).values()];
+  const total = M.itens.filter(i => !mFilhas(i).length); // folhas da base, órfã incluída (igual à gestão)
   const feitas = folhas.filter(mFeito).length;
   const prazoDe = i => gMesDe(i.prazo) || gMesDe(prazoFallback);
   const comPrazo = folhas.filter(i => prazoDe(i));
@@ -804,13 +819,13 @@ const cardNav = (href, comp, tit, extra = "", estilo = "") =>
 function cardsEixos(A, base) {
   return `<div class="grade-cartoes eixos-grade">${A.map(x => { const u = x.metas.flatMap(unidadesDe);
     return cardNav(`${base}/${enc(x.id)}`, x.id === "SEM" ? "—" : "Eixo " + x.id.replace("E", ""), x.nome,
-      `<p>${x.metas.length} metas · ${u.length} ações</p>${barraM(u)}<div class="ods-linha">${odsChips(odsUniao(x.metas.flatMap(mm => [mm.item, ...mm.acoes].filter(Boolean))))}</div>`, estiloEixo(x.id)); }).join("")
+      `<p>${x.metas.length} metas/grupos · ${u.length} entregas-folha</p>${barraM(u)}<div class="ods-linha">${odsChips(odsUniao(x.metas.flatMap(mm => [mm.item, ...mFolhas(mm.acoes)].filter(Boolean))))}</div>`, estiloEixo(x.id)); }).join("")
     || "<p>Nenhum eixo com metas neste recorte.</p>"}</div>`;
 }
 function cardsMetas(e, base) {
   return `<div class="grade-cartoes">${e.metas.map(x => { const u = unidadesDe(x);
     return cardNav(`${base}/${enc(x.id)}`, x.tipo === "grupo" ? "Compromissos agrupados por área" : "Meta " + x.id.replace(/^PR-|^PG-/, ""), x.titulo,
-      `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " entregas-folha"}</p>${x.item ? `<div class="barra"><i style="width:${mPct(x.item)}%"></i></div><p class="detalhe">${mAndamentoTxt(x.item)}</p>` : barraM(u)}<div class="ods-linha">${odsChips(odsUniao([x.item, ...x.acoes].filter(Boolean)))}</div>`, estiloEixo(e.id)); }).join("")
+      `${seloPlano(x.item)}<p>${x.semAcoes ? "meta sem ações cadastradas" : u.length + " entregas-folha"}</p>${x.item ? `<div class="barra"><i style="width:${mPct(x.item)}%"></i></div><p class="detalhe">${mAndamentoTxt(x.item)}</p>` : barraM(u)}<div class="ods-linha">${odsChips(odsUniao([x.item, ...mFolhas(x.acoes)].filter(Boolean)))}</div>`, estiloEixo(e.id)); }).join("")
     || "<p>Nenhuma meta neste eixo neste recorte.</p>"}</div>`;
 }
 function listaAcoes(acoes, base) {
@@ -843,7 +858,8 @@ function buscaHTML() {
       <select id="ap-sec"><option value="">Secretaria: todas</option>${secs.map(u => `<option value="${esc(u)}">${esc(nomeUnidade(u))}</option>`).join("")}</select>
       <select id="ap-origem"><option value="">Origem: todas</option>
         <option value="plano_governo">Pactuada no Plano de Governo</option>
-        <option value="premio_igma">Metodologia IGMA (indicadores)</option></select>
+        <option value="premio_igma">Metodologia IGMA (indicadores)</option>
+        <option value="lancamento">Lançada no sistema</option></select>
       <select id="ap-ods"><option value="">ODS: todas</option>${Object.keys(contOds).sort((a, b) => a - b).map(n => `<option value="${n}">ODS ${n}</option>`).join("")}</select>
       <select id="ap-status"><option value="">Status: todos</option>
         <option value="feito">Feito</option><option value="parcial">Parcial (com %)</option><option value="nao">Não feito</option>
@@ -861,7 +877,9 @@ function ligarBusca() {
       $("#ap-lista").innerHTML = `<p class="ajuda">Digite ou escolha um filtro para ver as metas, ações e subações.</p>`; return;
     }
     const r = M.itens.filter(i => {
-      const alvo = norm([i.id, i.titulo, i.entregavel, objetivoPublicoDe(i), nomeUnidade(i.secretaria),
+      const alvo = norm([i.id, i.titulo, i.entregavel, objetivoPublicoDe(i), i.compromisso,
+        i.secretaria, nomeUnidade(i.secretaria), (i.corresponsaveis || []).join(" "),
+        i.secretario_responsavel, i.origem, {meta:"meta",acao:"acao",subacao:"subacao"}[i.nivel] || "acao",
         i.eixo, (i.indicadores || []).join(" "), (i.ods || []).map(n => "ods " + n).join(" ")].join(" "));
       return q.every(t => alvo.includes(t)) && (!f.e || i.eixo === f.e)
         && (!f.s || secCod(i) === f.s) && (!f.o || i.origem === f.o)
@@ -895,7 +913,7 @@ async function vMetas() {
   const B = $("#metasBloco"), raiz = [["Eixos, metas e ações", "#tmetas"]];
 
   if (!partes.length) { // nível 0: só os caminhos, página curta
-    const folhas = [...new Set(mFolhas(M.itens.filter(i => !i.meta_pai && !i.acao_pai)))];
+    const folhas = M.itens.filter(i => !mFilhas(i).length);
     const conc = folhas.filter(mFeito).length;
     B.innerHTML = migalhasGen([["Eixos, metas e ações", null]]) + `
       <p class="texto-largo">${M.itens.length} itens acompanhados (${M.itens.filter(i=>i.nivel==="meta").length} metas · ${M.itens.filter(i=>i.nivel!=="meta"&&i.nivel!=="subacao").length} ações · ${M.itens.filter(i=>i.nivel==="subacao").length} subações) · ${conc}/${folhas.length} entregas feitas (${folhas.length ? Math.round(conc / folhas.length * 100) : 0}%). Escolha como ampliar:</p>
@@ -922,7 +940,7 @@ async function vMetas() {
         .sort((a, b) => nomeUnidade(a).localeCompare(nomeUnidade(b)));
       B.innerHTML = migalhasGen([...raiz, ["Por secretaria", null]]) + `<h3>Secretarias</h3>
         <div class="grade-cartoes">${secs.map(u => { const x = M.itens.filter(i => secCod(i) === u);
-          const f = [...new Set(mFolhas(x.filter(i => !i.meta_pai && !i.acao_pai)))];
+          const f = x.filter(i => !mFilhas(i).length); // folha conta na secretaria dela, não na da mãe
           return cardNav(`#tmetas/sec/${enc(u)}`, "Secretaria", nomeUnidade(u),
             `<p>${x.filter(i => i.nivel === "meta").length} metas · ${x.filter(i => i.nivel !== "meta").length} ações e subações</p>${barraM(f)}`); }).join("")}</div>` + rodape;
       return;
@@ -1058,6 +1076,7 @@ document.addEventListener("click", ev => {
     return;
   }
   window.CONVERGE_PAPEL = s.papel;
+  window.CONVERGE_GRUPOS = (s.perfil && s.perfil.grupos) || [];
   const quem = document.querySelector("#cabecalho-quem");
   if (quem) quem.textContent = `${s.user.email} · ${{ admin: "gestão", visualizador: "visualização", secretaria: "secretaria" }[s.papel]}`;
   const sair = document.querySelector("#acao-sair");
