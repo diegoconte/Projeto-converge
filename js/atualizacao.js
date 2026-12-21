@@ -104,7 +104,7 @@ function kpiHTML(i) {
 
 // ---------- dados ----------
 async function carregar() {
-  const { fs, db } = S.fb;
+  const { fsM: fs, db } = S.fb;
   await P.carregarAuditoriaNoticias(); // notícia RETRO fora da auditoria não exibe
   const [secSnap, cfgSnap] = await Promise.all([
     fs.getDocs(fs.collection(db, "secretarias")),
@@ -215,7 +215,7 @@ async function salvarAndamento(form) {
     return falhar("Para marcar Feito, registre a evidência (campo vermelho).");
   if (status === "concluido" && !data)
     return falhar("Para marcar Feito, informe a data de conclusão (campo vermelho).");
-  const { fs, db } = S.fb;
+  const { fsM: fs, db } = S.fb;
   const agora = new Date().toISOString();
   const pub = { status, percentual: status === "concluido" ? 100 : 0,
     tem_evidencia: !!evidencia, data_conclusao: status === "concluido" ? data : null,
