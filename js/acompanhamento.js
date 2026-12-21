@@ -647,11 +647,15 @@ async function abrirDetalhe(id) {
       <span><b>Prazo:</b> ${fmtData(i.prazo)}</span>
       <span><b>Prospecção de conclusão:</b> ${esc(prosp)}</span>
       <span><b>Valor disponibilizado:</b> ${fmtValor(i.valor_disponibilizado)}</span>
+      ${i.valor_investido != null ? `<span><b>Valor investido:</b> ${fmtValor(i.valor_investido)}</span>` : ""}
+      ${i.referencia_empenho ? `<span><b>Empenho:</b> ${esc(i.referencia_empenho)}</span>` : ""}
+      ${i.data_conclusao ? `<span><b>Data de conclusão:</b> ${fmtData(i.data_conclusao)}</span>` : ""}
+      ${i.link_noticia ? `<span><b>Notícia:</b> <a href="${esc(i.link_noticia)}" target="_blank" rel="noopener">abrir notícia da entrega</a></span>` : ""}
       <span><b>Setor responsável:</b> ${esc(uNome(uKey(i.secretaria)))}${(i.corresponsaveis || []).length ? " · corresponsáveis: " + i.corresponsaveis.map(u => esc(uCurto(u))).join(", ") : ""}</span>
       <span><b>Secretário responsável:</b> ${ouDef(i.secretario_responsavel)}</span>
       <span><b>Responsáveis:</b> ${resp.length ? resp.map(esc).join(", ") : "a definir"}</span>
       <span><b>Compromisso:</b> ${ouDef(i.compromisso)}</span>
-      <span><b>Localização:</b> ${window.ConvergeMapa?.coordDoItem(i) ? esc(i.lat + ", " + i.lng) : "sem coordenada marcada"}</span>
+      <span><b>Localização:</b> ${window.ConvergeMapa?.coordDoItem(i) ? esc(i.lat + ", " + i.lng) + (i.gps_padrao ? " (padrão da Prefeitura)" : "") : "sem coordenada marcada"}</span>
       <span><b>Indicadores IGMA:</b> ${(i.indicadores || []).length ? i.indicadores.map(c => `<button type="button" class="link-botao" data-indicador="${esc(c)}" title="Ver gráfico do indicador">${esc(c)}</button>`).join(", ") : "a definir"}</span>
     </div>
     ${filhas.length ? `<h4>${i.nivel === "meta" ? "Ações desta meta" : "Subações desta ação"}</h4><ul>${filhas.map(f => `<li><a href="#" data-det-link="${esc(f.id)}"><b>${esc(f.id)}</b> ${esc(f.titulo)}</a> — ${andamentoTxt(f)}</li>`).join("")}</ul>` : ""}

@@ -1022,7 +1022,10 @@ function fichaHTML(i) {
       <dt>Última atualização</dt><dd>${mData(i.atualizado_em)}</dd>
       <dt>Setor responsável</dt><dd>${chip(nomeUnidade(i.secretaria))}${(i.corresponsaveis || []).length ? ` · corresponsáveis: ${i.corresponsaveis.map(u => esc(nomeUnidade(u))).join(", ")}` : ""}</dd>
       <dt>Responsável</dt><dd>${mDef(i.secretario_responsavel)}</dd>
-      <dt>Evidência</dt><dd>${i.tem_evidencia ? "registrada" : "não registrada"}</dd>
+      <dt>Evidência</dt><dd>${i.tem_evidencia ? "registrada" : "não registrada"}${i.link_noticia ? `<br><a href="${esc(i.link_noticia)}" target="_blank" rel="noopener">Notícia da entrega</a>` : ""}</dd>
+      ${i.valor_investido != null ? `<dt>Valor investido</dt><dd>${mValor(i.valor_investido)}${i.referencia_empenho ? `<br><span class="ajuda">Empenho: ${esc(i.referencia_empenho)}</span>` : ""}</dd>` : ""}
+      ${i.data_conclusao ? `<dt>Data de conclusão</dt><dd>${mData(i.data_conclusao)}</dd>` : ""}
+      ${i.lat != null && i.lng != null ? `<dt>Localização</dt><dd>${esc(i.lat + ", " + i.lng)}${i.gps_padrao ? ' <span class="ajuda">(coordenada padrão da Prefeitura)</span>' : ""}</dd>` : ""}
       <dt>ODS</dt><dd>${odsLista.length ? odsLista.map(n => `<span class="ods-chip ods-${n}">${odsN(n)}</span>`).join(" ") : "sem ODS (sem relação clara)"}${i.nivel === "meta" && filhas.length ? '<br><span class="ajuda">Meta: soma das ODS das suas ações.</span>' : ""}</dd>
     </dl>
     ${graficoSelecao(mFolhas([i]), i.prazo, i.eixo)}
