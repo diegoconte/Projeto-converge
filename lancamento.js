@@ -67,11 +67,19 @@ async function carregarOpcoes() {
       `${c.codigo} — ${c.titulo ?? ""}</option>`).join("");
   // Selecionáveis: listas de referência (config/listas ou padrão embutido), eixos, mães.
   const listas = await carregarListas({ getDoc, doc }, db);
-  $("#rot-kpi-unidade").innerHTML = "KPI — unidade " + selectHTML(listas.unidades_medida, "%", 'id="meta-kpi-unidade"');
-  $("#rot-kpi-fonte").innerHTML = "KPI — fonte " + selectHTML(listas.fontes, "", 'id="meta-kpi-fonte"');
-  $("#rot-kpi-periodicidade").innerHTML = "KPI — periodicidade " + selectHTML(listas.periodicidades, "", 'id="meta-kpi-periodicidade"');
+  // KPI padrão: só seleção entre cadastrados em Cadastros; variáveis automáticas.
+  const kpisCad = (listas.indicadores_kpi_detalhe || []).filter(k => k.nome);
+  window.__kpisCadastrados = kpisCad;
+  $("#meta-kpi-nome").innerHTML = `<option value="">— sem KPI —</option>` + kpisCad.map(k =>
+    `<option value="${k.nome.replaceAll('"', "&quot;")}">${k.nome}</option>`).join("");
+  $("#meta-kpi-nome").addEventListener("change", ev => {
+    const c = kpisCad.find(k => k.nome === ev.target.value);
+    $("#meta-kpi-vars").textContent = c
+      ? ([c.unidade, c.fonte, c.periodicidade, c.variaveis].filter(Boolean).join(" · ")
+        || "sem unidade/fonte/periodicidade no cadastro")
+      : "unidade, fonte, periodicidade e variáveis vêm do cadastro";
+  });
   ligarOutro($("#form-meta"));
-  $("#dl-kpis").innerHTML = (listas.indicadores_kpi || []).map(n => `<option value="${n.replaceAll('"', "&quot;")}">`).join("");
   $("#dl-secretarios").innerHTML = (listas.secretarios || []).map(n => `<option value="${String(n).replaceAll('"', "&quot;")}">`).join("");
   $("#meta-grupos-lista").innerHTML = (listas.grupos || []).map(g =>
     `<label><input type="checkbox" data-grupo="${g}"> ${g}</label>`).join(" ");
@@ -170,12 +178,13 @@ $("#form-meta").addEventListener("submit", async evento => {
       secretario_responsavel: $("#meta-secretario").value.trim() || null,
       visibilidade: $("#meta-visibilidade").value,
       grupos,
-      kpis: $("#meta-kpi-nome").value.trim() ? [{ nome: $("#meta-kpi-nome").value.trim(),
-        unidade: valorSelecionavel($("#rot-kpi-unidade")),
-        linha_base: $("#meta-kpi-base").value === "" ? null : +$("#meta-kpi-base").value,
-        meta: $("#meta-kpi-meta").value === "" ? null : +$("#meta-kpi-meta").value,
-        valor_atual: null, fonte: valorSelecionavel($("#rot-kpi-fonte")),
-        periodicidade: valorSelecionavel($("#rot-kpi-periodicidade")) }] : [],
+      kpis: (() => { const c = (window.__kpisCadastrados || [])
+          .find(k => k.nome === $("#meta-kpi-nome").value);
+        return c ? [{ nome: c.nome, unidade: c.unidade || null, fonte: c.fonte || null,
+          periodicidade: c.periodicidade || null, variaveis: c.variaveis || null,
+          linha_base: $("#meta-kpi-base").value === "" ? null : +$("#meta-kpi-base").value,
+          meta: $("#meta-kpi-meta").value === "" ? null : +$("#meta-kpi-meta").value,
+          valor_atual: null }] : []; })(),
     };
     item.objetivo_publico = gerarObjetivoPublico(item); // finalidade pública, nunca o prêmio
     const lote = writeBatch(db);

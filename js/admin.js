@@ -82,6 +82,7 @@ async function cadCarregar() {
   for (const k of Object.keys(CAD)) if (!CAD[k].kpi && !CAD[k].pessoa)
     cadListas[k] = (cadListas[k] || []).map(nomeDe).filter(Boolean);
   cadRender(); cadUsuarios(); cadSolicitacoes();
+  if (typeof metasAdmin !== "undefined" && metasAdmin.itens?.length) metasAdminRender(); // KPI selecionável chega depois da lista
 }
 function cadFormHTML() {
   const tipo = $("#cadTipo").value, e = cadEditando >= 0 ? cadListas[tipo][cadEditando] : null;
@@ -91,7 +92,8 @@ function cadFormHTML() {
   return `<label>Nome <input id="cadNome" required value="${v("nome")}" placeholder="novo registro"></label>` +
     (CAD[tipo].kpi ? `<label>Unidade ${sel("cadUnidade", cadListas.unidades_medida, e?.unidade)}</label>
       <label>Fonte ${sel("cadFonte", cadListas.fontes, e?.fonte)}</label>
-      <label>Periodicidade ${sel("cadPeriod", cadListas.periodicidades, e?.periodicidade)}</label>` : "") +
+      <label>Periodicidade ${sel("cadPeriod", cadListas.periodicidades, e?.periodicidade)}</label>
+      <label class="larga">Variáveis relacionadas <input id="cadVariaveis" value="${v("variaveis")}" placeholder="ex.: alunos matriculados, escolas da rede"></label>` : "") +
     (CAD[tipo].pessoa ? `<label>E-mail <input id="cadEmail" type="email" value="${v("email")}"></label>
       <label>Telefone <input id="cadTelefone" value="${v("telefone")}"></label>
       <label>Secretaria (código) <input id="cadSecretaria" value="${v("secretaria")}" placeholder="SSA, SED…"></label>
@@ -107,7 +109,7 @@ function cadRender() {
   const itens = cadListas[tipo].map((x, i) => [x, i])
     .filter(([x]) => !q || JSON.stringify(x).toLowerCase().includes(q));
   $("#cadLista").innerHTML = itens.map(([x, i]) => `<div class="cad-item"><span><b>${escC(nomeDe(x))}</b>${
-    CAD[tipo].kpi ? `<small>${escC([x.unidade, x.fonte, x.periodicidade].filter(Boolean).join(" · ") || "sem unidade/fonte/periodicidade")}</small>` : CAD[tipo].pessoa ? `<small>${escC([x.email, x.telefone, x.secretaria, x.funcao].filter(Boolean).join(" · ") || "sem e-mail/telefone/secretaria")}</small>` : ""}</span>
+    CAD[tipo].kpi ? `<small>${escC([x.unidade, x.fonte, x.periodicidade, x.variaveis].filter(Boolean).join(" · ") || "sem unidade/fonte/periodicidade")}</small>` : CAD[tipo].pessoa ? `<small>${escC([x.email, x.telefone, x.secretaria, x.funcao].filter(Boolean).join(" · ") || "sem e-mail/telefone/secretaria")}</small>` : ""}</span>
     <span><button class="btn ghost" data-cad-ed="${i}">Editar</button>
     <button class="btn ghost" data-cad-ex="${i}">Excluir</button></span></div>`).join("")
     || '<p class="small">Nenhum registro. Adicione pelo formulário acima.</p>';
@@ -142,7 +144,8 @@ $("#cadForm").addEventListener("submit", async e => {
   e.preventDefault();
   const tipo = $("#cadTipo").value, nome = $("#cadNome").value.trim(); if (!nome) return;
   const reg = CAD[tipo].kpi
-    ? { nome, unidade: $("#cadUnidade").value, fonte: $("#cadFonte").value, periodicidade: $("#cadPeriod").value }
+    ? { nome, unidade: $("#cadUnidade").value, fonte: $("#cadFonte").value, periodicidade: $("#cadPeriod").value,
+        variaveis: $("#cadVariaveis")?.value.trim() || "" }
     : CAD[tipo].pessoa
     ? { nome, email: $("#cadEmail").value.trim().toLowerCase(), telefone: $("#cadTelefone").value.trim(),
         secretaria: $("#cadSecretaria").value.trim().toUpperCase(), funcao: $("#cadFuncao").value.trim() }
@@ -628,6 +631,25 @@ function metasVisiveis() {
   return vis;
 }
 
+// KPI padrão (Diego 21/12/2026): KPI só nasce em Cadastros; na edição da
+// meta/ação/subação é só seleção entre cadastrados, sem digitar nome novo.
+// Unidade/fonte/periodicidade/variáveis vêm do cadastro; linha de base,
+// meta e valor atual continuam por item.
+const kpisCadastrados = () => (cadListas?.indicadores_kpi || [])
+  .map(k => (k && typeof k === "object") ? k : { nome: String(k) }).filter(k => k.nome);
+function kpiSelectHTML(kpi) {
+  const cad = kpisCadastrados(), atual = kpi.nome || "";
+  const conhecido = cad.some(k => k.nome === atual);
+  const vars = cad.find(k => k.nome === atual) || kpi;
+  const resumo = [vars.unidade, vars.fonte, vars.periodicidade, vars.variaveis].filter(Boolean).join(" · ");
+  return `<label class="larga">KPI (só cadastrados em Cadastros)
+    <select data-m-kpi-nome><option value="">— sem KPI —</option>${cad.map(k =>
+      `<option value="${escC(k.nome)}"${k.nome === atual ? " selected" : ""}>${escC(k.nome)}</option>`).join("")}${
+      atual && !conhecido ? `<option value="${escC(atual)}" selected>${escC(atual)} (fora do cadastro — cadastre em Cadastros ou remova)</option>` : ""}</select>
+    <small data-m-kpi-vars>${escC(resumo || (cad.length ? "unidade/fonte/periodicidade/variáveis vêm do cadastro" : "nenhum KPI cadastrado ainda — cadastre em Cadastros"))}</small></label>
+    <label>KPI — linha de base <input type="number" step="any" data-m-kpi-base value="${escC(kpi.linha_base ?? "")}"></label>`;
+}
+
 function metasLinhaHTML(i) {
   const f = metasFilhas(i), p = metasAdmin.pcts?.[i.id] ?? metasPct(i), st = metasStatusEfetivo(i), pv = metasAdmin.priv[i.id] || {};
   const temFilhasReal = metasAdmin.temFilhas?.[i.id] ?? f.length > 0;
@@ -643,8 +665,7 @@ function metasLinhaHTML(i) {
     <label>Prioridade <input type="number" min="1" data-m-prioridade value="${escC(pv.prioridade ?? "")}" placeholder="1 = primeiro"></label>
     <label>Responsável <input data-m-responsavel value="${escC(pv.responsavel_nome || "")}" placeholder="nome"></label>
     <label class="larga">Evidência (obrigatória para Feito) <textarea data-m-evidencia rows="2" placeholder="link ou descrição do documento">${escC(pv.evidencia || "")}</textarea></label>
-    <label>KPI — nome <input data-m-kpi-nome value="${escC(kpi.nome || "")}" placeholder="KPI a definir"></label>
-    <label>KPI — unidade <input data-m-kpi-unidade value="${escC(kpi.unidade || "")}"></label>
+    ${kpiSelectHTML(kpi)}
     <label>KPI — meta <input type="number" step="any" data-m-kpi-meta value="${escC(kpi.meta ?? "")}"></label>
     <label>KPI — valor atual <input type="number" step="any" data-m-kpi-atual value="${escC(kpi.valor_atual ?? "")}"></label>
     <label>Latitude <input type="number" step="any" data-m-lat value="${escC(i.lat ?? "")}" placeholder="-27.101500"></label>
@@ -736,6 +757,11 @@ function metasAdminRender() {
   lista.querySelectorAll("[data-meta-form]").forEach(form => {
     form.addEventListener("submit", ev => { ev.preventDefault(); metasSalvar(form); });
     form.querySelector("[data-meta-cancelar]").onclick = () => { metasAdmin.editando = null; metasAdminRender(); };
+    form.querySelector("[data-m-kpi-nome]")?.addEventListener("change", ev => {
+      const cad = kpisCadastrados().find(k => k.nome === ev.target.value);
+      const el = form.querySelector("[data-m-kpi-vars]");
+      if (el) el.textContent = cad ? ([cad.unidade, cad.fonte, cad.periodicidade, cad.variaveis].filter(Boolean).join(" · ")
+        || "sem unidade/fonte/periodicidade no cadastro") : "unidade/fonte/periodicidade/variáveis vêm do cadastro"; });
     const bf = form.querySelector("[data-meta-filha]");
     if (bf) bf.onclick = () => metasCriarFilha(form);
     const aplicarCoordAdmin = c => {
@@ -776,10 +802,14 @@ async function metasSalvar(form) {
     : statusFolha;
   const kpis = [...(i.kpis || [])], nomeKpi = v("[data-m-kpi-nome]");
   if (nomeKpi) {
+    const cad = kpisCadastrados().find(k => k.nome === nomeKpi);
+    if (!cad) { msg.textContent = "KPI fora do cadastro: cadastre o KPI em Cadastros ou selecione um cadastrado (ou — sem KPI —)."; return; }
     const num = sel => { const x = v(sel); return x === "" ? null : +x; };
-    kpis[0] = { ...(kpis[0] || {}), nome: nomeKpi, unidade: v("[data-m-kpi-unidade]") || null,
-      meta: num("[data-m-kpi-meta]"), valor_atual: num("[data-m-kpi-atual]") };
-  } else if (kpis.length) kpis.splice(0, 1); // limpar o nome remove o KPI da tela
+    kpis[0] = { nome: cad.nome, unidade: cad.unidade || null, fonte: cad.fonte || null,
+      periodicidade: cad.periodicidade || null, variaveis: cad.variaveis || null,
+      linha_base: num("[data-m-kpi-base]"), meta: num("[data-m-kpi-meta]"),
+      valor_atual: num("[data-m-kpi-atual]") };
+  } else if (kpis.length) kpis.splice(0, 1); // — sem KPI — remove o KPI da tela
   const latTxt = v("[data-m-lat]"), lngTxt = v("[data-m-lng]");
   const lat = latTxt === "" ? null : Number(latTxt), lng = lngTxt === "" ? null : Number(lngTxt);
   if ((lat === null) !== (lng === null) || (lat !== null && !window.ConvergeMapa?.coordValida(lat, lng))) {
@@ -873,7 +903,7 @@ async function importarRetrospectiva() {
       const evidencia = l.link_noticia || (l.referencia_empenho ? "Empenho " + l.referencia_empenho : null);
       if (feito && !evidencia) throw new Error(`${id} feito sem evidência (notícia/empenho)`);
       const item = { origem: "retrospectiva_2025_2026", compromisso: l.vinculo_base || null,
-        titulo: l.titulo, secretaria: RETRO_SECRETARIAS[l.secretaria] || l.secretaria,
+        titulo: l.titulo, titulo_original: l.titulo_original || null, secretaria: RETRO_SECRETARIAS[l.secretaria] || l.secretaria,
         corresponsaveis: [], nivel: l.nivel, meta_pai: l.meta_pai || null, acao_pai: null,
         eixo: l.eixo || null, indicadores: [], ods: [], ods_status: "proposta",
         prazo: null, status: feito ? "concluido" : "nao_iniciado",
@@ -910,3 +940,40 @@ async function importarRetrospectiva() {
   } finally { btn.disabled = false; }
 }
 $("#bImportarRetrospectiva")?.addEventListener("click", importarRetrospectiva);
+// Títulos claros da retrospectiva (Diego 21/12/2026): atualiza só quem ainda
+// está com o título original importado; edição manual posterior é preservada.
+// Idempotente: rodar de novo não muda quem já está com o título novo.
+async function atualizarTitulosRetrospectiva() {
+  const btn = $("#bTitulosRetrospectiva"), msg = $("#metasAdminMsg");
+  if (!confirm("Atualizar os títulos das ações RETRO-01 a RETRO-45 para nomes claros? Título editado à mão depois da importação não é sobrescrito.")) return;
+  btn.disabled = true;
+  try {
+    const dados = await (await fetch("data/retrospectiva-2025-2026.json")).json();
+    const linhas = dados.linhas || [];
+    let atualizadas = 0, jaNovas = 0, manuais = 0, ausentes = 0;
+    for (let idx = 0; idx < linhas.length; idx++) {
+      const l = linhas[idx], id = "RETRO-" + String(idx + 1).padStart(2, "0");
+      const snap = await getDoc(doc(db, "itens", id));
+      if (!snap.exists()) { ausentes++; continue; }
+      const atual = snap.data().titulo || "";
+      if (atual === l.titulo) { jaNovas++; continue; }
+      if (l.titulo_original && atual !== l.titulo_original) { manuais++; continue; }
+      const lote = writeBatch(db);
+      lote.set(doc(db, "itens", id), { titulo: l.titulo, titulo_original: l.titulo_original || atual,
+        atualizado_em: new Date().toISOString() }, { merge: true });
+      lote.set(doc(collection(db, "itens_privado", id, "historico")),
+        { data: serverTimestamp(), quem: usuario.email,
+          mudanca: { titulo: l.titulo, titulo_anterior: atual },
+          nota: "título claro da retrospectiva 2025-2026" });
+      await lote.commit(); atualizadas++;
+    }
+    const txt = `Títulos da retrospectiva: ${atualizadas} atualizados, ${jaNovas} já estavam claros, ${manuais} editados à mão (preservados), ${ausentes} não importados.`;
+    log(txt); if (msg) msg.textContent = txt;
+    await metasAdminCarregar();
+  } catch (e) {
+    log("Títulos da retrospectiva: " + (e.code || e.message));
+    if (msg) msg.textContent = "Não foi possível atualizar os títulos: " + (e.code || e.message);
+  } finally { btn.disabled = false; }
+}
+$("#bTitulosRetrospectiva")?.addEventListener("click", atualizarTitulosRetrospectiva);
+

@@ -706,29 +706,49 @@ async function abrirDetalhe(id) {
 
 // ---------- edição ----------
 let editando = null;
+// KPI padrão (Diego 21/12/2026): KPI só nasce em Cadastros (admin); aqui é
+// só seleção entre cadastrados, sem digitar nome novo. Unidade, fonte,
+// periodicidade e variáveis vêm do cadastro; linha de base, meta e valor
+// atual são por item.
+const kpisCadastrados = () => ((S.listas || LISTAS_PADRAO).indicadores_kpi_detalhe
+  || (S.listas || LISTAS_PADRAO).indicadores_kpi || [])
+  .map(k => (k && typeof k === "object") ? k : { nome: String(k) }).filter(k => k.nome);
 function kpiLinha(k = {}) {
   const d = document.createElement("div"); d.className = "kpi-linha";
-  const L = S.listas || LISTAS_PADRAO;
-  d.innerHTML = `<label>KPI/Indicador <input data-kpi="nome" list="dlKpis" value="${esc(k.nome ?? "")}" placeholder="selecione ou digite"></label>
-    <datalist id="dlKpis">${(L.indicadores_kpi || []).map(n => `<option value="${esc(n)}">`).join("")}</datalist>
-    <label data-sel="unidade">Unidade ${selectHTML(L.unidades_medida, k.unidade || "%")}</label>
+  const cad = kpisCadastrados(), atual = k.nome || "";
+  const conhecido = cad.some(x => x.nome === atual);
+  const vars = cad.find(x => x.nome === atual) || k;
+  const resumo = [vars.unidade, vars.fonte, vars.periodicidade, vars.variaveis].filter(Boolean).join(" · ");
+  d.innerHTML = `<label>KPI (só cadastrados) <select data-kpi="nome">
+      <option value="">— selecione —</option>${cad.map(x =>
+        `<option value="${esc(x.nome)}"${x.nome === atual ? " selected" : ""}>${esc(x.nome)}</option>`).join("")}${
+      atual && !conhecido ? `<option value="${esc(atual)}" selected>${esc(atual)} (fora do cadastro)</option>` : ""}</select>
+      <small data-kpi-vars>${esc(resumo || (cad.length ? "unidade/fonte/periodicidade/variáveis vêm do cadastro" : "nenhum KPI cadastrado — cadastre em Admin → Cadastros"))}</small></label>
     <label>Linha de base <input data-kpi="linha_base" type="number" step="any" value="${esc(k.linha_base ?? "")}"></label>
     <label>Meta <input data-kpi="meta" type="number" step="any" value="${esc(k.meta ?? "")}"></label>
     <label>Valor atual <input data-kpi="valor_atual" type="number" step="any" value="${esc(k.valor_atual ?? "")}"></label>
-    <label data-sel="fonte">Fonte ${selectHTML(L.fontes, k.fonte || "")}</label>
-    <label data-sel="periodicidade">Periodicidade ${selectHTML(L.periodicidades, k.periodicidade || "")}</label>
     <button type="button" class="btn ghost" data-kpi-del>Remover</button>`;
-  ligarOutro(d);
+  d.querySelector('[data-kpi="nome"]').addEventListener("change", ev => {
+    const c = kpisCadastrados().find(x => x.nome === ev.target.value);
+    d.querySelector("[data-kpi-vars]").textContent = c
+      ? ([c.unidade, c.fonte, c.periodicidade, c.variaveis].filter(Boolean).join(" · ")
+        || "sem unidade/fonte/periodicidade no cadastro")
+      : "unidade/fonte/periodicidade/variáveis vêm do cadastro";
+  });
   d.querySelector("[data-kpi-del]").onclick = () => d.remove();
   return d;
 }
 function lerKpis() {
   return [...document.querySelectorAll("#eKpis .kpi-linha")].map(d => {
-    const o = {}; d.querySelectorAll("[data-kpi]").forEach(inp => { const v = inp.value.trim();
-      o[inp.dataset.kpi] = ["linha_base", "meta", "valor_atual"].includes(inp.dataset.kpi) ? (v === "" ? null : +v) : (v || null); });
-    d.querySelectorAll("[data-sel]").forEach(l => o[l.dataset.sel] = valorSelecionavel(l));
-    return o;
-  }).filter(k => k.nome);
+    const nome = d.querySelector('[data-kpi="nome"]').value;
+    const cad = kpisCadastrados().find(x => x.nome === nome);
+    if (!nome || !cad) return null; // fora do cadastro não grava: cadastrar antes
+    const num = f => { const v = d.querySelector(`[data-kpi="${f}"]`).value.trim();
+      return v === "" ? null : +v; };
+    return { nome: cad.nome, unidade: cad.unidade || null, fonte: cad.fonte || null,
+      periodicidade: cad.periodicidade || null, variaveis: cad.variaveis || null,
+      linha_base: num("linha_base"), meta: num("meta"), valor_atual: num("valor_atual") };
+  }).filter(Boolean);
 }
 async function carregarUsuarios() {
   if (S.usuarios.length || !S.fb || !isAdmin()) return; // lista de usuarios: só admin lê (regras)
@@ -793,6 +813,10 @@ async function salvarEdicao(ev) {
   const lat = latTxt === "" ? null : Number(latTxt), lng = lngTxt === "" ? null : Number(lngTxt);
   if ((lat === null) !== (lng === null) || (lat !== null && !window.ConvergeMapa?.coordValida(lat, lng))) {
     $("#eErro").textContent = "Coordenada incompleta ou inválida: informe latitude e longitude válidas, ou limpe as duas.";
+    $("#eErro").hidden = false; return; }
+  const kpiFora = [...document.querySelectorAll('#eKpis [data-kpi="nome"]')]
+    .some(sel => sel.value && !kpisCadastrados().some(x => x.nome === sel.value));
+  if (kpiFora) { $("#eErro").textContent = "Há KPI fora do cadastro: cadastre em Admin → Cadastros, selecione um cadastrado ou remova a linha.";
     $("#eErro").hidden = false; return; }
   const agora = new Date().toISOString(), pc = statusSalvar === "concluido" ? 100 : 0;
   const pub = { status: statusSalvar, percentual: pc,

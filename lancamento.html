@@ -129,11 +129,11 @@ catch(e){location.replace("entrada.html");}
         <label>Secretário responsável <input id="meta-secretario" type="text" list="dl-secretarios" placeholder="selecione ou digite"><datalist id="dl-secretarios"></datalist></label>
         <label>Visibilidade <select id="meta-visibilidade"><option value="publico">Todos com acesso ao sistema</option><option value="privado">Privado (admin e visualizador)</option><option value="grupos">Grupos selecionados</option></select></label>
         <div><b>Grupos</b><div id="meta-grupos-lista"></div><label>Outro grupo <input id="meta-grupos" type="text" placeholder="opcional"></label></div>
-        <label>KPI/Indicador — nome <input id="meta-kpi-nome" type="text" list="dl-kpis" placeholder="selecione ou digite"><datalist id="dl-kpis"></datalist></label>
-        <label id="rot-kpi-unidade">KPI — unidade</label>
+        <label>KPI (só cadastrados em Admin → Cadastros) <select id="meta-kpi-nome"><option value="">— sem KPI —</option></select>
+        <small id="meta-kpi-vars">unidade, fonte, periodicidade e variáveis vêm do cadastro</small></label>
         <label>KPI — linha de base <input id="meta-kpi-base" type="number" step="any"></label>
         <label>KPI — meta <input id="meta-kpi-meta" type="number" step="any"></label>
-        <label id="rot-kpi-fonte">KPI — fonte</label><label id="rot-kpi-periodicidade">KPI — periodicidade</label>
+        
       </label>
       <button id="salvar-meta" type="submit" disabled>Salvar meta no Firestore</button>
       <p id="estado-salvar" role="status" aria-live="polite"></p>
