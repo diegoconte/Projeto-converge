@@ -1,0 +1,233 @@
+{
+ "municipio": "Horizontina/RS",
+ "codigo_ibge": "4309605",
+ "coletado_em": "2026-12-21",
+ "regra": "só fonte oficial; sem valor=não localizado; meta CGGI nunca sobrescrita",
+ "indicadores": [
+  {
+   "codigo": "GOV-1",
+   "valor_atual": null,
+   "ano_valor": null,
+   "fonte": "MGI Rede GOV.BR",
+   "link_fonte": "https://www.gov.br/gestao/pt-br/assuntos/noticias/2026/novembro/rede-gov-br-chega-a-3-mil-municipios-e-aproxima-os-servicos-digitais-dos-cidadaos",
+   "observacao": "não localizado adesão",
+   "situacao_coleta": "não localizado"
+  },
+  {
+   "codigo": "GOV-2",
+   "valor_atual": 0.0,
+   "ano_valor": 2026,
+   "fonte": "TJRS precatórios",
+   "link_fonte": "https://www.tjrs.jus.br/novo/processos-e-servicos/precatorios-e-rpv/regime-de-pagamentos-de-precatorios/",
+   "observacao": "fora da lista de devedores em regime especial",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "GOV-7",
+   "valor_atual": 32.92,
+   "ano_valor": 2025,
+   "fonte": "SICONFI RGF",
+   "link_fonte": "https://apidatalake.tesouro.gov.br/ords/siconfi/tt/rgf?an_exercicio=2025&in_periodicidade=S&nr_periodo=2&co_tipo_demonstrativo=RGF+Simplificado&co_poder=E&id_ente=4309605&no_anexo=RGF-Anexo+01",
+   "observacao": "% RCL ajustada Exec+Leg",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "GOV-8",
+   "valor_atual": 6.75,
+   "ano_valor": 2025,
+   "fonte": "SICONFI DCA",
+   "link_fonte": "https://apidatalake.tesouro.gov.br/ords/siconfi/tt/dca?an_exercicio=2025&id_ente=4309605&no_anexo=DCA-Anexo+I-AB",
+   "observacao": "dívida ativa bruta/receita; líquido 3,47%",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "GOV-11",
+   "valor_atual": null,
+   "ano_valor": 2026,
+   "fonte": "Atricon PNTP",
+   "link_fonte": "https://www.atricon.com.br/avaliacao-atricon?ano=2026&uf=RS&poder=Legislativo&esfera=Municipal",
+   "observacao": "Executivo não localizado; Câmara 99,10% Diamante",
+   "situacao_coleta": "não localizado"
+  },
+  {
+   "codigo": "GOV-14",
+   "valor_atual": 1.0,
+   "ano_valor": 2026,
+   "fonte": "CADPREV CRP",
+   "link_fonte": "https://ws-horizontina.atende.net/subportal/previdencia-do-servidor-rpps/pagina/atende.php?rot=1&aca=119&ajax=t&processo=viewFile&file=4626ABFFCAEE736C1BCEF6CF1E6F56B5688588F1&sistema=WPO&classe=UploadMidia",
+   "observacao": "CRP regular até 27/11/2026",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "GOV-15",
+   "valor_atual": null,
+   "ano_valor": null,
+   "fonte": "IBGE MUNIC 2025",
+   "link_fonte": "https://ftp.ibge.gov.br/Perfil_Municipios/2025/Base_de_Dados/",
+   "observacao": "não localizado extrair base",
+   "situacao_coleta": "não localizado"
+  },
+  {
+   "codigo": "GOV-17",
+   "valor_atual": null,
+   "ano_valor": null,
+   "fonte": "IBGE MUNIC 2025",
+   "link_fonte": "https://ftp.ibge.gov.br/Perfil_Municipios/2025/Base_de_Dados/",
+   "observacao": "não localizado extrair base",
+   "situacao_coleta": "não localizado"
+  },
+  {
+   "codigo": "EDU-1",
+   "valor_atual": null,
+   "ano_valor": 2022,
+   "fonte": "IBGE Censo SIDRA 10056",
+   "link_fonte": "https://apisidra.ibge.gov.br/values/t/10056/n6/4309605/v/3795/p/2022/c58/99749,47813/c2/6794/c86/95251",
+   "observacao": "0-3 65,74%; 4-5 93,29%",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "EDU-4",
+   "valor_atual": 25.48,
+   "ano_valor": 2025,
+   "fonte": "FNDE SIOPE 1.1",
+   "link_fonte": "https://www.fnde.gov.br/olinda-ide/servico/DADOS_ABERTOS_SIOPE/versao/v1/odata/Indicadores_Siope(Ano_Consulta=2025,Num_Peri=6,Sig_UF='RS')?%24filter=NOM_MUNI%20eq%20'Horizontina'&%24format=json&%24top=200",
+   "observacao": "MDE mínimo 25%",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "EDU-5",
+   "valor_atual": 97.45,
+   "ano_valor": 2025,
+   "fonte": "FNDE SIOPE 1.4",
+   "link_fonte": "https://www.fnde.gov.br/olinda-ide/servico/DADOS_ABERTOS_SIOPE/versao/v1/odata/Indicadores_Siope(Ano_Consulta=2025,Num_Peri=6,Sig_UF='RS')?%24filter=NOM_MUNI%20eq%20'Horizontina'&%24format=json&%24top=200",
+   "observacao": "FUNDEB aplicado",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "EDU-6",
+   "valor_atual": 77.06,
+   "ano_valor": 2025,
+   "fonte": "FNDE SIOPE 1.2",
+   "link_fonte": "https://www.fnde.gov.br/olinda-ide/servico/DADOS_ABERTOS_SIOPE/versao/v1/odata/Indicadores_Siope(Ano_Consulta=2025,Num_Peri=6,Sig_UF='RS')?%24filter=NOM_MUNI%20eq%20'Horizontina'&%24format=json&%24top=200",
+   "observacao": "remuneração mínimo 70%",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "EDU-7",
+   "valor_atual": null,
+   "ano_valor": null,
+   "fonte": "INEP Alfabetização",
+   "link_fonte": "https://www.gov.br/inep/pt-br/areas-de-atuacao/avaliacao-e-exames-educacionais/avaliacao-da-alfabetizacao/resultados/2025",
+   "observacao": "não localizado planilha municípios",
+   "situacao_coleta": "não localizado"
+  },
+  {
+   "codigo": "EDU-15",
+   "valor_atual": 7.2,
+   "ano_valor": 2025,
+   "fonte": "INEP IBGE Cidades",
+   "link_fonte": "https://cidades.ibge.gov.br/brasil/rs/horizontina/panorama",
+   "observacao": "IDEB anos iniciais",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "SAU-1",
+   "valor_atual": 15.6,
+   "ano_valor": 2025,
+   "fonte": "MS SIOPS",
+   "link_fonte": "http://siops.datasus.gov.br/consleirespfiscal.php",
+   "observacao": "ASPS empenhadas mínimo 15%",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "SAU-2",
+   "valor_atual": 99.8,
+   "ano_valor": 2025,
+   "fonte": "SMS RAG DigiSUS",
+   "link_fonte": "https://ws-horizontina.atende.net/cidadao/pagina/atende.php?rot=1&aca=119&ajax=t&processo=viewFile&file=0A0F0819E3E4E943071E04CE011F5FCF2AABC67D&sistema=WPO&classe=UploadMidia",
+   "observacao": "saúde bucal",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "SAU-3",
+   "valor_atual": 100.0,
+   "ano_valor": 2025,
+   "fonte": "SMS RAG DigiSUS",
+   "link_fonte": "https://ws-horizontina.atende.net/cidadao/pagina/atende.php?rot=1&aca=119&ajax=t&processo=viewFile&file=0A0F0819E3E4E943071E04CE011F5FCF2AABC67D&sistema=WPO&classe=UploadMidia",
+   "observacao": "APS capada; bruto 109%",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "SAU-4",
+   "valor_atual": 84.47,
+   "ano_valor": 2023,
+   "fonte": "SMS PAS 2026",
+   "link_fonte": "https://ws-horizontina.atende.net/cidadao/pagina/atende.php?rot=1&aca=119&ajax=t&processo=viewFile&file=074B403500DD350117E732E85F59EAA7A8261886&sistema=WPO&classe=UploadMidia",
+   "observacao": "tríplice viral D1",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "SAU-13",
+   "valor_atual": 311.0,
+   "ano_valor": 2025,
+   "fonte": "DATASUS CNES",
+   "link_fonte": "http://tabnet.datasus.gov.br/cgi/deftohtm.exe?cnes/cnv/prid02rs.def",
+   "observacao": "atende SUS município; rede municipal 146",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "INF-6",
+   "valor_atual": 1.0,
+   "ano_valor": 2025,
+   "fonte": "Prefeitura Horizontina",
+   "link_fonte": "https://www.facebook.com/Horizontina.rs.gov.br/posts/pfbid02pY7k76Er6L5XXeYmtQd1r1TUKRN7w7aJcovqLzXZmXzT7v2o2RPwQyXJTyDaVVHAl",
+   "observacao": "coleta seletiva COOMDAF; % não localizada",
+   "situacao_coleta": "coletado"
+  },
+  {
+   "codigo": "INF-7",
+   "valor_atual": null,
+   "ano_valor": null,
+   "fonte": "MCidades SINISA",
+   "link_fonte": "https://www.gov.br/cidades/pt-br/acesso-a-informacao/acoes-e-programas/saneamento/sinisa/resultados-sinisa",
+   "observacao": "não localizado planilha",
+   "situacao_coleta": "não localizado"
+  },
+  {
+   "codigo": "INF-12",
+   "valor_atual": null,
+   "ano_valor": null,
+   "fonte": "Prefeitura Portal",
+   "link_fonte": "https://horizontina.atende.net/cidadao/noticia/bom-dia-da-prefeitura-10-de-maio-2021",
+   "observacao": "sem indicador oficial",
+   "situacao_coleta": "não localizado"
+  },
+  {
+   "codigo": "INF-16",
+   "valor_atual": null,
+   "ano_valor": null,
+   "fonte": "MCidades SINISA",
+   "link_fonte": "https://www.gov.br/cidades/pt-br/acesso-a-informacao/acoes-e-programas/saneamento/sinisa/resultados-sinisa",
+   "observacao": "não localizado planilha",
+   "situacao_coleta": "não localizado"
+  },
+  {
+   "codigo": "SEG-3",
+   "valor_atual": null,
+   "ano_valor": 2025,
+   "fonte": "SICONFI DCA I-E",
+   "link_fonte": "https://apidatalake.tesouro.gov.br/ords/siconfi/tt/dca?an_exercicio=2025&id_ente=4309605&no_anexo=DCA-Anexo+I-E",
+   "observacao": "sem linha função 06, não afirmar zero",
+   "situacao_coleta": "não localizado"
+  },
+  {
+   "codigo": "SEG-4",
+   "valor_atual": null,
+   "ano_valor": null,
+   "fonte": "IBGE MUNIC 2023",
+   "link_fonte": "https://biblioteca.ibge.gov.br/visualizacao/instrumentos_de_coleta/doc5708.pdf",
+   "observacao": "não localizado base MUNIC",
+   "situacao_coleta": "não localizado"
+  }
+ ]
+}

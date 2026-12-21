@@ -1211,3 +1211,36 @@ async function gravarVinculosArvore() {
   } finally { btn.disabled = false; }
 }
 $("#bVinculosArvore")?.addEventListener("click", gravarVinculosArvore);
+
+// Valores IGMA coletados na fonte oficial (21/12/2026): grava valor/ano/
+// fonte/link nos indicadores, idempotente, sem tocar meta/linha_base do CGGI.
+async function gravarValoresIndicadores() {
+  const btn = $("#bValoresIndicadores"), msg = $("#metasAdminMsg");
+  if (!confirm("Gravar os valores coletados dos indicadores IGMA (fonte oficial) no Firebase? Meta definida pelo CGGI não é tocada; rodar de novo não duplica.")) return;
+  btn.disabled = true;
+  try {
+    const cat = await (await fetch("data/indicadores-valores.json")).json();
+    const snap = await getDocs(collection(db, "indicadores"));
+    const porCodigo = {};
+    snap.docs.forEach(d => { const x = d.data(); porCodigo[x.codigo || d.id] = d; });
+    let gravados = 0, semDoc = 0;
+    const lote = writeBatch(db);
+    (cat.indicadores || []).forEach(i => {
+      const d = porCodigo[i.codigo]; if (!d) { semDoc++; return; }
+      const dados = { fonte_coleta: i.fonte, link_fonte: i.link_fonte,
+        observacao_coleta: i.observacao, situacao_coleta: i.situacao_coleta,
+        coletado_em: cat.coletado_em };
+      if (i.valor_atual !== null && i.valor_atual !== undefined) {
+        dados.valor_atual = i.valor_atual; dados.ano_valor = i.ano_valor; }
+      lote.set(d.ref, dados, { merge: true }); gravados++;
+    });
+    await lote.commit();
+    const txt = `Valores dos indicadores gravados: ${gravados} indicador(es) atualizado(s)` +
+      (semDoc ? `, ${semDoc} sem documento no Firestore` : "") + ". Meta do CGGI intacta.";
+    log(txt); if (msg) msg.textContent = txt;
+  } catch (e) {
+    log("Valores indicadores: " + (e.code || e.message));
+    if (msg) msg.textContent = "Não foi possível gravar os valores: " + (e.code || e.message);
+  } finally { btn.disabled = false; }
+}
+$("#bValoresIndicadores")?.addEventListener("click", gravarValoresIndicadores);

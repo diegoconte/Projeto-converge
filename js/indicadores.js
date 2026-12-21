@@ -120,6 +120,7 @@ function cartao(i) {
       <div><dt>Tendência</dt><dd>${tendencia}</dd></div>
     </dl>
     ${d && d.progresso !== null ? `<div class="ind-barra" role="img" aria-label="${fmt(d.progresso)}% do caminho até a meta"><i style="width:${d.progresso}%"></i></div>` : ""}
+    ${i.fonte_coleta ? `<p class="small">Coleta: <b>${esc(i.fonte_coleta)}</b>${i.observacao_coleta ? ` · ${esc(i.observacao_coleta)}` : ""}${i.link_fonte ? ` · <a href="${esc(i.link_fonte)}" target="_blank" rel="noopener">fonte</a>` : ""}</p>` : ""}
     <p class="small">Fonte oficial provável: <b>${esc(fonte)}</b> · periodicidade: ${esc(periodicidade)}<br>
     Secretaria responsável: <b>${esc(i.secretaria ? (P ? P.rotuloSecretaria(i.secretaria) : i.secretaria) : "a definir")}</b>
     ${i.corresponsaveis && i.corresponsaveis !== "–" ? ` · corresponsáveis: ${esc(i.corresponsaveis)}` : ""}</p>
