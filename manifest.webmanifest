@@ -10,7 +10,23 @@
   "theme_color": "#262262",
   "background_color": "#262262",
   "icons": [
-    { "src": "assets/logo-cggi.webp", "sizes": "640x603", "type": "image/webp", "purpose": "any" },
-    { "src": "assets/brasao-municipio-horizontina.webp", "sizes": "720x436", "type": "image/webp", "purpose": "any" }
+    {
+      "src": "assets/icone-converge.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/logo-cggi.webp",
+      "sizes": "640x603",
+      "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/brasao-municipio-horizontina.webp",
+      "sizes": "720x436",
+      "type": "image/webp",
+      "purpose": "any"
+    }
   ]
 }
