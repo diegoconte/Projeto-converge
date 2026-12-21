@@ -36,8 +36,9 @@ const visOf = i => i.visibilidade || "publico";
 const podeVer = i => visOf(i) === "publico" || (S.perfil && ["admin", "visualizador"].includes(S.perfil.perfil))
   || (visOf(i) === "grupos" && (i.grupos || []).some(g => ((S.perfil || {}).grupos || []).includes(g)));
 const visiveis = arr => arr.filter(podeVer);
-const uKey = u => (u || "").split(":")[0];
-const uNome = u => { if (!u) return "Sem unidade"; const x = S.sec[u]; return x ? x.nome : u; };
+const uKey = u => P.codigoSecretaria(u).split(":")[0];
+const uNome = u => { if (!u) return "Sem unidade";
+  const x = S.sec[P.codigoSecretaria(u)]; return x ? x.nome : P.nomeSecretaria(u); };
 const uCurto = u => uNome(u).replace("Secretaria de ", "").replace("Secretaria-Geral de Governo", "Secretaria-Geral");
 const chip = u => { const [c, t] = COR[uKey(u)] || ["#546e7a", "#fff"]; return `<span class="ch" style="--c:${c};--ct:${t}">${esc(uCurto(u))}</span>`; };
 const stOf = i => i.status === "concluido" ? "concluido" : i.status === "suspenso" ? "suspenso"
@@ -175,12 +176,12 @@ async function initFirebase() {
   } catch (e) { S.fb = null; console.info("Firebase indisponível; usando JSON local.", e.message); }
 }
 
-// Cache curto: 1 hora (?atualizar=1 ou botão Atualizar força; logado sempre lê o atual).
+// Cache curto: 1 hora (?atualizar=1 força; logado sempre lê o atual).
 // O cache guarda a base de apoio junto com os itens e tem versão: cache de outra versão é descartado.
 // Se o Firebase falhar, usa o último cache válido (de qualquer dia), avisando a data.
 const CACHE_ACOMP = "converge-acomp-v4";
 const CACHE_MS = 60 * 60 * 1000; // 1 hora
-const itemValido = i => i && typeof i.id === "string" && typeof i.titulo === "string" && i.titulo && typeof i.origem === "string" && typeof i.secretaria === "string";
+const itemValido = i => i && typeof i.id === "string" && typeof i.titulo === "string" && i.titulo && typeof i.origem === "string";
 function lerCacheAcomp() { try { const c = JSON.parse(localStorage.getItem(CACHE_ACOMP) || "null"); return c && c.versao === 4 && Array.isArray(c.itens) && c.itens.length && c.base ? c : null; } catch (e) { return null; } }
 function salvarCacheAcomp() { try { localStorage.setItem(CACHE_ACOMP, JSON.stringify({ versao: 4, dia: HOJE, salvoEm: Date.now(), itens: S.itens, base: { sec: S.sec, comp: S.comp, eixos: S.eixos, ods: S.ods } })); } catch (e) {} }
 function usarCache(c, motivo) { S.salvoEm = c.salvoEm || null; S.itens = c.itens; Object.assign(S.sec, c.base.sec); S.comp = c.base.comp; S.eixos = c.base.eixos; S.ods = c.base.ods; S.fonte = motivo; }
@@ -193,6 +194,14 @@ async function carregarItens() {
   catch (e) {
     // Regras de visibilidade: quem não é admin lê públicos + os dos seus grupos.
     const partes = [await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("visibilidade", "==", "publico")))];
+    if (S.perfil?.perfil === "secretaria" && S.perfil.secretaria) {
+      const valores = [...new Set([S.perfil.secretaria,
+        P.codigoSecretaria(S.perfil.secretaria), P.nomeSecretaria(S.perfil.secretaria)].filter(Boolean))];
+      for (const campo of ["secretaria", "secretaria_codigo"])
+        for (const v of valores) try {
+          partes.push(await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where(campo, "==", v))));
+        } catch (e2) { console.info("Itens da secretaria indisponíveis:", e2.message); }
+    }
     const grupos = ((S.perfil || {}).grupos || []).slice(0, 10);
     // Consulta de grupos negada não pode derrubar a carga inteira.
     if (grupos.length) try {
@@ -214,7 +223,9 @@ async function carregarBase() {
   const { fs, db } = S.fb;
   const [sec, comp, cfg] = await Promise.all([fs.getDocs(fs.collection(db, "secretarias")), fs.getDocs(fs.collection(db, "compromissos")), fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
   if (sec.empty || comp.empty || !cfg.exists()) throw new Error("a base (secretarias, compromissos ou config/acompanhamento) ainda não foi importada");
-  sec.docs.forEach(d => { const x = d.data(); if (x.codigo) S.sec[x.codigo] = { id: x.codigo, ...x }; });
+  sec.docs.forEach(d => { const x = d.data();
+    const cod = P.codigoSecretaria(x.codigo || d.id || x.nome);
+    if (cod) S.sec[cod] = { id: cod, codigo: cod, ...x, nome: x.nome || P.nomeSecretaria(cod) }; });
   S.comp = comp.docs.map(d => d.data()).filter(c => c && c.codigo).map(c => ({ ...c, secretaria: c.secretaria_codigo ?? c.secretaria }))
     .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }));
   const cf = cfg.data() || {};
@@ -336,9 +347,10 @@ function renderPlano() {
 
 // ---------- visão restrita ----------
 const isAdmin = () => S.perfil && S.perfil.perfil === "admin";
-// Secretaria edita o seu: código exato (GAB:CI) ou unidade-mãe (GAB edita GAB:CI).
+// Secretaria edita o seu, em código canônico dos dois lados (perfil com
+// slug/nome casa com SED dos itens; item sem secretaria herda da mãe).
 const podeEditar = i => isAdmin() || (S.perfil && S.perfil.perfil === "secretaria"
-  && (i.secretaria === S.perfil.secretaria || uKey(i.secretaria) === S.perfil.secretaria));
+  && P.ehDaSecretaria(S.perfil.secretaria, i, S.itens));
 
 // ---------- Gráficos de linha (Diego 18/12/2026): SVG próprio, sem biblioteca.
 // Meta × executado acumulado por mês, só com dado real: entregas-folha
@@ -1053,8 +1065,7 @@ function mostrar(id) { document.querySelectorAll("button.tab").forEach(t => t.se
   $("#eRespBusca").addEventListener("input", () => renderResp(S.priv[editando?.id] || {}));
   const atualizar = () => { try { localStorage.removeItem(CACHE_ACOMP); } catch (e) {}
     location.replace(location.pathname + "?atualizar=1" + location.hash); };
-  $("#btnAtualizar").onclick = atualizar;
-  $("#erroAtualizar").onclick = atualizar;
+  $("#erroAtualizar").onclick = atualizar; // recarga só no modal de erro; sem botão "Atualizar" na tela (confunde com o módulo Atualização)
   $("#erroFechar").onclick = () => $("#dlgErro").close();
   $("#fEdit").addEventListener("submit", salvarEdicao);
   renderTudo();

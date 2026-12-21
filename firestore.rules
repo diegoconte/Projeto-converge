@@ -37,8 +37,28 @@ service cloud.firestore {
     // Secretaria edita o seu: código exato (GAB:CI edita GAB:CI) ou a unidade-mãe
     // (GAB edita GAB:CI). Antes, quem era de subunidade (GAB:CGGI etc., opção da
     // solicitação) nunca casava com sec.split(":")[0] e não editava nada.
+    // Código canônico: perfil antigo pode ter slug/nome (secretaria-de-educacao,
+    // Educação) porque a coleção secretarias foi importada sem campo codigo;
+    // item usa SED. Sem canonizar os dois lados, a secretaria não editava nada.
+    function codSec(v) {
+      return v in ["SED", "secretaria-de-educacao", "Secretaria de Educação", "Educação", "sed"] ? "SED"
+        : v in ["SSA", "secretaria-de-saude", "Secretaria de Saúde", "Saúde", "ssa"] ? "SSA"
+        : v in ["SPL", "secretaria-de-planejamento", "Secretaria de Planejamento", "Planejamento"] ? "SPL"
+        : v in ["SFZ", "secretaria-de-fazenda", "Secretaria de Fazenda", "Fazenda"] ? "SFZ"
+        : v in ["SAD", "secretaria-de-administracao", "Secretaria de Administração", "Administração"] ? "SAD"
+        : v in ["SDSH", "secretaria-de-desenvolvimento-social-e-habitacao", "Secretaria de Desenvolvimento Social e Habitação", "Desenvolvimento Social e Habitação"] ? "SDSH"
+        : v in ["SDR", "secretaria-de-desenvolvimento-rural", "Secretaria de Desenvolvimento Rural", "Desenvolvimento Rural"] ? "SDR"
+        : v in ["SDE", "secretaria-de-desenvolvimento-economico", "Secretaria de Desenvolvimento Econômico", "Desenvolvimento Econômico"] ? "SDE"
+        : v in ["SECJL", "secretaria-de-esporte-cultura-juventude-e-lazer", "Secretaria de Esporte, Cultura, Juventude e Lazer", "Esporte, Cultura, Juventude e Lazer"] ? "SECJL"
+        : v in ["SILT", "secretaria-de-infraestrutura-logistica-e-transito", "Secretaria de Infraestrutura, Logística e Trânsito", "Infraestrutura, Logística e Trânsito"] ? "SILT"
+        : v in ["SGG", "secretaria-geral-de-governo", "Secretaria-Geral de Governo"] ? "SGG"
+        : v in ["GAB", "gabinete-do-prefeito", "Gabinete do Prefeito"] ? "GAB"
+        : v;
+    }
     function ehDaSecretaria(sec) { return perfilAtivo() && perfil().perfil == "secretaria"
-      && sec is string && (sec == perfil().secretaria || sec.split(":")[0] == perfil().secretaria); }
+      && sec is string && perfil().secretaria is string
+      && (codSec(sec) == codSec(perfil().secretaria)
+          || codSec(sec).split(":")[0] == codSec(perfil().secretaria)); }
 
     // Gestão da base: e-mail da lista OU perfil admin em usuarios/{email} (Diego e Raquel).
     function podeGerir() { return ehAdmin() || ehAdminPerfil(); }

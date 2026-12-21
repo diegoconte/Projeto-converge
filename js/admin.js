@@ -204,7 +204,7 @@ function dadosCartaoUsuario(box) {
   const v = sel => box.querySelector(sel)?.value.trim() || "";
   return {
     nome: v("[data-u-nome]"), telefone: v("[data-u-telefone]"),
-    secretaria: v("[data-u-sec]") || null, funcao: v("[data-u-funcao]"),
+    secretaria: P.codigoSecretaria(v("[data-u-sec]")) || null, funcao: v("[data-u-funcao]"),
     responsavel_chefia: v("[data-u-chefia]"),
     perfil: v("[data-u-perfil]") || null,
     status: v("[data-u-status]") || "aguardando_acesso",
@@ -218,7 +218,8 @@ async function cadUsuarios() {
   const el = $("#cadUsuarios"); if (!el) return;
   try {
     const [us, secs] = await Promise.all([getDocs(collection(db, "usuarios")), getDocs(collection(db, "secretarias"))]);
-    const codigos = secs.docs.map(d => d.data().codigo || d.id).sort(); cadCodigosSec = codigos; novoUsuarioForm();
+    const codigos = [...new Set(secs.docs.map(d => P.codigoSecretaria(d.data().codigo || d.id || d.data().nome)).filter(Boolean))].sort();
+    cadCodigosSec = codigos; novoUsuarioForm();
     const ordem = { "aguardando": 0, "ativo-sem-conta": 1, "ativo": 2, "sem-acesso": 3 };
     const lista = us.docs.map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => ordem[situacaoUsuario(a)] - ordem[situacaoUsuario(b)]
@@ -226,7 +227,7 @@ async function cadUsuarios() {
     contagemAtalho("contagemUsuarios", lista.length, lista.length === 1 ? "usuário" : "usuários");
     el.innerHTML = lista.map(u => { const email = u.id, sit = situacaoUsuario(u);
       const [classe, seloClasse, selo] = SELO_USUARIO[sit];
-      const secsOpts = [...new Set([...codigos, u.secretaria].filter(Boolean))].sort();
+      const secsOpts = [...new Set([...codigos, P.codigoSecretaria(u.secretaria)].filter(Boolean))].sort();
       const statusAtual = u.status || (u.perfil ? "ativo" : "aguardando_acesso");
       return `<div class="cad-item usuario-cartao ${classe}" data-user="${escC(email)}" data-conta-auth="${u.conta_auth ? "1" : ""}">
       <div class="usuario-topo"><span><b>${escC(u.nome || email)}</b><small>${escC(email)}</small>
@@ -239,7 +240,7 @@ async function cadUsuarios() {
       <label>E-mail <input value="${escC(email)}" readonly title="E-mail é a chave do cadastro"></label>
       <label>Telefone <input data-u-telefone value="${escC(u.telefone || "")}" placeholder="(55) 9…"></label>
       <label>Secretaria <select data-u-sec><option value="">—</option>${secsOpts.map(c =>
-        `<option${c === u.secretaria ? " selected" : ""}>${escC(c)}</option>`).join("")}</select></label>
+        `<option value="${escC(c)}"${c === P.codigoSecretaria(u.secretaria) ? " selected" : ""}>${escC(c)} · ${escC(P.nomeSecretaria(c))}</option>`).join("")}</select></label>
       <label>Função/cargo <input data-u-funcao value="${escC(u.funcao || "")}" placeholder="secretário(a), ponto focal…"></label>
       <label>Responsável/chefia <input data-u-chefia value="${escC(u.responsavel_chefia || "")}" placeholder="chefia imediata"></label>
       <label>Perfil <select data-u-perfil><option value=""${!u.perfil ? " selected" : ""}>sem perfil</option>${[["admin","admin (edita tudo)"],["secretaria","secretaria (edita o seu)"],["visualizador","visualizador (só vê, sem editar)"]].map(([v,n]) => `<option value="${v}"${u.perfil === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
@@ -350,7 +351,7 @@ function novoUsuarioForm() {
       <option value="secretaria">secretaria (edita o seu)</option>
       <option value="visualizador">visualizador (só vê, sem editar)</option>
       <option value="admin">admin (edita tudo)</option></select></label>
-    <label>Secretaria <select id="nuSec"><option value="">—</option>${cadCodigosSec.map(c => `<option>${escC(c)}</option>`).join("")}</select></label>
+    <label>Secretaria <select id="nuSec"><option value="">—</option>${cadCodigosSec.map(c => `<option value="${escC(c)}">${escC(c)} · ${escC(P.nomeSecretaria(c))}</option>`).join("")}</select></label>
     <label>Telefone <input id="nuTelefone" placeholder="(55) 9…"></label>
     <label>Função <input id="nuFuncao" placeholder="secretário(a), ponto focal…"></label>
     <span class="grupos-linha"><b class="small">Grupos:</b>${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-nu-grupo="${escC(g)}"> ${escC(g)}</label>`).join(" ")}</span>
@@ -366,7 +367,7 @@ $("#novoUsuario")?.addEventListener("submit", async e => {
   e.preventDefault();
   const nome = $("#nuNome").value.trim(), email = $("#nuEmail").value.trim().toLowerCase(),
     senha = $("#nuSenha").value, msg = $("#nuMsg"), btn = $("#nuCriar");
-  const perfil = $("#nuPerfil").value, secretaria = $("#nuSec").value || null,
+  const perfil = $("#nuPerfil").value, secretaria = P.codigoSecretaria($("#nuSec").value) || null,
     telefone = $("#nuTelefone").value.trim(), funcao = $("#nuFuncao").value.trim(),
     grupos = [...document.querySelectorAll("[data-nu-grupo]:checked")].map(c => c.dataset.nuGrupo);
   btn.disabled = true; msg.textContent = "Criando…";
@@ -426,7 +427,7 @@ async function aprovarAcesso(x, perfil) {
   novoUsuarioForm();
   $("#nuNome").value = x.nome || ""; $("#nuEmail").value = email;
   $("#nuTelefone").value = x.telefone || ""; $("#nuFuncao").value = x.funcao || "";
-  if (x.secretaria && [...$("#nuSec").options].some(o => o.value === x.secretaria)) $("#nuSec").value = x.secretaria;
+  if (x.secretaria) $("#nuSec").value = P.codigoSecretaria(x.secretaria);
   $("#nuPerfil").value = perfil; $("#nuSenha").value = senha; $("#nuSenha").type = "text";
   $("#nuMsg").textContent = aviso;
   cadSolicitacoes(); cadUsuarios(); conferirPessoas({ silencioso: true });

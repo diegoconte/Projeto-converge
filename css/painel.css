@@ -146,3 +146,17 @@
 .coord-acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 10px}
 @media(max-width:1023px){.bi-linha,.bi-rosca,.bi-barras,.bi-ranking{grid-column:1/-1}.bi-kpis{grid-template-columns:1fr 1fr}}
 @media(max-width:620px){.bi-kpis{grid-template-columns:1fr}.bi-barra-linha{grid-template-columns:1fr 76px}.bi-barra-linha .bi-barra{grid-column:1/-1;grid-row:2}.mapa-caixa{height:340px}.coord-campos{grid-template-columns:1fr}}
+
+/* Títulos sem corte (Diego 21/12/2026): rótulo do menu quebra em vez de
+   truncar, menu mais largo e, ao abrir no hover/foco, o conteúdo desloca
+   junto — o título do hero não fica escondido atrás do menu. */
+:root{--painel-largura:272px}
+.painel-nav a{white-space:normal}
+.painel-rotulo{min-width:0;overflow-wrap:break-word;line-height:1.3}
+.painel-marca{white-space:normal}
+.painel-marca-texto{min-width:0;overflow-wrap:break-word}
+@media (min-width:1024px){
+  body.com-painel{transition:padding-left .2s ease}
+  body.com-painel:has(.painel-lateral:hover),
+  body.com-painel:has(.painel-lateral:focus-within){padding-left:var(--painel-largura)}
+}

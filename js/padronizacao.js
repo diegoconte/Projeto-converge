@@ -31,6 +31,77 @@
   };
   var ODS_NOME = { 1: "Erradicação da pobreza", 2: "Fome zero e agricultura sustentável", 3: "Saúde e bem-estar", 4: "Educação de qualidade", 5: "Igualdade de gênero", 6: "Água potável e saneamento", 7: "Energia limpa e acessível", 8: "Trabalho decente e crescimento econômico", 9: "Indústria, inovação e infraestrutura", 10: "Redução das desigualdades", 11: "Cidades e comunidades sustentáveis", 12: "Consumo e produção responsáveis", 13: "Ação contra a mudança global do clima", 14: "Vida na água", 15: "Vida terrestre", 16: "Paz, justiça e instituições eficazes", 17: "Parcerias e meios de implementação" };
 
+  // Secretaria: código canônico único. A base importada gravou secretarias
+  // com id slug (secretaria-de-educacao) e sem campo codigo, enquanto os
+  // itens usam SED — perfil criado pelo admin gravava o slug e nunca
+  // casava, e a secretaria não via nada para editar (Diego 21/12/2026).
+  var SECRETARIAS = {
+    GAB: "Gabinete do Prefeito", SGG: "Secretaria-Geral de Governo",
+    SPL: "Secretaria de Planejamento", SFZ: "Secretaria de Fazenda",
+    SAD: "Secretaria de Administração",
+    SDSH: "Secretaria de Desenvolvimento Social e Habitação",
+    SDR: "Secretaria de Desenvolvimento Rural",
+    SDE: "Secretaria de Desenvolvimento Econômico",
+    SSA: "Secretaria de Saúde", SED: "Secretaria de Educação",
+    SECJL: "Secretaria de Esporte, Cultura, Juventude e Lazer",
+    SILT: "Secretaria de Infraestrutura, Logística e Trânsito",
+    "GAB:CGGI": "Comitê Gestor de Governança e Inovação",
+    "GAB:CI": "Controle Interno", "GAB:EGP": "Escola de Gestão Pública",
+    "GAB:DC": "Departamento de Defesa Civil", "GAB:MUL": "Departamento da Mulher"
+  };
+  var normSec = function (v) {
+    return String(v || "").trim().toLowerCase().normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9:]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  };
+  var ALIAS_SEC = {};
+  Object.keys(SECRETARIAS).forEach(function (cod) {
+    ALIAS_SEC[normSec(cod)] = cod;
+    ALIAS_SEC[normSec(SECRETARIAS[cod])] = cod;
+    // nome curto sem "Secretaria de/da/do": "Educação", "Saúde", "Fazenda"…
+    ALIAS_SEC[normSec(SECRETARIAS[cod].replace(/^Secretaria(-Geral)? (de |da |do )?/, ""))] = cod;
+  });
+  // Variantes vistas na base/retrospectiva.
+  Object.assign(ALIAS_SEC, {
+    "planejamento": "SPL", "fazenda": "SFZ", "administracao": "SAD",
+    "desenvolvimento-social-e-habitacao": "SDSH", "desenvolvimento-rural": "SDR",
+    "desenvolvimento-economico": "SDE", "saude": "SSA", "educacao": "SED",
+    "esporte-cultura-juventude-e-lazer": "SECJL",
+    "infraestrutura-logistica-e-transito": "SILT", "gabinete": "GAB",
+    "secretaria-geral": "SGG", "cggi": "GAB:CGGI", "controle-interno": "GAB:CI",
+    "escola-de-gestao-publica": "GAB:EGP", "defesa-civil": "GAB:DC",
+    "departamento-da-mulher": "GAB:MUL", "mulher": "GAB:MUL"
+  });
+  function codigoSecretaria(v) {
+    if (!v) return "";
+    var bruto = String(v).trim();
+    if (SECRETARIAS[bruto]) return bruto;
+    return ALIAS_SEC[normSec(bruto)] || bruto.toUpperCase();
+  }
+  function nomeSecretaria(v) {
+    var cod = codigoSecretaria(v);
+    return SECRETARIAS[cod] || String(v || "Sem secretaria");
+  }
+  // Secretaria efetiva do item: campo próprio (secretaria/secretaria_codigo/
+  // setor, em código, slug ou nome) ou herdada da ação/meta-mãe.
+  function secretariaDoItem(i, itens) {
+    var porId = {};
+    (itens || []).forEach(function (x) { porId[x.id] = x; });
+    var atual = i, guarda = 0;
+    while (atual && guarda++ < 6) {
+      var v = atual.secretaria || atual.secretaria_codigo || atual.setor;
+      if (v) return codigoSecretaria(v);
+      atual = porId[atual.acao_pai] || porId[atual.meta_pai];
+    }
+    return "";
+  }
+  // Secretaria edita o seu: código exato (GAB:CI) ou unidade-mãe (GAB edita
+  // GAB:CI) — sempre comparando códigos canônicos dos dois lados.
+  function ehDaSecretaria(perfilSec, item, itens) {
+    var minha = codigoSecretaria(perfilSec), dele = secretariaDoItem(item, itens);
+    return !!minha && !!dele && (dele === minha || dele.split(":")[0] === minha);
+  }
+
   var eixoNum = function (e) { var m = String(e || "").match(/^E(\d+)$/); return m ? +m[1] : null; };
   // Área do Plano a partir de "4.7", "PG-4.7", "PG-4" ou compromisso numérico.
   function areaDe(i) {
@@ -355,6 +426,9 @@
     validarMetaNova: validarMetaNova, proximoCodigoMeta: proximoCodigoMeta, legendaHTML: LEGENDA,
     codIndicador: codIndicador, indicadorDe: indicadorDe,
     carregarAuditoriaNoticias: carregarAuditoriaNoticias, linksNoticiaAuditados: linksNoticiaAuditados,
-    orfaosDe: orfaosDe, montarArvore: montarArvore, vinculosPropostos: vinculosPropostos
+    orfaosDe: orfaosDe, montarArvore: montarArvore, vinculosPropostos: vinculosPropostos,
+    SECRETARIAS: SECRETARIAS, codigoSecretaria: codigoSecretaria,
+    nomeSecretaria: nomeSecretaria, secretariaDoItem: secretariaDoItem,
+    ehDaSecretaria: ehDaSecretaria
   };
 })();

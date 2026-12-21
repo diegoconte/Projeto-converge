@@ -679,3 +679,10 @@ html,body{overflow-x:hidden}
 .arvore-nivel-eixo{border-left:6px solid #c9a227;padding:6px 10px;background:#f5f5fa;border-radius:8px}
 .arvore-recuo{margin-left:22px;border-left:2px solid #e3e1f2;padding-left:14px}
 @media (max-width:720px){.arvore-recuo{margin-left:8px;padding-left:8px}}
+
+/* Títulos sem corte (Diego 21/12/2026): hero, cards e linhas quebram o
+   texto dentro da caixa, sem esconder palavra atrás de menu ou borda. */
+.hero h1,.hero-chamada,.hero-texto,.faixa-titulo h1,.card .t,.nav-card .t,
+.acao-tit,.detalhe-nivel summary{overflow-wrap:break-word;min-width:0}
+.cards{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+.card,.nav-card{min-width:0}

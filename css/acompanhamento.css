@@ -121,3 +121,10 @@ footer{background:var(--ind);color:#fff;padding:24px 0;font-size:14px;margin-top
 .arvore-nivel-eixo{border-left:6px solid #c9a227;padding:6px 10px;background:#f5f5fa;border-radius:8px}
 .arvore-lista{border-left:2px solid #e3e1f2;margin-left:10px;padding-left:12px;display:grid;gap:10px}
 @media (max-width:720px){.arvore-item{margin-left:8px!important}}
+
+/* Títulos sem corte + aba Atualização visível na Gestão (Diego 21/12/2026) */
+h1,h2,.card .t,.atualizacao-titulo{overflow-wrap:break-word;min-width:0}
+.cards{grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
+.card{min-width:0}
+.tabs{flex-wrap:wrap;overflow-x:visible}
+.tab-atualizacao{font-weight:700;color:var(--ind)}

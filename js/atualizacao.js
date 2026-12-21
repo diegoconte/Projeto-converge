@@ -22,12 +22,16 @@ const STATUS = { nao_iniciado: "Não feito", concluido: "Feito", suspenso: "Susp
 
 const S = { itens: [], priv: {}, eixos: [], ods: [], sec: {}, listas: LISTAS_PADRAO,
   user: null, perfil: null, papel: null, fb: null, mensagens: {} };
-const uKey = u => String(u || "").split(":")[0];
-const uNome = u => (S.sec[u] && S.sec[u].nome) || u || "Sem secretaria";
+const uKey = u => P.codigoSecretaria(u).split(":")[0];
+const uNome = u => (S.sec[P.codigoSecretaria(u)] && S.sec[P.codigoSecretaria(u)].nome)
+  || P.nomeSecretaria(u);
 const isAdmin = () => S.papel === "admin";
-// Secretaria edita o seu: código exato (GAB:CI) ou unidade-mãe (GAB edita GAB:CI).
+// Secretaria edita o seu, comparando códigos canônicos: perfil gravado com
+// slug/nome (secretaria-de-educacao, Educação) casa com SED dos itens, e
+// item sem secretaria própria herda a da ação/meta-mãe. Outra secretaria
+// continua fora (regras do Firestore conferem do mesmo jeito).
 const podeEditar = i => isAdmin() || (S.papel === "secretaria" && S.perfil
-  && (i.secretaria === S.perfil.secretaria || uKey(i.secretaria) === S.perfil.secretaria));
+  && P.ehDaSecretaria(S.perfil.secretaria, i, S.itens));
 const filhasDe = i => S.itens.filter(x => i.nivel === "meta"
   ? (x.meta_pai === i.id && x.nivel !== "subacao") : x.acao_pai === i.id);
 const feito = i => i.status === "concluido";
@@ -107,7 +111,9 @@ async function carregar() {
     fs.getDocs(fs.collection(db, "secretarias")),
     fs.getDoc(fs.doc(db, "config", "acompanhamento")),
   ]);
-  secSnap.docs.forEach(d => { const x = d.data(); if (x.codigo) S.sec[x.codigo] = { id: x.codigo, ...x }; });
+  secSnap.docs.forEach(d => { const x = d.data();
+    const cod = P.codigoSecretaria(x.codigo || d.id || x.nome);
+    if (cod) S.sec[cod] = { id: cod, codigo: cod, ...x, nome: x.nome || P.nomeSecretaria(cod) }; });
   const cf = cfgSnap.exists() ? cfgSnap.data() : {};
   S.eixos = Array.isArray(cf.eixos) ? cf.eixos : [];
   S.ods = Array.isArray(cf.ods) ? cf.ods : [];
@@ -118,6 +124,19 @@ async function carregar() {
     // Regras de visibilidade: quem não é admin lê públicos + os dos seus grupos.
     const partes = [await fs.getDocs(fs.query(fs.collection(db, "itens"),
       fs.where("visibilidade", "==", "publico")))];
+    // Item antigo sem campo visibilidade some da consulta acima; os da
+    // própria secretaria entram por consulta direta (código, slug/nome
+    // gravado no perfil e secretaria_codigo), sem abrir outra secretaria.
+    if (S.papel === "secretaria" && S.perfil?.secretaria) {
+      const valores = [...new Set([S.perfil.secretaria,
+        P.codigoSecretaria(S.perfil.secretaria),
+        P.nomeSecretaria(S.perfil.secretaria)].filter(Boolean))];
+      for (const campo of ["secretaria", "secretaria_codigo"])
+        for (const v of valores) try {
+          partes.push(await fs.getDocs(fs.query(fs.collection(db, "itens"),
+            fs.where(campo, "==", v))));
+        } catch (e2) { console.info("Itens da secretaria indisponíveis:", e2.message); }
+    }
     const grupos = ((S.perfil || {}).grupos || []).slice(0, 10);
     if (grupos.length) try {
       partes.push(await fs.getDocs(fs.query(fs.collection(db, "itens"),
@@ -128,7 +147,7 @@ async function carregar() {
     snap = { docs: [...vistos.values()] };
   }
   S.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-    .filter(i => typeof i.titulo === "string" && i.titulo && typeof i.secretaria === "string");
+    .filter(i => typeof i.titulo === "string" && i.titulo);
   // Evidência privada só de quem pode editar (admin: coleção; secretaria: os seus).
   S.priv = {};
   if (isAdmin()) {
@@ -240,7 +259,7 @@ function cardHTML(i, contexto = false) {
     </div>
     <div class="atualizacao-titulo">${esc(P.tituloClaro(i))}</div>
     <div class="atualizacao-meta-linha">
-      <span>${esc(uNome(i.secretaria))}</span><span>Prazo: ${fmtData(i.prazo)}</span>
+      <span>${esc(uNome(P.secretariaDoItem(i, S.itens) || i.secretaria))}</span><span>Prazo: ${fmtData(i.prazo)}</span>
       <span>${andamentoTxt(i)}</span>
       ${pv.responsavel_nome ? `<span>Responsável: ${esc(pv.responsavel_nome)}</span>` : ""}
       ${odsChips(i)}
@@ -260,7 +279,7 @@ function visiveisNaArvore(editaveis) {
     && (!status || statusEfetivo(i) === status)
     && (!pendentes || pctOf(i) < 100)
     && (!q || q.split(/\s+/).filter(Boolean).every(t =>
-      normTxt([i.id, codDe(i), P.tituloClaro(i), i.secretaria, uNome(i.secretaria),
+      normTxt([i.id, codDe(i), P.tituloClaro(i), i.secretaria, P.secretariaDoItem(i, S.itens), uNome(P.secretariaDoItem(i, S.itens)),
         i.eixo, i.referencia_empenho].join(" ")).includes(t)));
   const vis = new Set();
   const comDescendentes = i => { vis.add(i.id); filhasDe(i).forEach(comDescendentes); };
