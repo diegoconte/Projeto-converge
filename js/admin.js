@@ -1007,6 +1007,38 @@ async function atualizarTitulosRetrospectiva() {
   } finally { btn.disabled = false; }
 }
 $("#bTitulosRetrospectiva")?.addEventListener("click", atualizarTitulosRetrospectiva);
+// Auditoria grave de vinculos (Diego 21/12/2026): regra permanente — sem
+// objeto+lugar+beneficiario batendo, nao relaciona; palavra solta nao vale.
+async function corrigirVinculosRetrospectiva() {
+  const btn = $("#bVinculosRetrospectiva"), msg = $("#metasAdminMsg");
+  if (!confirm("Corrigir os vínculos da retrospectiva? Só remove notícia auditada como fraca (objeto/lugar não bate); nenhum item é apagado.")) return;
+  btn.disabled = true;
+  try {
+    const dados = await (await fetch("data/retrospectiva-2025-2026.json")).json();
+    let corrigidos = 0, removidos = 0;
+    for (let idx = 0; idx < (dados.linhas || []).length; idx++) {
+      const l = dados.linhas[idx], id = "RETRO-" + String(idx + 1).padStart(2, "0");
+      const snap = await getDoc(doc(db, "itens", id)); if (!snap.exists()) continue;
+      const atual = snap.data(), ruins = new Set(l.links_removidos_auditoria || []);
+      const links = (atual.links_noticia || []).filter(x => !ruins.has(x));
+      removidos += (atual.links_noticia || []).length - links.length;
+      const lote = writeBatch(db);
+      lote.set(doc(db, "itens", id), { links_noticia: links,
+        link_noticia: links.includes(atual.link_noticia) ? atual.link_noticia : (links[0] || null),
+        n_noticias: links.length, confianca_vinculo: l.confianca_vinculo,
+        motivo_vinculo: l.motivo_vinculo, regra_vinculo: "Sem objeto+lugar batendo, nao relaciona.",
+        atualizado_em: new Date().toISOString() }, { merge: true });
+      lote.set(doc(collection(db, "itens_privado", id, "historico")),
+        { data: serverTimestamp(), quem: usuario.email,
+          mudanca: { vinculos_removidos: [...ruins] }, nota: "auditoria de vinculos retrospectiva" });
+      await lote.commit(); corrigidos++;
+    }
+    const txt = `Vínculos corrigidos em ${corrigidos} itens; ${removidos} notícias fracas removidas.`;
+    log(txt); if (msg) msg.textContent = txt; await metasAdminCarregar();
+  } catch (e) { log("Vínculos: " + (e.code || e.message)); if (msg) msg.textContent = "Não foi possível corrigir vínculos: " + (e.code || e.message); }
+  finally { btn.disabled = false; }
+}
+$("#bVinculosRetrospectiva")?.addEventListener("click", corrigirVinculosRetrospectiva);
 
 
 // Padronização (Diego 21/12/2026): código Mx.y[.Ay[.Sz]], nome pelo objetivo
