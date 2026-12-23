@@ -21,7 +21,10 @@ const NIVEL = { meta: "Meta", acao: "Ação", subacao: "Subação" };
 const STATUS = { nao_iniciado: "Não feito", concluido: "Feito", suspenso: "Suspenso", atrasado: "Prazo vencido", parcial: "Parcial" };
 
 const S = { itens: [], priv: {}, eixos: [], ods: [], sec: {}, listas: LISTAS_PADRAO,
-  user: null, perfil: null, papel: null, fb: null, mensagens: {} };
+  user: null, perfil: null, papel: null, fb: null, mensagens: {}, soOSeu: true };
+// Restrição entre secretarias (Diego 23/12/2026): ligada, secretaria nem
+// carrega item de outra secretaria (contexto de mãe alheia some também).
+const restrita = () => P.restrita(S.papel, S.soOSeu);
 const uKey = u => P.codigoSecretaria(u).split(":")[0];
 const uNome = u => u ? P.rotuloSecretaria(u) : "Sem secretaria";
 const isAdmin = () => S.papel === "admin";
@@ -105,6 +108,7 @@ function kpiHTML(i) {
 // ---------- dados ----------
 async function carregar() {
   const { fsM: fs, db } = S.fb;
+  S.soOSeu = await P.lerConfigAcesso(fs, db); // interruptor antes de qualquer dado
   await P.carregarAuditoriaNoticias(); // notícia RETRO fora da auditoria não exibe
   const [secSnap, cfgSnap] = await Promise.all([
     fs.getDocs(fs.collection(db, "secretarias")),
@@ -118,7 +122,10 @@ async function carregar() {
   S.ods = Array.isArray(cf.ods) ? cf.ods : [];
   S.listas = await carregarListas(fs, db);
   let snap;
-  try { snap = await fs.getDocs(fs.collection(db, "itens")); }
+  if (restrita()) {
+    const meus = await P.lerItensDaSecretaria(fs, db, S.perfil.secretaria);
+    snap = { docs: meus.map(i => ({ id: i.id, data: () => i })) };
+  } else try { snap = await fs.getDocs(fs.collection(db, "itens")); }
   catch (e) {
     // Regras de visibilidade: quem não é admin lê públicos + os dos seus grupos.
     const partes = [await fs.getDocs(fs.query(fs.collection(db, "itens"),
@@ -143,8 +150,9 @@ async function carregar() {
     partes.forEach(p => p.docs.forEach(d => vistos.set(d.id, d)));
     snap = { docs: [...vistos.values()] };
   }
-  S.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-    .filter(i => typeof i.titulo === "string" && i.titulo);
+  S.itens = P.filtrarVisiveis(snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    .filter(i => typeof i.titulo === "string" && i.titulo),
+    { papel: S.papel, secretaria: S.perfil?.secretaria, grupos: S.perfil?.grupos || [], soOSeu: S.soOSeu });
   // Evidência privada só de quem pode editar (admin: coleção; secretaria: os seus).
   S.priv = {};
   if (isAdmin()) {
@@ -499,7 +507,7 @@ function render() {
     return;
   }
   const rotuloPapel = { admin: "administração — você edita tudo",
-    secretaria: "secretaria — você edita só o que compete à sua secretaria",
+    secretaria: "secretaria — você vê e edita só o que compete à sua secretaria",
     visualizador: "visualização — você vê tudo, sem editar" }[sess.papel];
   $("#quem").textContent = `${sess.user.email} · ${rotuloPapel}`;
   try {

@@ -119,7 +119,15 @@ function dadosCoerentes(dados) {
 // de novo — economiza leituras. Sem cache do dia, lê o Firestore e salva.
 // `?atualizar=1` na URL força reler o Firestore no mesmo dia (ex.: logo
 // depois de Diego/Raquel alterarem um dado).
-const CACHE_CHAVE = "converge-cache-v4"; // v4: cache curto de 1h (decisão Diego 18/12/2026)
+const CACHE_CHAVE = "converge-cache-v5"; // v5: restrição entre secretarias (Diego 23/12/2026); cache v4 tinha a base inteira
+try { localStorage.removeItem("converge-cache-v4"); } catch (e) {}
+// Restrição entre secretarias: papel/secretaria vêm do login; o interruptor
+// (config/acesso) é lido do Firestore antes de qualquer dado. Secretaria
+// restrita não usa cache da base nem o retrato público (que traz tudo).
+const ctxAcesso = () => ({ papel: window.CONVERGE_PAPEL || null,
+  secretaria: window.CONVERGE_SECRETARIA || null,
+  grupos: window.CONVERGE_GRUPOS || [], soOSeu: window.CONVERGE_SO_O_SEU !== false });
+const secretariaRestrita = () => window.ConvergePadrao.restrita(window.CONVERGE_PAPEL, window.CONVERGE_SO_O_SEU);
 const CACHE_MS = 60 * 60 * 1000;
 const diaLocal = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -156,12 +164,16 @@ function salvarCache(dados) {
 async function carregarFirestore() {
   const config = window.CONVERGE_FIREBASE_CONFIG;
   if (!config?.projectId) throw new Error("sem configuração do Firebase");
-  const [{ initializeApp }, { getFirestore, collection, getDocs, doc, getDoc }] =
+  const [{ initializeApp, getApps }, fs] =
     await Promise.all([
       import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
       import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"),
     ]);
-  const db = getFirestore(initializeApp(config));
+  const { getFirestore, collection, getDocs, doc, getDoc } = fs;
+  const db = getFirestore(getApps().length ? getApps()[0] : initializeApp(config));
+  const P = window.ConvergePadrao;
+  window.CONVERGE_SO_O_SEU = await P.lerConfigAcesso(fs, db);
+  const restrita = secretariaRestrita();
   const lerColecao = async nome => {
     const snap = await getDocs(collection(db, nome));
     return snap.docs
@@ -170,8 +182,9 @@ async function carregarFirestore() {
         String(a.codigo ?? a.id).localeCompare(String(b.codigo ?? b.id), "pt-BR", { numeric: true }));
   };
   // Retrato público (1 leitura em vez de ~270): gerado pelo admin.html. Se faltar ou não
-  // bater, cai para a leitura das coleções.
-  try {
+  // bater, cai para a leitura das coleções. Secretaria restrita NUNCA usa o
+  // retrato: ele traz compromissos e indicadores de todas as secretarias.
+  if (!restrita) try {
     const r = await getDoc(doc(db, "config", "publico"));
     if (r.exists() && typeof r.data().json === "string") {
       const pub = JSON.parse(r.data().json);
@@ -180,15 +193,26 @@ async function carregarFirestore() {
       console.warn("Retrato público incoerente; lendo as coleções.");
     }
   } catch (e) { console.info("Sem retrato público:", e.message); }
+  // Restrita: compromissos/indicadores só os da própria secretaria (a
+  // coleção inteira é negada pelas regras novas; se as regras antigas ainda
+  // estiverem publicadas, a consulta direta já devolve só o seu).
+  const lerMeus = async nome => {
+    try { return await P.lerDaSecretaria(fs, db, nome, window.CONVERGE_SECRETARIA, ["secretaria"]); }
+    catch (e) { return (await lerColecao(nome))
+      .filter(x => P.ehDaSecretariaRegistro(window.CONVERGE_SECRETARIA, x)); }
+  };
   const [projetoSnap, compromissos, indicadores, ppa, todasUnidades] = await Promise.all([
     getDoc(doc(db, "config", "projeto")),
-    lerColecao("compromissos"), lerColecao("indicadores"),
+    restrita ? lerMeus("compromissos") : lerColecao("compromissos"),
+    restrita ? lerMeus("indicadores") : lerColecao("indicadores"),
     lerColecao("ppa"), lerColecao("secretarias"),
   ]);
   if (!projetoSnap.exists()) throw new Error("config/projeto ausente no Firestore");
   // Secretarias unificadas (17 = 12 unidades + 5 vinculadas ao Gabinete). A página
   // principal trabalha com as 12 unidades e mantém o id em slug (campo `slug`).
-  const secretarias = todasUnidades.filter(u => u.tipo === "unidade" && u.slug)
+  const secretarias = todasUnidades.filter(u => u.tipo === "unidade" && u.slug
+      && (!restrita || P.ehDaSecretariaRegistro(window.CONVERGE_SECRETARIA,
+            { secretaria: u.codigo || u.slug || u.nome })))
     .map(u => { const cod = window.ConvergePadrao.codigoSecretaria(u.codigo || u.slug || u.nome);
       return { ...u, id: u.slug, codigo: cod, codigo_antigo: u.codigo || null,
         numero: window.ConvergePadrao.NUMERO_SECRETARIA[cod] || null,
@@ -196,13 +220,15 @@ async function carregarFirestore() {
     .sort((a, b) => String(a.numero || "99").localeCompare(String(b.numero || "99")));
   const projetoDoc = normalizarProjeto(projetoSnap.data());
   const dados = { projeto: projetoDoc, compromissos, indicadores, ppa, secretarias };
-  if (!dadosCoerentes(dados)) throw new Error("Firestore incompleto ou divergente das métricas");
+  // Restrita enxerga recorte: contagem não bate com as métricas gerais de propósito.
+  if (!restrita && !dadosCoerentes(dados)) throw new Error("Firestore incompleto ou divergente das métricas");
+  if (restrita) dados._restrito = window.CONVERGE_SECRETARIA;
   return dados;
 }
 
 async function carregar() {
   let fonte = "";
-  const cacheDia = lerCache(true);
+  const cacheDia = window.CONVERGE_PAPEL === "secretaria" ? null : lerCache(true);
   D = cacheDia?.dados ?? null;
   if (D) {
     const hora = cacheDia.salvoEm ? new Date(cacheDia.salvoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "?";
@@ -213,12 +239,12 @@ async function carregar() {
         carregarFirestore(),
         new Promise((_, reject) => setTimeout(() => reject(new Error("o Firebase demorou para responder")), 10000)),
       ]);
-      salvarCache(D); // próximas aberturas hoje usam o cache, sem reler o Firebase
+      if (window.CONVERGE_PAPEL !== "secretaria") salvarCache(D); // secretaria: sem cache da base no navegador
       fonte = (D._retrato ? `Firestore (retrato público de ${String(D._retrato).slice(0, 16).replace("T", " ")})` : "Firestore (projeto-converge)") + ` — dados de ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
     } catch (e) {
       // Sem reserva em arquivo: a base oficial é o Firebase. Se houver cópia válida
       // de leitura anterior do próprio Firebase, usa e avisa a data.
-      const reserva = lerCache(false);
+      const reserva = window.CONVERGE_PAPEL === "secretaria" ? null : lerCache(false);
       if (reserva) {
         D = reserva.dados;
         const [ano, mes, dia] = reserva.dia.split("-");
@@ -235,7 +261,8 @@ async function carregar() {
       return;
     }
   }
-  $("#fonte-dados").textContent = `Fonte dos dados: ${fonte}.`;
+  $("#fonte-dados").textContent = `Fonte dos dados: ${fonte}.` +
+    (secretariaRestrita() ? " Restrição ligada: você vê só os itens da sua secretaria." : "");
   $("#abas").innerHTML = ABAS.map(([id, nome]) => `<a href="#${id}" data-aba="${id}">${nome}</a>`).join("");
   render();
 }
@@ -625,22 +652,31 @@ const seloPlano = i => i && i.origem === "plano_governo"
 
 const M = { itens: null, eixos: [], ods: [], lido: null, erro: null };
 const TTL_METAS = 15 * 60 * 1000;
-const cacheMetas = () => "converge-metas-v4-" + (window.CONVERGE_PAPEL || "sem-acesso")
-  + "-" + [...(window.CONVERGE_GRUPOS || [])].sort().join(","); // cache por perfil+grupos: item de grupo não vaza p/ outro usuário
+const cacheMetas = () => "converge-metas-v5-" + (window.CONVERGE_PAPEL || "sem-acesso")
+  + "-" + (window.CONVERGE_SECRETARIA || "-") + "-" + (window.CONVERGE_SO_O_SEU === false ? "aberto" : "so-o-seu")
+  + "-" + [...(window.CONVERGE_GRUPOS || [])].sort().join(","); // cache por perfil+secretaria+restrição+grupos: nada vaza p/ outro usuário
 async function carregarMetas() {
   await P.carregarAuditoriaNoticias(); // notícia RETRO fora da auditoria não exibe
   if (M.itens) return;
-  try {
-    const c = JSON.parse(sessionStorage.getItem(cacheMetas()) || "null");
-    if (c && Date.now() - c.t < TTL_METAS && !new URLSearchParams(location.search).has("atualizar")) { Object.assign(M, c.m); return; }
-  } catch (e) {}
   const config = window.CONVERGE_FIREBASE_CONFIG;
   const [{ initializeApp, getApps }, fs] = await Promise.all([
     import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
     import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js")]);
   const app = getApps().length ? getApps()[0] : initializeApp(config);
   const db = fs.getFirestore(app);
+  // Interruptor antes do cache: se Diego/Raquel ligarem/desligarem, o cache
+  // do escopo anterior não é reaproveitado.
+  window.CONVERGE_SO_O_SEU = await P.lerConfigAcesso(fs, db);
+  try {
+    const c = JSON.parse(sessionStorage.getItem(cacheMetas()) || "null");
+    if (c && Date.now() - c.t < TTL_METAS && !new URLSearchParams(location.search).has("atualizar")) { Object.assign(M, c.m); return; }
+  } catch (e) {}
   const lerItens = async () => {
+    // Restrita: só itens da própria secretaria (coleção inteira e "publico"
+    // são negados pelas regras novas e trariam outra secretaria).
+    if (secretariaRestrita())
+      return { docs: (await P.lerItensDaSecretaria(fs, db, window.CONVERGE_SECRETARIA))
+        .map(i => ({ id: i.id, data: () => i })) };
     // Coleção inteira primeiro: item antigo sem campo visibilidade é público
     // pelas regras, mas some numa consulta visibilidade=="publico" (era o que
     // acontecia com a secretaria: index sem metas). Se houver item
@@ -656,8 +692,8 @@ async function carregarMetas() {
     return { docs: [...vistos.values()] };
   };
   const [snap, cfg] = await Promise.all([lerItens(), fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
-  M.itens = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-    .filter(i => i && i.titulo && !i.teste); // mesma base do admin: sem demonstração, título obrigatório; origem não exclui meta nova
+  M.itens = P.filtrarVisiveis(snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    .filter(i => i && i.titulo && !i.teste), ctxAcesso()); // mesma base do admin + restrição entre secretarias
   const cf = cfg.exists() ? cfg.data() : {};
   M.eixos = Array.isArray(cf.eixos) ? cf.eixos : []; M.ods = Array.isArray(cf.ods) ? cf.ods : [];
   M.lido = new Date().toISOString();
@@ -1163,9 +1199,11 @@ document.addEventListener("click", ev => {
     return;
   }
   window.CONVERGE_PAPEL = s.papel;
+  window.CONVERGE_SECRETARIA = (s.perfil && s.perfil.secretaria) || null;
+  window.CONVERGE_SO_O_SEU = true; // até ler config/acesso: falha fechado
   window.CONVERGE_GRUPOS = (s.perfil && s.perfil.grupos) || [];
   const quem = document.querySelector("#cabecalho-quem");
-  if (quem) quem.textContent = `${s.user.email} · ${{ admin: "gestão", visualizador: "visualização", secretaria: "secretaria" }[s.papel]}`;
+  if (quem) quem.textContent = `${s.user.email} · ${{ admin: "gestão", visualizador: "visualização", secretaria: "secretaria — só o seu" }[s.papel]}`;
   const sair = document.querySelector("#acao-sair");
   if (sair) { sair.hidden = false; sair.onclick = () => acesso.sair(); }
   const lancar = document.querySelector("#acao-lancar");

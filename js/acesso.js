@@ -62,8 +62,8 @@ export function irParaEntrada(voltar) {
 // devolve a sessão com papel null para a página mostrar "sem acesso" (sem loop).
 function limparCaches() {
   try {
-    localStorage.removeItem("converge-cache-v4");
-    localStorage.removeItem("converge-acomp-v4");
+    ["converge-cache-v4", "converge-cache-v5",
+     "converge-acomp-v4", "converge-acomp-v5"].forEach(k => localStorage.removeItem(k));
     Object.keys(sessionStorage).filter(k => k.startsWith("converge-metas"))
       .forEach(k => sessionStorage.removeItem(k));
   } catch (e) {}

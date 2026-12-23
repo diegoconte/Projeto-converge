@@ -29,13 +29,17 @@ const DEST = {
   decisao_cggi: ["Decisão do CGGI", "#37474f", "Meta/ação a revisar ou retirar, conforme decisão do Comitê."]
 };
 
-const S = { listas: LISTAS_PADRAO, itens: [], eixos: [], sec: {}, comp: [], priv: {}, user: null, perfil: null, fb: null, fonte: "", usuarios: [] };
-// Visibilidade (decisão Diego 18/12/2026): publico | privado (só admin) | grupos (lista).
-// Documento antigo sem o campo é público. Admin vê tudo.
+const S = { listas: LISTAS_PADRAO, itens: [], eixos: [], sec: {}, comp: [], priv: {}, user: null, perfil: null, fb: null, fonte: "", usuarios: [], soOSeu: true };
+// Restrição entre secretarias (Diego 23/12/2026): ligada (padrão), secretaria
+// vê/edita SÓ o seu em gestão, mapa, busca e Plano interno — grupo e
+// corresponsável não abrem outra secretaria. Admin e visualizador veem tudo.
+// Interruptor no Admin (config/acesso); desligado volta a visibilidade antiga.
+const ctxAcesso = () => ({ papel: S.perfil?.perfil || null, secretaria: S.perfil?.secretaria || null,
+  grupos: S.perfil?.grupos || [], soOSeu: S.soOSeu });
+const restrita = () => P.restrita(S.perfil?.perfil, S.soOSeu);
 const visOf = i => i.visibilidade || "publico";
-const podeVer = i => visOf(i) === "publico" || (S.perfil && ["admin", "visualizador"].includes(S.perfil.perfil))
-  || (visOf(i) === "grupos" && (i.grupos || []).some(g => ((S.perfil || {}).grupos || []).includes(g)));
-const visiveis = arr => arr.filter(podeVer);
+const podeVer = i => P.podeVerItem(i, S.itens, ctxAcesso());
+const visiveis = arr => P.filtrarVisiveis(arr, ctxAcesso());
 const uKey = u => P.codigoSecretaria(u).split(":")[0];
 const uNome = u => u ? P.rotuloSecretaria(u) : "Sem unidade";
 const uCurto = u => P.rotuloSecretaria(u);
@@ -178,18 +182,31 @@ async function initFirebase() {
 // Cache curto: 1 hora (?atualizar=1 força; logado sempre lê o atual).
 // O cache guarda a base de apoio junto com os itens e tem versão: cache de outra versão é descartado.
 // Se o Firebase falhar, usa o último cache válido (de qualquer dia), avisando a data.
-const CACHE_ACOMP = "converge-acomp-v4";
+const CACHE_ACOMP = "converge-acomp-v5"; // v5: restrição entre secretarias; v4 tinha a base inteira
+try { localStorage.removeItem("converge-acomp-v4"); } catch (e) {}
 const CACHE_MS = 60 * 60 * 1000; // 1 hora
 const itemValido = i => i && typeof i.id === "string" && typeof i.titulo === "string" && i.titulo && typeof i.origem === "string";
-function lerCacheAcomp() { try { const c = JSON.parse(localStorage.getItem(CACHE_ACOMP) || "null"); return c && c.versao === 4 && Array.isArray(c.itens) && c.itens.length && c.base ? c : null; } catch (e) { return null; } }
-function salvarCacheAcomp() { try { localStorage.setItem(CACHE_ACOMP, JSON.stringify({ versao: 4, dia: HOJE, salvoEm: Date.now(), itens: S.itens, base: { sec: S.sec, comp: S.comp, eixos: S.eixos, ods: S.ods } })); } catch (e) {} }
-function usarCache(c, motivo) { S.salvoEm = c.salvoEm || null; S.itens = c.itens; Object.assign(S.sec, c.base.sec); S.comp = c.base.comp; S.eixos = c.base.eixos; S.ods = c.base.ods; S.fonte = motivo; }
+function lerCacheAcomp() { try { const c = JSON.parse(localStorage.getItem(CACHE_ACOMP) || "null");
+  // Cache só vale para o mesmo escopo (papel+secretaria+restrição) que gravou.
+  return c && c.versao === 5 && Array.isArray(c.itens) && c.base
+    && c.escopo === `${S.perfil?.perfil}|${S.perfil?.secretaria || ""}|${S.soOSeu}` ? c : null; } catch (e) { return null; } }
+function salvarCacheAcomp() { try { localStorage.setItem(CACHE_ACOMP, JSON.stringify({ versao: 5, dia: HOJE, salvoEm: Date.now(),
+  escopo: `${S.perfil?.perfil}|${S.perfil?.secretaria || ""}|${S.soOSeu}`,
+  itens: S.itens, base: { sec: S.sec, comp: S.comp, eixos: S.eixos, ods: S.ods } })); } catch (e) {} }
+function usarCache(c, motivo) { S.salvoEm = c.salvoEm || null; S.itens = visiveis(c.itens); Object.assign(S.sec, c.base.sec);
+  S.comp = restrita() ? c.base.comp.filter(x => P.ehDaSecretariaRegistro(S.perfil.secretaria, x)) : c.base.comp;
+  S.eixos = c.base.eixos; S.ods = c.base.ods; S.fonte = motivo; }
 try { ["converge_itens", "converge_itens_v2"].forEach(k => localStorage.removeItem(k)); } catch (e) {} // caches antigos
 
 async function carregarItens() {
   const { fs, db } = S.fb;
   let snap;
-  try { snap = await fs.getDocs(fs.collection(db, "itens")); }
+  if (restrita()) {
+    // Só o seu: coleção inteira/"publico"/grupos trariam outra secretaria
+    // (e são negados pelas regras novas).
+    const meus = await P.lerItensDaSecretaria(fs, db, S.perfil.secretaria);
+    snap = { empty: !meus.length, docs: meus.map(i => ({ id: i.id, data: () => i })) };
+  } else try { snap = await fs.getDocs(fs.collection(db, "itens")); }
   catch (e) {
     // Regras de visibilidade: quem não é admin lê públicos + os dos seus grupos.
     const partes = [await fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where("visibilidade", "==", "publico")))];
@@ -211,8 +228,9 @@ async function carregarItens() {
   }
   if (snap.empty) throw new Error("a coleção de metas e ações está vazia");
   const todos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  S.itens = todos.filter(itemValido);
-  S.parciais = todos.length - S.itens.length; // documento parcial (sem título/origem/secretaria) não derruba a página
+  const validos = todos.filter(itemValido);
+  S.itens = visiveis(validos); // defesa: mesmo se a consulta trouxer demais
+  S.parciais = todos.length - validos.length; // parcial de verdade, sem contar o que a restrição escondeu
   if (S.parciais) console.warn(`${S.parciais} documento(s) parcial(is) em itens foram ignorados:`, todos.filter(i => !itemValido(i)).map(i => i.id));
   S.fonte = "Firebase";
 }
@@ -220,12 +238,18 @@ async function carregarItens() {
 // Base de apoio (secretarias, compromissos classificados, eixos, ODS) — também só no Firebase.
 async function carregarBase() {
   const { fs, db } = S.fb;
-  const [sec, comp, cfg] = await Promise.all([fs.getDocs(fs.collection(db, "secretarias")), fs.getDocs(fs.collection(db, "compromissos")), fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
-  if (sec.empty || comp.empty || !cfg.exists()) throw new Error("a base (secretarias, compromissos ou config/acompanhamento) ainda não foi importada");
+  S.soOSeu = await P.lerConfigAcesso(fs, db); // interruptor antes de qualquer dado
+  const lerComp = async () => restrita()
+    ? { empty: false, docs: (await P.lerDaSecretaria(fs, db, "compromissos", S.perfil.secretaria, ["secretaria"]))
+        .map(i => ({ id: i.id, data: () => i })) }
+    : fs.getDocs(fs.collection(db, "compromissos"));
+  const [sec, comp, cfg] = await Promise.all([fs.getDocs(fs.collection(db, "secretarias")), lerComp(), fs.getDoc(fs.doc(db, "config", "acompanhamento"))]);
+  if (sec.empty || (!restrita() && comp.empty) || !cfg.exists()) throw new Error("a base (secretarias, compromissos ou config/acompanhamento) ainda não foi importada");
   sec.docs.forEach(d => { const x = d.data();
     const cod = P.codigoSecretaria(x.codigo || d.id || x.nome);
     if (cod) S.sec[cod] = { id: cod, codigo: cod, ...x, nome: P.nomeSecretaria(cod) }; });
   S.comp = comp.docs.map(d => d.data()).filter(c => c && c.codigo).map(c => ({ ...c, secretaria: c.secretaria_codigo ?? c.secretaria }))
+    .filter(c => !restrita() || P.ehDaSecretariaRegistro(S.perfil.secretaria, c))
     .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }));
   const cf = cfg.data() || {};
   S.eixos = Array.isArray(cf.eixos) ? cf.eixos : []; S.ods = Array.isArray(cf.ods) ? cf.ods : [];
@@ -970,11 +994,11 @@ function aplicarSessao(sess) {
   $("#btnLogin").hidden = true; $("#btnSair").hidden = false;
   $("#tabRes").hidden = false; $("#tabPlano").hidden = false;
   const aviso = $("#resLoginAviso"); if (aviso) aviso.hidden = true;
-  $("#quem").textContent = `${sess.user.email} · ${{ admin: "gestão", visualizador: "visualização (somente leitura)", secretaria: uCurto(S.perfil.secretaria) }[sess.papel]}`;
+  $("#quem").textContent = `${sess.user.email} · ${{ admin: "gestão", visualizador: "visualização (somente leitura)", secretaria: uCurto(S.perfil.secretaria) + " — só o seu" }[sess.papel]}`;
 }
 function renderTudo() {
   const hora = S.salvoEm ? new Date(S.salvoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null;
-  $("#fonte").textContent = `Dados: ${S.fonte}${hora ? ` · dados de ${hora}` : ""}${S.parciais ? ` · ${S.parciais} registro(s) incompleto(s) ignorado(s)` : ""}`;
+  $("#fonte").textContent = `Dados: ${S.fonte}${hora ? ` · dados de ${hora}` : ""}${S.parciais ? ` · ${S.parciais} registro(s) incompleto(s) ignorado(s)` : ""}${restrita() ? " · restrição ligada: só os itens da sua secretaria" : ""}`;
   for (const f of [renderPub, renderPlano, renderRes]) {
     try { f(); } catch (e) { console.error(e); falhaBase(new Error(`parte da página não pôde ser montada (${e.message}); recarregue com ?atualizar=1`)); }
   }

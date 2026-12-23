@@ -29,7 +29,10 @@ const CONTROLE = {
   "Articular": "a prefeitura articula",
   "Monitorar": "a prefeitura monitora",
 };
-const S = { indicadores: [], itens: [], eixos: {}, papel: null, origem: "Firestore" };
+const S = { indicadores: [], itens: [], eixos: {}, papel: null, perfil: null, soOSeu: true, origem: "Firestore" };
+// Restrição entre secretarias (Diego 23/12/2026): ligada, secretaria vê só
+// indicadores e itens ligados da própria secretaria. Admin/visualizador: tudo.
+const restrita = () => P && P.restrita(S.papel, S.soOSeu);
 
 const num = v => (v === null || v === undefined || v === "" || isNaN(Number(v))) ? null : Number(v);
 const fmt = v => v === null ? null : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
@@ -72,12 +75,17 @@ function caminho(i) {
 
 async function carregar() {
   const { fsM: fs, db } = await firebase();
+  S.soOSeu = P ? await P.lerConfigAcesso(fs, db) : true;
   const ler = async nome => {
     const snap = await fs.getDocs(fs.collection(db, nome));
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   };
   try {
-    [S.indicadores, S.itens] = await Promise.all([ler("indicadores"), ler("itens")]);
+    [S.indicadores, S.itens] = restrita()
+      ? await Promise.all([
+          P.lerDaSecretaria(fs, db, "indicadores", S.perfil.secretaria, ["secretaria"]),
+          P.lerItensDaSecretaria(fs, db, S.perfil.secretaria)])
+      : await Promise.all([ler("indicadores"), ler("itens")]);
     const cfg = await fs.getDoc(fs.doc(db, "config", "acompanhamento"));
     (cfg.exists() ? cfg.data().eixos || [] : []).forEach(e => S.eixos[e.id] = e.nome);
   } catch (e) { console.info("Firestore indisponível, usando base local:", e.message); }
@@ -89,8 +97,10 @@ async function carregar() {
       S.itens = Array.isArray(raw) ? raw : raw.itens || [];
     }
   }
-  S.indicadores = S.indicadores.filter(i => i.codigo && i.nome);
-  S.itens = S.itens.filter(i => typeof i.titulo === "string" && i.titulo);
+  S.indicadores = S.indicadores.filter(i => i.codigo && i.nome)
+    .filter(i => !restrita() || P.ehDaSecretariaRegistro(S.perfil.secretaria, i));
+  S.itens = P.filtrarVisiveis(S.itens.filter(i => typeof i.titulo === "string" && i.titulo),
+    { papel: S.papel, secretaria: S.perfil?.secretaria, grupos: S.perfil?.grupos || [], soOSeu: S.soOSeu });
 }
 
 function cartao(i) {
@@ -191,6 +201,7 @@ function resumo() {
       ${semValor.filter(i => i.governabilidade === "Gerenciar").slice(0, 8)
         .map(i => esc(i.codigo)).join(", ") || "—"}.</p>
     </section>
+    ${restrita() ? `<p class="small"><b>Restrição ligada:</b> mostrando só os indicadores da sua secretaria (${esc(P.rotuloSecretaria(S.perfil.secretaria))}).</p>` : ""}
     <p class="small">Dados de: ${esc(S.origem)}. Valor, meta e tendência vêm dos campos
       valor_atual/meta/linha_base/tendencia do indicador no Firestore, quando coletados.</p>`;
 }
@@ -200,8 +211,8 @@ function resumo() {
   if (!sess) return;
   $("#btnSair").hidden = false;
   $("#btnSair").onclick = () => sair();
-  S.papel = sess.papel;
-  $("#quem").textContent = `${sess.user.email} · ${sess.papel || "sem perfil"}`;
+  S.papel = sess.papel; S.perfil = sess.perfil;
+  $("#quem").textContent = `${sess.user.email} · ${sess.papel === "secretaria" ? "secretaria — só o seu" : (sess.papel || "sem perfil")}`;
   if (!sess.papel) {
     $("#resumoInd").innerHTML = "<p class='lead'>Sem acesso ao sistema: peça a liberação ao CGGI.</p>";
     return;

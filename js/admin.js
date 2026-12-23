@@ -54,8 +54,42 @@ onAuthStateChanged(auth, async u => {
   $("#quem").textContent = u.email + " · admin";
   cadCarregar().catch(e => log("Cadastros: " + (e.code || e.message)));
   metasAdminCarregar().catch(e => log("Metas: " + (e.code || e.message)));
+  cfgAcessoCarregar().catch(e => log("Restrição entre secretarias: " + (e.code || e.message)));
 });
 $("#btnSair").onclick = () => sair(); // limpa marca e caches de dados restritos
+// Interruptor "Secretaria vê só o seu" (Diego 23/12/2026): grava
+// config/acesso; sem documento/campo, as telas e as regras tratam como
+// LIGADO. Só admin grava (regras: config write só podeGerir).
+async function cfgAcessoCarregar() {
+  const caixa = $("#cfgSoOSeu"), msg = $("#cfgSoOSeuMsg");
+  if (!caixa) return;
+  const d = await getDoc(doc(db, "config", "acesso")).catch(() => null);
+  const ligado = P.soOSeuDeConfig(d && d.exists() ? d.data() : null);
+  caixa.checked = ligado;
+  if (msg) msg.textContent = ligado
+    ? "Ligado: cada secretaria vê e edita só o seu."
+    : "Desligado: secretaria volta a ver os itens públicos e dos grupos dela.";
+}
+$("#cfgSoOSeu")?.addEventListener("change", async ev => {
+  const caixa = ev.target, msg = $("#cfgSoOSeuMsg"), ligado = caixa.checked;
+  if (!ligado && !confirm("Desligar a restrição? Cada secretaria volta a ver os itens públicos e dos grupos das outras secretarias.")) {
+    caixa.checked = true; return;
+  }
+  caixa.disabled = true;
+  try {
+    await setDoc(doc(db, "config", "acesso"),
+      { secretaria_so_o_seu: ligado, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
+    if (msg) msg.textContent = ligado
+      ? "Ligado e gravado: cada secretaria vê e edita só o seu."
+      : "Desligado e gravado: visão entre secretarias reaberta.";
+    log(`Restrição entre secretarias ${ligado ? "LIGADA (secretaria vê só o seu)" : "DESLIGADA"} por ${usuario.email}.`);
+    avisar("Restrição entre secretarias", ligado ? "Secretaria vê só o seu (ligado)" : "Restrição desligada", { email: usuario.email });
+  } catch (e) {
+    caixa.checked = !ligado;
+    if (msg) msg.textContent = "Não consegui gravar: " + (e.code || e.message);
+    log("Erro ao gravar restrição entre secretarias: " + (e.code || e.message));
+  } finally { caixa.disabled = false; }
+});
 // ---------- Cadastros (decisão Diego 18/12/2026) ----------
 // Interface gráfica para editar tudo que é selecionável, sem entrar no Firebase.
 // Grava em config/listas (fonte que referencias.js lê) e espelha nas coleções ref_*.

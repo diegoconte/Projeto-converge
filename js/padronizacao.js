@@ -138,6 +138,14 @@
     Object.keys(ALIAS_SEC).forEach(function (alias) {
       if (ALIAS_SEC[alias] === cod) valores.push(alias);
     });
+    // Compromissos/indicadores gravam a subunidade como "Gabinete · Controle
+    // Interno" (e "Depto." abreviado); a unidade-mãe GAB enxerga todas.
+    if (cod.indexOf("GAB:") === 0) valores.push("Gabinete · " + SECRETARIAS[cod]);
+    if (cod === "GAB:MUL") valores.push("Gabinete · Depto. da Mulher");
+    if (cod === "GAB:DC") valores.push("Gabinete · Depto. de Defesa Civil");
+    if (cod === "GAB") Object.keys(SECRETARIAS).filter(function (c) { return c.indexOf("GAB:") === 0; })
+      .forEach(function (c) { valores.push("Gabinete · " + SECRETARIAS[c], c); });
+    if (cod === "SGG") valores.push("Secretaria-Geral");
     return [...new Set(valores.filter(Boolean).map(String))];
   }
   // Secretaria efetiva do item: campo próprio (secretaria/secretaria_codigo/
@@ -159,6 +167,104 @@
   function ehDaSecretaria(perfilSec, item, itens) {
     var minha = codigoSecretaria(perfilSec), dele = secretariaDoItem(item, itens);
     return !!minha && !!dele && (dele === minha || dele.split(":")[0] === minha);
+  }
+
+
+  // Restrição entre secretarias (Diego 23/12/2026): problema entre
+  // secretários — por enquanto cada secretaria vê e edita SÓ o seu, em
+  // todas as telas. Interruptor no Admin grava config/acesso
+  // { secretaria_so_o_seu: true|false }; sem o documento/campo, vale
+  // LIGADO (padrão novo). Admin vê tudo; visualizador (prefeito) vê tudo
+  // sem editar. Grupo e corresponsável NÃO abrem item de outra secretaria
+  // enquanto ligado — só a secretaria principal do item conta. Item
+  // "privado" continua só admin/visualizador, mesmo sendo da secretaria.
+  function soOSeuDeConfig(dados) {
+    return !(dados && dados.secretaria_so_o_seu === false);
+  }
+  function restrita(papel, soOSeu) { return papel === "secretaria" && soOSeu !== false; }
+  // Registro (compromisso/indicador/item) é da minha secretaria? Compara
+  // todos os campos de secretaria gravados, em código oficial dos dois
+  // lados; qualquer campo casando basta (ex.: secretaria_id da unidade-mãe
+  // + secretaria com o nome da subunidade).
+  function ehDaSecretariaRegistro(perfilSec, reg) {
+    var minha = codigoSecretaria(perfilSec);
+    if (!minha || !reg) return false;
+    return ["secretaria", "secretaria_codigo", "setor", "secretaria_id"].some(function (campo) {
+      var dele = codigoSecretaria(reg[campo]);
+      return !!dele && (dele === minha || dele.split(":")[0] === minha);
+    });
+  }
+  // Quem pode VER o item. ctx: { papel, secretaria, grupos, soOSeu }.
+  function podeVerItem(i, itens, ctx) {
+    ctx = ctx || {};
+    if (ctx.papel === "admin" || ctx.papel === "visualizador") return true;
+    if (ctx.papel !== "secretaria") return false;
+    var vis = (i && i.visibilidade) || "publico";
+    if (restrita(ctx.papel, ctx.soOSeu))
+      return vis !== "privado" && ehDaSecretaria(ctx.secretaria, i, itens);
+    return vis === "publico"
+      || (vis === "grupos" && (i.grupos || []).some(function (g) {
+           return (ctx.grupos || []).indexOf(g) >= 0; }));
+  }
+  function filtrarVisiveis(itens, ctx) {
+    itens = itens || [];
+    return itens.filter(function (i) { return podeVerItem(i, itens, ctx); });
+  }
+  // Lê config/acesso; ausência ou falha de leitura = restrição LIGADA
+  // (falha fechado: melhor esconder demais que vazar outra secretaria).
+  function lerConfigAcesso(fs, db) {
+    return fs.getDoc(fs.doc(db, "config", "acesso"))
+      .then(function (d) { return soOSeuDeConfig(d.exists() ? d.data() : null); })
+      .catch(function () { return true; });
+  }
+  // Consulta só documentos da própria secretaria. Necessário porque, com
+  // a restrição ligada nas regras, ler a coleção inteira (ou "publico") é
+  // NEGADO — há documento de outra secretaria no resultado potencial.
+  // Tenta `in` por campo e cai para igualdade valor a valor se negado.
+  function lerDaSecretaria(fs, db, colecao, perfilSec, campos) {
+    campos = campos || ["secretaria", "secretaria_codigo", "setor"];
+    var valores = valoresSecretaria(perfilSec), vistos = new Map();
+    var juntar = function (snap) { snap.docs.forEach(function (d) { vistos.set(d.id, d); }); };
+    var porCampo = campos.map(function (campo) {
+      var lotes = [];
+      for (var k = 0; k < valores.length; k += 30) lotes.push(valores.slice(k, k + 30));
+      return Promise.all(lotes.map(function (lote) {
+        return fs.getDocs(fs.query(fs.collection(db, colecao), fs.where(campo, "in", lote)))
+          .then(juntar)
+          .catch(function () {
+            return Promise.all(lote.map(function (v) {
+              return fs.getDocs(fs.query(fs.collection(db, colecao), fs.where(campo, "==", v)))
+                .then(juntar).catch(function () {});
+            }));
+          });
+      }));
+    });
+    return Promise.all(porCampo).then(function () {
+      return [...vistos.values()].map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+    });
+  }
+  // Itens da própria secretaria + filhas sem secretaria própria cuja mãe
+  // (meta/ação) é da secretaria — herança que a consulta por campo perde.
+  function lerItensDaSecretaria(fs, db, perfilSec) {
+    return lerDaSecretaria(fs, db, "itens", perfilSec).then(function (meus) {
+      var ids = meus.map(function (i) { return i.id; }), vistos = new Map();
+      meus.forEach(function (i) { vistos.set(i.id, i); });
+      var lotes = [];
+      for (var k = 0; k < ids.length; k += 30) lotes.push(ids.slice(k, k + 30));
+      return Promise.all(lotes.flatMap(function (lote) {
+        return ["meta_pai", "acao_pai"].map(function (campo) {
+          return fs.getDocs(fs.query(fs.collection(db, "itens"), fs.where(campo, "in", lote)))
+            .then(function (snap) { snap.docs.forEach(function (d) {
+              if (!vistos.has(d.id)) vistos.set(d.id, Object.assign({ id: d.id }, d.data())); }); })
+            .catch(function () {});
+        });
+      })).then(function () {
+        // Filha de outra secretaria sob mãe minha veio na consulta da mãe:
+        // fora. Só fica quem é da secretaria (própria ou herdada sem campo).
+        var todos = [...vistos.values()];
+        return todos.filter(function (i) { return ehDaSecretaria(perfilSec, i, todos); });
+      });
+    });
   }
 
   var eixoNum = function (e) { var m = String(e || "").match(/^E(\d+)$/); return m ? +m[1] : null; };
@@ -491,6 +597,10 @@
     listaSecretarias: listaSecretarias, rotuloSecretaria: rotuloSecretaria,
     valoresSecretaria: valoresSecretaria, codigoSecretaria: codigoSecretaria,
     nomeSecretaria: nomeSecretaria, secretariaDoItem: secretariaDoItem,
-    ehDaSecretaria: ehDaSecretaria
+    ehDaSecretaria: ehDaSecretaria, soOSeuDeConfig: soOSeuDeConfig,
+    restrita: restrita, ehDaSecretariaRegistro: ehDaSecretariaRegistro,
+    podeVerItem: podeVerItem, filtrarVisiveis: filtrarVisiveis,
+    lerConfigAcesso: lerConfigAcesso, lerDaSecretaria: lerDaSecretaria,
+    lerItensDaSecretaria: lerItensDaSecretaria
   };
 })();
