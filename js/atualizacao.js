@@ -21,10 +21,10 @@ const NIVEL = { meta: "Meta", acao: "Ação", subacao: "Subação" };
 const STATUS = { nao_iniciado: "Não feito", concluido: "Feito", suspenso: "Suspenso", atrasado: "Prazo vencido", parcial: "Parcial" };
 
 const S = { itens: [], priv: {}, eixos: [], ods: [], sec: {}, listas: LISTAS_PADRAO,
-  user: null, perfil: null, papel: null, fb: null, mensagens: {}, soOSeu: true };
-// Restrição entre secretarias (Diego 23/12/2026): ligada, secretaria nem
+  user: null, perfil: null, papel: null, fb: null, mensagens: {}};
+// Perfil secretaria nasce restrito (Diego 23/12/2026): nem
 // carrega item de outra secretaria (contexto de mãe alheia some também).
-const restrita = () => P.restrita(S.papel, S.soOSeu);
+const restrita = () => P.restrita(S.papel);
 const uKey = u => P.codigoSecretaria(u).split(":")[0];
 const uNome = u => u ? P.rotuloSecretaria(u) : "Sem secretaria";
 const isAdmin = () => S.papel === "admin";
@@ -108,7 +108,6 @@ function kpiHTML(i) {
 // ---------- dados ----------
 async function carregar() {
   const { fsM: fs, db } = S.fb;
-  S.soOSeu = await P.lerConfigAcesso(fs, db); // interruptor antes de qualquer dado
   await P.carregarAuditoriaNoticias(); // notícia RETRO fora da auditoria não exibe
   const [secSnap, cfgSnap] = await Promise.all([
     fs.getDocs(fs.collection(db, "secretarias")),
@@ -152,7 +151,7 @@ async function carregar() {
   }
   S.itens = P.filtrarVisiveis(snap.docs.map(d => ({ id: d.id, ...d.data() }))
     .filter(i => typeof i.titulo === "string" && i.titulo),
-    { papel: S.papel, secretaria: S.perfil?.secretaria, grupos: S.perfil?.grupos || [], soOSeu: S.soOSeu });
+    { papel: S.papel, secretaria: S.perfil?.secretaria, grupos: S.perfil?.grupos || []});
   // Evidência privada só de quem pode editar (admin: coleção; secretaria: os seus).
   S.priv = {};
   if (isAdmin()) {

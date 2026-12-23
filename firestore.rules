@@ -5,17 +5,15 @@ rules_version = '2';
 // BLOQUEIO (decisão Diego 18/12/2026): a página pública é só entrada.html
 // (institucional, sem dado pontual). Matriz, metas/ações e config só leem quem
 // está logado com perfil em usuarios/{email}:
-//   perfil: "admin" (Diego e Raquel, edita tudo) | "secretaria" (edita o seu)
-//         | "visualizador" (prefeito: abre e visualiza tudo, NÃO edita/exclui/inclui)
+//   perfil: "admin" (Diego e Raquel, vê e edita tudo)
+//         | "secretaria" (vê e edita só o seu, por definição do perfil)
+//         | "visualizador" (prefeito: vê tudo, NÃO edita/exclui/inclui)
 // Admin por e-mail verificado (ehAdmin) continua valendo: Diego nunca fica fora.
 // Visibilidade da meta/ação: "publico" (todos com acesso) | "privado" (admin e
 // visualizador) | "grupos" (+ grupos: lista). Sem o campo = todos com acesso.
-// RESTRIÇÃO ENTRE SECRETARIAS (Diego 23/12/2026): config/acesso
-// { secretaria_so_o_seu: true } — padrão LIGADO sem documento/campo, e o
-// interruptor fica no Admin. Ligada, secretaria lê SÓ itens/compromissos/
-// indicadores da própria secretaria (grupo e corresponsável não abrem outra;
-// "privado" segue só admin/visualizador). Admin e visualizador veem tudo.
-// Desligar no Admin reabre a leitura antiga sem republicar regra.
+// Perfil secretaria nasce restrito (Diego 23/12/2026), sem interruptor à
+// parte: lê só itens/compromissos/indicadores da própria secretaria (grupo
+// e corresponsável não abrem outra; "privado" segue só admin/visualizador).
 // Única leitura sem login: config/entrada (institucional mínimo, se um dia existir).
 // TESTAR NO SIMULADOR antes de publicar (casos no fim deste arquivo).
 service cloud.firestore {
@@ -73,11 +71,6 @@ service cloud.firestore {
       && (codSec(sec) == codSec(perfil().secretaria)
           || codSec(sec).split(":")[0] == codSec(perfil().secretaria)); }
     function ehSecretaria() { return perfilAtivo() && perfil().perfil == "secretaria"; }
-    // Interruptor do Admin; sem config/acesso ou sem o campo = LIGADO.
-    function secretariaSoOSeu() {
-      return !exists(/databases/$(database)/documents/config/acesso)
-        || get(/databases/$(database)/documents/config/acesso).data.get("secretaria_so_o_seu", true) != false;
-    }
     // Registro (item/compromisso/indicador) da minha secretaria, por qualquer
     // campo de secretaria gravado; item sem secretaria própria herda da mãe.
     function registroDaMinhaSecretaria(d) {
@@ -99,10 +92,9 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/itens/$(d.acao_pai))
             && registroDaMinhaSecretaria(get(/databases/$(database)/documents/itens/$(d.acao_pai)).data));
     }
-    // Leitura de matriz (compromissos/indicadores) com a restrição.
+    // Leitura de matriz (compromissos/indicadores): secretaria só o seu.
     function podeLerRegistro(d) {
-      return temAcesso() && (!ehSecretaria() || !secretariaSoOSeu()
-        || registroDaMinhaSecretaria(d));
+      return temAcesso() && (!ehSecretaria() || registroDaMinhaSecretaria(d));
     }
 
     // Gestão da base: e-mail da lista OU perfil admin em usuarios/{email} (Diego e Raquel).
@@ -135,15 +127,11 @@ service cloud.firestore {
     }
     function podeVerItem(d) {
       return temAcesso() && (ehAdminTotal() || ehVisualizador()
-        // Restrição ligada: secretaria só o seu — grupo/corresponsável não
-        // abrem outra secretaria; "privado" segue fora até para a dona.
-        || (ehSecretaria() && secretariaSoOSeu()
+        // Perfil secretaria: só o seu — grupo/corresponsável não abrem
+        // outra secretaria; "privado" segue fora até para a dona.
+        || (ehSecretaria()
             && (!("visibilidade" in d) || d.visibilidade != "privado")
-            && itemDaMinhaSecretaria(d))
-        || (ehSecretaria() && !secretariaSoOSeu()
-            && (!("visibilidade" in d) || d.visibilidade == "publico"
-                || (d.visibilidade == "grupos" && "grupos" in perfil()
-                    && d.grupos.hasAny(perfil().grupos)))));
+            && itemDaMinhaSecretaria(d)));
     }
     match /itens/{id} {
       allow read: if podeVerItem(resource.data);
@@ -242,12 +230,11 @@ service cloud.firestore {
 // 7. Perfil gravado mas status recusado/aguardando -> NEGADO (status manda).
 //    Secretaria GAB:CI editar item GAB:CI -> PERMITIDO; item GAB:DC -> NEGADO.
 //    Secretaria criar ação+privado no mesmo batch -> PERMITIDO (getAfter).
-// 8. Restrição ligada (config/acesso ausente ou secretaria_so_o_seu=true):
+// 8. Perfil secretaria (restrito por definição, sem interruptor):
 //    secretaria SME ler item/compromisso/indicador SME ou SED -> PERMITIDO;
 //    de SMS, mesmo "publico", de grupo dela ou como corresponsável -> NEGADO;
 //    item próprio "privado" -> NEGADO; admin e visualizador -> PERMITIDO.
-//    Com secretaria_so_o_seu=false, volta o caso antigo (publico/grupos).
-//    Consultar a coleção inteira como secretaria restrita -> NEGADO (a tela
+//    Consultar a coleção inteira como secretaria -> NEGADO (a tela
 //    consulta só os valores da própria secretaria).
 // 6. Sem login: criar usuarios/{email} completo, termo aceito, status
 //    aguardando_acesso, perfil null, grupos [] -> PERMITIDO; com perfil

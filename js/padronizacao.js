@@ -170,18 +170,12 @@
   }
 
 
-  // Restrição entre secretarias (Diego 23/12/2026): problema entre
-  // secretários — por enquanto cada secretaria vê e edita SÓ o seu, em
-  // todas as telas. Interruptor no Admin grava config/acesso
-  // { secretaria_so_o_seu: true|false }; sem o documento/campo, vale
-  // LIGADO (padrão novo). Admin vê tudo; visualizador (prefeito) vê tudo
-  // sem editar. Grupo e corresponsável NÃO abrem item de outra secretaria
-  // enquanto ligado — só a secretaria principal do item conta. Item
-  // "privado" continua só admin/visualizador, mesmo sendo da secretaria.
-  function soOSeuDeConfig(dados) {
-    return !(dados && dados.secretaria_so_o_seu === false);
-  }
-  function restrita(papel, soOSeu) { return papel === "secretaria" && soOSeu !== false; }
+  // Perfil secretaria nasce restrito por definição (Diego 23/12/2026):
+  // vê e edita SÓ o seu, em todas as telas — sem interruptor à parte.
+  // Admin vê tudo; visualizador (prefeito) vê tudo sem editar. Grupo e
+  // corresponsável NÃO abrem item de outra secretaria. Item "privado"
+  // continua só admin/visualizador, mesmo sendo da secretaria.
+  function restrita(papel) { return papel === "secretaria"; }
   // Registro (compromisso/indicador/item) é da minha secretaria? Compara
   // todos os campos de secretaria gravados, em código oficial dos dois
   // lados; qualquer campo casando basta (ex.: secretaria_id da unidade-mãe
@@ -194,31 +188,20 @@
       return !!dele && (dele === minha || dele.split(":")[0] === minha);
     });
   }
-  // Quem pode VER o item. ctx: { papel, secretaria, grupos, soOSeu }.
+  // Quem pode VER o item. ctx: { papel, secretaria, grupos }.
   function podeVerItem(i, itens, ctx) {
     ctx = ctx || {};
     if (ctx.papel === "admin" || ctx.papel === "visualizador") return true;
     if (ctx.papel !== "secretaria") return false;
     var vis = (i && i.visibilidade) || "publico";
-    if (restrita(ctx.papel, ctx.soOSeu))
-      return vis !== "privado" && ehDaSecretaria(ctx.secretaria, i, itens);
-    return vis === "publico"
-      || (vis === "grupos" && (i.grupos || []).some(function (g) {
-           return (ctx.grupos || []).indexOf(g) >= 0; }));
+    return vis !== "privado" && ehDaSecretaria(ctx.secretaria, i, itens);
   }
   function filtrarVisiveis(itens, ctx) {
     itens = itens || [];
     return itens.filter(function (i) { return podeVerItem(i, itens, ctx); });
   }
-  // Lê config/acesso; ausência ou falha de leitura = restrição LIGADA
-  // (falha fechado: melhor esconder demais que vazar outra secretaria).
-  function lerConfigAcesso(fs, db) {
-    return fs.getDoc(fs.doc(db, "config", "acesso"))
-      .then(function (d) { return soOSeuDeConfig(d.exists() ? d.data() : null); })
-      .catch(function () { return true; });
-  }
   // Consulta só documentos da própria secretaria. Necessário porque, com
-  // a restrição ligada nas regras, ler a coleção inteira (ou "publico") é
+  // a restrição do perfil nas regras, ler a coleção inteira (ou "publico") é
   // NEGADO — há documento de outra secretaria no resultado potencial.
   // Tenta `in` por campo e cai para igualdade valor a valor se negado.
   function lerDaSecretaria(fs, db, colecao, perfilSec, campos) {
@@ -597,10 +580,10 @@
     listaSecretarias: listaSecretarias, rotuloSecretaria: rotuloSecretaria,
     valoresSecretaria: valoresSecretaria, codigoSecretaria: codigoSecretaria,
     nomeSecretaria: nomeSecretaria, secretariaDoItem: secretariaDoItem,
-    ehDaSecretaria: ehDaSecretaria, soOSeuDeConfig: soOSeuDeConfig,
+    ehDaSecretaria: ehDaSecretaria,
     restrita: restrita, ehDaSecretariaRegistro: ehDaSecretariaRegistro,
     podeVerItem: podeVerItem, filtrarVisiveis: filtrarVisiveis,
-    lerConfigAcesso: lerConfigAcesso, lerDaSecretaria: lerDaSecretaria,
+    lerDaSecretaria: lerDaSecretaria,
     lerItensDaSecretaria: lerItensDaSecretaria
   };
 })();

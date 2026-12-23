@@ -29,14 +29,13 @@ const DEST = {
   decisao_cggi: ["Decisão do CGGI", "#37474f", "Meta/ação a revisar ou retirar, conforme decisão do Comitê."]
 };
 
-const S = { listas: LISTAS_PADRAO, itens: [], eixos: [], sec: {}, comp: [], priv: {}, user: null, perfil: null, fb: null, fonte: "", usuarios: [], soOSeu: true };
-// Restrição entre secretarias (Diego 23/12/2026): ligada (padrão), secretaria
-// vê/edita SÓ o seu em gestão, mapa, busca e Plano interno — grupo e
-// corresponsável não abrem outra secretaria. Admin e visualizador veem tudo.
-// Interruptor no Admin (config/acesso); desligado volta a visibilidade antiga.
+const S = { listas: LISTAS_PADRAO, itens: [], eixos: [], sec: {}, comp: [], priv: {}, user: null, perfil: null, fb: null, fonte: "", usuarios: []};
+// Perfil secretaria nasce restrito (Diego 23/12/2026): vê/edita SÓ o seu
+// em gestão, mapa, busca e Plano interno — grupo e corresponsável não
+// abrem outra secretaria. Admin e visualizador veem tudo.
 const ctxAcesso = () => ({ papel: S.perfil?.perfil || null, secretaria: S.perfil?.secretaria || null,
-  grupos: S.perfil?.grupos || [], soOSeu: S.soOSeu });
-const restrita = () => P.restrita(S.perfil?.perfil, S.soOSeu);
+  grupos: S.perfil?.grupos || []});
+const restrita = () => P.restrita(S.perfil?.perfil);
 const visOf = i => i.visibilidade || "publico";
 const podeVer = i => P.podeVerItem(i, S.itens, ctxAcesso());
 const visiveis = arr => P.filtrarVisiveis(arr, ctxAcesso());
@@ -187,11 +186,11 @@ try { localStorage.removeItem("converge-acomp-v4"); } catch (e) {}
 const CACHE_MS = 60 * 60 * 1000; // 1 hora
 const itemValido = i => i && typeof i.id === "string" && typeof i.titulo === "string" && i.titulo && typeof i.origem === "string";
 function lerCacheAcomp() { try { const c = JSON.parse(localStorage.getItem(CACHE_ACOMP) || "null");
-  // Cache só vale para o mesmo escopo (papel+secretaria+restrição) que gravou.
+  // Cache só vale para o mesmo escopo (papel+secretaria) que gravou.
   return c && c.versao === 5 && Array.isArray(c.itens) && c.base
-    && c.escopo === `${S.perfil?.perfil}|${S.perfil?.secretaria || ""}|${S.soOSeu}` ? c : null; } catch (e) { return null; } }
+    && c.escopo === `${S.perfil?.perfil}|${S.perfil?.secretaria || ""}` ? c : null; } catch (e) { return null; } }
 function salvarCacheAcomp() { try { localStorage.setItem(CACHE_ACOMP, JSON.stringify({ versao: 5, dia: HOJE, salvoEm: Date.now(),
-  escopo: `${S.perfil?.perfil}|${S.perfil?.secretaria || ""}|${S.soOSeu}`,
+  escopo: `${S.perfil?.perfil}|${S.perfil?.secretaria || ""}`,
   itens: S.itens, base: { sec: S.sec, comp: S.comp, eixos: S.eixos, ods: S.ods } })); } catch (e) {} }
 function usarCache(c, motivo) { S.salvoEm = c.salvoEm || null; S.itens = visiveis(c.itens); Object.assign(S.sec, c.base.sec);
   S.comp = restrita() ? c.base.comp.filter(x => P.ehDaSecretariaRegistro(S.perfil.secretaria, x)) : c.base.comp;
@@ -238,7 +237,6 @@ async function carregarItens() {
 // Base de apoio (secretarias, compromissos classificados, eixos, ODS) — também só no Firebase.
 async function carregarBase() {
   const { fs, db } = S.fb;
-  S.soOSeu = await P.lerConfigAcesso(fs, db); // interruptor antes de qualquer dado
   const lerComp = async () => restrita()
     ? { empty: false, docs: (await P.lerDaSecretaria(fs, db, "compromissos", S.perfil.secretaria, ["secretaria"]))
         .map(i => ({ id: i.id, data: () => i })) }
@@ -998,7 +996,7 @@ function aplicarSessao(sess) {
 }
 function renderTudo() {
   const hora = S.salvoEm ? new Date(S.salvoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null;
-  $("#fonte").textContent = `Dados: ${S.fonte}${hora ? ` · dados de ${hora}` : ""}${S.parciais ? ` · ${S.parciais} registro(s) incompleto(s) ignorado(s)` : ""}${restrita() ? " · restrição ligada: só os itens da sua secretaria" : ""}`;
+  $("#fonte").textContent = `Dados: ${S.fonte}${hora ? ` · dados de ${hora}` : ""}${S.parciais ? ` · ${S.parciais} registro(s) incompleto(s) ignorado(s)` : ""}${restrita() ? " · perfil secretaria: só os itens da sua secretaria" : ""}`;
   for (const f of [renderPub, renderPlano, renderRes]) {
     try { f(); } catch (e) { console.error(e); falhaBase(new Error(`parte da página não pôde ser montada (${e.message}); recarregue com ?atualizar=1`)); }
   }

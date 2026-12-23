@@ -165,15 +165,6 @@ h2{color:#262262}
       <summary id="mensagensTitulo">Mensagens para resolver (…)</summary>
       <div class="msg-corpo" id="mensagensCorpo"><p class="small">Carregando mensagens…</p></div>
     </details></div>
-    <div class="admin-bloco" style="border-color:#b42318"><h2 style="color:#b42318">Restrição entre secretarias</h2>
-    <label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer;font-size:16px">
-      <input type="checkbox" id="cfgSoOSeu" checked style="width:22px;height:22px;margin-top:2px">
-      <span><b>Secretaria vê só o seu</b><br>
-      <span class="small">Ligado (padrão): cada secretário vê e edita <b>só os itens da própria secretaria</b> na página principal, gestão, atualização, indicadores, mapa e busca. Grupo e corresponsável não abrem item de outra secretaria. Você, a Raquel (admin) e o prefeito (visualizador) continuam vendo tudo. Desligue aqui quando quiser reabrir a visão entre secretarias.</span></span>
-    </label>
-    <p class="small" id="cfgSoOSeuMsg" aria-live="polite">Conferindo a configuração…</p>
-    <p class="small">Vale na hora nas telas. Para valer também no banco (leitura de outra secretaria negada no Firestore), republicar <code>firestore.rules</code> uma vez no console do Firebase.</p>
-    </div>
     <nav class="admin-atalhos" aria-label="Seções da administração">
       <button type="button" class="admin-atalho atalho-metas" data-abrir-modal="modal-metas"><b>Metas, ações e subações</b><span>Ver, buscar e editar a árvore por eixo</span><span class="atalho-contagem" id="contagemMetas" hidden></span></button>
       <button type="button" class="admin-atalho atalho-cadastros" data-abrir-modal="modal-cadastros"><b>Cadastros</b><span>KPIs, listas selecionáveis e pessoas</span></button>
@@ -241,9 +232,9 @@ h2{color:#262262}
   </section>
 </main>
 <script src="js/eixos.js"></script>
-<script src="js/padronizacao.js?v=20261223a"></script>
+<script src="js/padronizacao.js?v=20261223b"></script>
 <script src="js/mapa.js"></script>
-<script type="module" src="js/admin.js?v=20261223a"></script>
+<script type="module" src="js/admin.js?v=20261223b"></script>
 <script src="js/painel.js"></script>
 <script src="js/campos.js"></script>
 </body>

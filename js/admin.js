@@ -54,42 +54,8 @@ onAuthStateChanged(auth, async u => {
   $("#quem").textContent = u.email + " · admin";
   cadCarregar().catch(e => log("Cadastros: " + (e.code || e.message)));
   metasAdminCarregar().catch(e => log("Metas: " + (e.code || e.message)));
-  cfgAcessoCarregar().catch(e => log("Restrição entre secretarias: " + (e.code || e.message)));
 });
 $("#btnSair").onclick = () => sair(); // limpa marca e caches de dados restritos
-// Interruptor "Secretaria vê só o seu" (Diego 23/12/2026): grava
-// config/acesso; sem documento/campo, as telas e as regras tratam como
-// LIGADO. Só admin grava (regras: config write só podeGerir).
-async function cfgAcessoCarregar() {
-  const caixa = $("#cfgSoOSeu"), msg = $("#cfgSoOSeuMsg");
-  if (!caixa) return;
-  const d = await getDoc(doc(db, "config", "acesso")).catch(() => null);
-  const ligado = P.soOSeuDeConfig(d && d.exists() ? d.data() : null);
-  caixa.checked = ligado;
-  if (msg) msg.textContent = ligado
-    ? "Ligado: cada secretaria vê e edita só o seu."
-    : "Desligado: secretaria volta a ver os itens públicos e dos grupos dela.";
-}
-$("#cfgSoOSeu")?.addEventListener("change", async ev => {
-  const caixa = ev.target, msg = $("#cfgSoOSeuMsg"), ligado = caixa.checked;
-  if (!ligado && !confirm("Desligar a restrição? Cada secretaria volta a ver os itens públicos e dos grupos das outras secretarias.")) {
-    caixa.checked = true; return;
-  }
-  caixa.disabled = true;
-  try {
-    await setDoc(doc(db, "config", "acesso"),
-      { secretaria_so_o_seu: ligado, atualizado_em: serverTimestamp(), por: usuario.email }, { merge: true });
-    if (msg) msg.textContent = ligado
-      ? "Ligado e gravado: cada secretaria vê e edita só o seu."
-      : "Desligado e gravado: visão entre secretarias reaberta.";
-    log(`Restrição entre secretarias ${ligado ? "LIGADA (secretaria vê só o seu)" : "DESLIGADA"} por ${usuario.email}.`);
-    avisar("Restrição entre secretarias", ligado ? "Secretaria vê só o seu (ligado)" : "Restrição desligada", { email: usuario.email });
-  } catch (e) {
-    caixa.checked = !ligado;
-    if (msg) msg.textContent = "Não consegui gravar: " + (e.code || e.message);
-    log("Erro ao gravar restrição entre secretarias: " + (e.code || e.message));
-  } finally { caixa.disabled = false; }
-});
 // ---------- Cadastros (decisão Diego 18/12/2026) ----------
 // Interface gráfica para editar tudo que é selecionável, sem entrar no Firebase.
 // Grava em config/listas (fonte que referencias.js lê) e espelha nas coleções ref_*.
@@ -280,7 +246,7 @@ async function cadUsuarios() {
         `<option value="${escC(c)}"${c === P.codigoSecretaria(u.secretaria) ? " selected" : ""}>${escC(P.rotuloSecretaria(c))}</option>`).join("")}</select></label>
       <label>Função/cargo <input data-u-funcao value="${escC(u.funcao || "")}" placeholder="secretário(a), ponto focal…"></label>
       <label>Responsável/chefia <input data-u-chefia value="${escC(u.responsavel_chefia || "")}" placeholder="chefia imediata"></label>
-      <label>Perfil <select data-u-perfil><option value=""${!u.perfil ? " selected" : ""}>sem perfil</option>${[["admin","admin (edita tudo)"],["secretaria","secretaria (edita o seu)"],["visualizador","visualizador (só vê, sem editar)"]].map(([v,n]) => `<option value="${v}"${u.perfil === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label>Perfil <select data-u-perfil><option value=""${!u.perfil ? " selected" : ""}>sem perfil</option>${[["admin","admin (vê e edita tudo)"],["secretaria","secretaria (vê e edita só o seu)"],["visualizador","visualizador (vê tudo, sem editar)"]].map(([v,n]) => `<option value="${v}"${u.perfil === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
       <label>Status <select data-u-status>${[["aguardando_acesso","aguardando acesso"],["ativo","ativo"],["recusado","desativado/recusado"]].map(([v,n]) => `<option value="${v}"${statusAtual === v || (v === "recusado" && statusAtual === "desativado") ? " selected" : ""}>${n}</option>`).join("")}</select></label>
       </div>
       <span class="grupos-linha"><b class="small">Grupos:</b>${(cadListas?.grupos || []).map(g => `<label class="small"><input type="checkbox" data-u-grupo="${escC(g)}"${(u.grupos || []).includes(g) ? " checked" : ""}> ${escC(g)}</label>`).join(" ") || '<span class="small">nenhum grupo cadastrado</span>'}</span>
@@ -385,9 +351,9 @@ function novoUsuarioForm() {
     <button class="btn ghost" type="button" id="nuCopiar">Copiar senha</button>
     <button class="btn ghost" type="button" id="nuGerar">Gerar outra</button></span>
     <label>Perfil <select id="nuPerfil">
-      <option value="secretaria">secretaria (edita o seu)</option>
-      <option value="visualizador">visualizador (só vê, sem editar)</option>
-      <option value="admin">admin (edita tudo)</option></select></label>
+      <option value="secretaria">secretaria (vê e edita só o seu)</option>
+      <option value="visualizador">visualizador (vê tudo, sem editar)</option>
+      <option value="admin">admin (vê e edita tudo)</option></select></label>
     <label>Secretaria <select id="nuSec"><option value="">—</option>${cadCodigosSec.map(c => `<option value="${escC(c)}">${escC(P.rotuloSecretaria(c))}</option>`).join("")}</select></label>
     <label>Telefone <input id="nuTelefone" placeholder="(55) 9…"></label>
     <label>Função <input id="nuFuncao" placeholder="secretário(a), ponto focal…"></label>
@@ -492,9 +458,9 @@ async function cadSolicitacoes() {
       <span><b>${escC(x.nome || x.email || x.id)}</b><small>${escC([x.email || x.id, x.telefone, x.secretaria ? P.rotuloSecretaria(x.secretaria) : "", x.funcao].filter(Boolean).join(" · "))}</small>
       <small>Chefia imediata: ${escC(x.responsavel_chefia || "—")} · termo aceito: ${x.termo_aceito ? "sim" : "não"}</small><small>Conta não confirmada — aprovar cria a conta no Authentication.</small></span><span class="selo-status selo-aguardando">Aguardando acesso</span>
       <label>Perfil ao aprovar <select data-sol-perfil>
-        <option value="secretaria">secretaria (edita o seu)</option>
-        <option value="visualizador">visualizador (só vê, sem editar)</option>
-        <option value="admin">admin (edita tudo)</option></select></label>
+        <option value="secretaria">secretaria (vê e edita só o seu)</option>
+        <option value="visualizador">visualizador (vê tudo, sem editar)</option>
+        <option value="admin">admin (vê e edita tudo)</option></select></label>
       <span><button class="btn" data-sol-aprovar>Aprovar</button>
       <button class="btn ghost" data-sol-recusar>Recusar</button></span></div>`).join("")
       || '<p class="small">Nenhuma solicitação aguardando acesso.</p>';

@@ -121,13 +121,12 @@ function dadosCoerentes(dados) {
 // depois de Diego/Raquel alterarem um dado).
 const CACHE_CHAVE = "converge-cache-v5"; // v5: restrição entre secretarias (Diego 23/12/2026); cache v4 tinha a base inteira
 try { localStorage.removeItem("converge-cache-v4"); } catch (e) {}
-// Restrição entre secretarias: papel/secretaria vêm do login; o interruptor
-// (config/acesso) é lido do Firestore antes de qualquer dado. Secretaria
-// restrita não usa cache da base nem o retrato público (que traz tudo).
+// Perfil secretaria nasce restrito: papel/secretaria vêm do login e ela
+// não usa cache da base nem o retrato público (que traz tudo).
 const ctxAcesso = () => ({ papel: window.CONVERGE_PAPEL || null,
   secretaria: window.CONVERGE_SECRETARIA || null,
-  grupos: window.CONVERGE_GRUPOS || [], soOSeu: window.CONVERGE_SO_O_SEU !== false });
-const secretariaRestrita = () => window.ConvergePadrao.restrita(window.CONVERGE_PAPEL, window.CONVERGE_SO_O_SEU);
+  grupos: window.CONVERGE_GRUPOS || []});
+const secretariaRestrita = () => window.ConvergePadrao.restrita(window.CONVERGE_PAPEL);
 const CACHE_MS = 60 * 60 * 1000;
 const diaLocal = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -172,7 +171,6 @@ async function carregarFirestore() {
   const { getFirestore, collection, getDocs, doc, getDoc } = fs;
   const db = getFirestore(getApps().length ? getApps()[0] : initializeApp(config));
   const P = window.ConvergePadrao;
-  window.CONVERGE_SO_O_SEU = await P.lerConfigAcesso(fs, db);
   const restrita = secretariaRestrita();
   const lerColecao = async nome => {
     const snap = await getDocs(collection(db, nome));
@@ -653,8 +651,8 @@ const seloPlano = i => i && i.origem === "plano_governo"
 const M = { itens: null, eixos: [], ods: [], lido: null, erro: null };
 const TTL_METAS = 15 * 60 * 1000;
 const cacheMetas = () => "converge-metas-v5-" + (window.CONVERGE_PAPEL || "sem-acesso")
-  + "-" + (window.CONVERGE_SECRETARIA || "-") + "-" + (window.CONVERGE_SO_O_SEU === false ? "aberto" : "so-o-seu")
-  + "-" + [...(window.CONVERGE_GRUPOS || [])].sort().join(","); // cache por perfil+secretaria+restrição+grupos: nada vaza p/ outro usuário
+  + "-" + (window.CONVERGE_SECRETARIA || "-")
+  + "-" + [...(window.CONVERGE_GRUPOS || [])].sort().join(","); // cache por perfil+secretaria+grupos: nada vaza p/ outro usuário
 async function carregarMetas() {
   await P.carregarAuditoriaNoticias(); // notícia RETRO fora da auditoria não exibe
   if (M.itens) return;
@@ -664,9 +662,6 @@ async function carregarMetas() {
     import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js")]);
   const app = getApps().length ? getApps()[0] : initializeApp(config);
   const db = fs.getFirestore(app);
-  // Interruptor antes do cache: se Diego/Raquel ligarem/desligarem, o cache
-  // do escopo anterior não é reaproveitado.
-  window.CONVERGE_SO_O_SEU = await P.lerConfigAcesso(fs, db);
   try {
     const c = JSON.parse(sessionStorage.getItem(cacheMetas()) || "null");
     if (c && Date.now() - c.t < TTL_METAS && !new URLSearchParams(location.search).has("atualizar")) { Object.assign(M, c.m); return; }
@@ -1200,7 +1195,6 @@ document.addEventListener("click", ev => {
   }
   window.CONVERGE_PAPEL = s.papel;
   window.CONVERGE_SECRETARIA = (s.perfil && s.perfil.secretaria) || null;
-  window.CONVERGE_SO_O_SEU = true; // até ler config/acesso: falha fechado
   window.CONVERGE_GRUPOS = (s.perfil && s.perfil.grupos) || [];
   const quem = document.querySelector("#cabecalho-quem");
   if (quem) quem.textContent = `${s.user.email} · ${{ admin: "gestão", visualizador: "visualização", secretaria: "secretaria — só o seu" }[s.papel]}`;
