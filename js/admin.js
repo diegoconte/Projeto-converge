@@ -1244,3 +1244,51 @@ async function gravarValoresIndicadores() {
   } finally { btn.disabled = false; }
 }
 $("#bValoresIndicadores")?.addEventListener("click", gravarValoresIndicadores);
+
+// Pedido Raquel, mensagem 029: ligar 5 indicadores IGMA sem meta às metas
+// já existentes. Grava SÓ meta_ligada no documento do indicador (nenhum
+// outro campo, nenhuma meta criada); histórico no padrão itens_privado.
+// Idempotente: já ligado igual é pulado; vínculo diferente não é sobrescrito.
+const VINCULOS_029 = [
+  ["EDU-5", "M2.3"], ["EDU-6", "M2.3"], ["GOV-6", "M1.2"],
+  ["EDU-20", "M2.2"], ["SAU-14", "M3.4"],
+];
+async function ligarIndicadores029() {
+  const btn = $("#bLigarIndicadores029"), msg = $("#metasAdminMsg");
+  if (!confirm("Ligar 5 indicadores às metas (029)? EDU-5 e EDU-6 → M2.3, GOV-6 → M1.2, EDU-20 → M2.2, SAU-14 → M3.4. Grava só o vínculo no indicador; nenhuma meta é criada e nenhum outro campo muda. Rodar de novo não duplica.")) return;
+  btn.disabled = true;
+  try {
+    const [snapInd, snapItens] = await Promise.all([
+      getDocs(collection(db, "indicadores")), getDocs(collection(db, "itens"))]);
+    const indPorCodigo = {};
+    snapInd.docs.forEach(d => { indPorCodigo[d.data().codigo || d.id] = d; });
+    const itens = snapItens.docs.map(d => ({ id: d.id, ...d.data() }));
+    const codigos = P && P.mapaCodigos ? P.mapaCodigos(itens, []) : {};
+    const metaPorCodigo = cod => itens.find(i => i.nivel === "meta" &&
+      (codigos[i.id] === cod || i.codigo_padrao === cod || i.id === "PR-" + cod));
+    let ligados = 0, jaLigados = 0; const problemas = [];
+    const lote = writeBatch(db);
+    VINCULOS_029.forEach(([codInd, codMeta]) => {
+      const d = indPorCodigo[codInd], meta = metaPorCodigo(codMeta);
+      if (!d) { problemas.push(codInd + " sem documento"); return; }
+      if (!meta) { problemas.push(codMeta + " não encontrada"); return; }
+      const atual = d.data().meta_ligada;
+      if (atual === meta.id) { jaLigados++; return; }
+      if (atual) { problemas.push(codInd + " já ligado a " + atual + " (preservado)"); return; }
+      lote.set(d.ref, { meta_ligada: meta.id }, { merge: true });
+      lote.set(doc(collection(db, "itens_privado", meta.id, "historico")),
+        { data: serverTimestamp(), quem: usuario.email,
+          mudanca: { indicador_ligado: codInd, meta_ligada: meta.id },
+          nota: "vínculo indicador IGMA → meta (mensagem 029)" });
+      ligados++;
+    });
+    if (ligados) await lote.commit();
+    const txt = `Indicadores ligados às metas (029): ${ligados} gravado(s), ${jaLigados} já estava(m) ligado(s)` +
+      (problemas.length ? `; atenção: ${problemas.join("; ")}` : "") + ".";
+    log(txt); if (msg) msg.textContent = txt;
+  } catch (e) {
+    log("Ligar indicadores 029: " + (e.code || e.message));
+    if (msg) msg.textContent = "Não foi possível ligar os indicadores: " + (e.code || e.message);
+  } finally { btn.disabled = false; }
+}
+$("#bLigarIndicadores029")?.addEventListener("click", ligarIndicadores029);

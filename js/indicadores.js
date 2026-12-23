@@ -59,6 +59,12 @@ function distancia(i) {
 }
 const ligados = cod => S.itens.filter(i => (i.indicadores || [])
   .some(c => String(c).split(" ")[0] === cod));
+// Vínculo gravado no próprio indicador (meta_ligada, mensagem 029):
+// vale como ligação mesmo sem o código estar na lista da meta.
+const metaLigada = i => !i.meta_ligada ? null
+  : S.itens.find(x => x.id === i.meta_ligada || x.codigo_padrao === i.meta_ligada
+      || x.id === "PR-" + i.meta_ligada) || { id: i.meta_ligada, titulo: "" };
+const temLigacao = i => ligados(i.codigo).length > 0 || !!i.meta_ligada;
 function caminho(i) {
   const porId = Object.fromEntries(S.itens.map(x => [x.id, x]));
   const codigos = P && P.mapaCodigos ? P.mapaCodigos(S.itens, []) : {};
@@ -133,9 +139,11 @@ function cartao(i) {
     <p class="small">Fonte oficial provável: <b>${esc(fonte)}</b> · periodicidade: ${esc(periodicidade)}<br>
     Secretaria responsável: <b>${esc(i.secretaria ? (P ? P.rotuloSecretaria(i.secretaria) : i.secretaria) : "a definir")}</b>
     ${i.corresponsaveis && i.corresponsaveis !== "–" ? ` · corresponsáveis: ${esc(i.corresponsaveis)}` : ""}</p>
+    ${metaLigada(i) ? `<p class="small">Meta ligada: <b>${esc(metaLigada(i).titulo ? caminho(metaLigada(i)) : metaLigada(i).id)}</b></p>` : ""}
     <p class="small"><b>${itens.length}</b> meta(s)/ação(ões)/subação(ões) ligada(s) na árvore:</p>
     ${itens.length ? `<ul class="ind-arvore">${itens.map(x =>
       `<li>${esc(caminho(x))} <span class="small">(${esc(x.status || "sem situação")})</span></li>`).join("")}</ul>`
+      : metaLigada(i) ? ""
       : '<p class="small falta-meta">Nenhuma meta/ação ligada — decisão do CGGI: assumir, articular ou só acompanhar.</p>'}
   </article>`;
 }
@@ -147,7 +155,7 @@ function render() {
     (!pilar || i.pilar === pilar) && (!gov || i.governabilidade === gov) &&
     (!situacao || (situacao === "sem-valor" ? valorAtual(i) === null
       : situacao === "com-valor" ? valorAtual(i) !== null
-      : ligados(i.codigo).length === 0)) &&
+      : !temLigacao(i))) &&
     (!busca || norm([i.codigo, i.nome, i.pilar, i.secretaria].join(" ")).includes(busca)));
   $("#contagemInd").textContent = `${lista.length} de ${S.indicadores.length} indicadores`;
   const porPilar = {};
@@ -168,7 +176,7 @@ function resumo() {
   const total = S.indicadores.length;
   const semValor = S.indicadores.filter(i => valorAtual(i) === null);
   const semMeta = S.indicadores.filter(i => metaDe(i) === null);
-  const semLigacao = S.indicadores.filter(i => !ligados(i.codigo).length);
+  const semLigacao = S.indicadores.filter(i => !temLigacao(i));
   const comDistancia = S.indicadores.map(i => ({ i, d: distancia(i) })).filter(x => x.d);
   const ordem = x => x.d.progresso !== null ? 100 - x.d.progresso : x.d.relativa;
   const perto = [...comDistancia].sort((a, b) => ordem(a) - ordem(b)).slice(0, 10);
